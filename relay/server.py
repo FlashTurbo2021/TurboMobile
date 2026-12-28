@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Vaporworks relay. Run behind HTTPS; no Minecraft server plugin is required."""
+"""TurboMobile relay. Run behind HTTPS; no Minecraft server plugin is required."""
 import argparse, base64, hashlib, json, math, re, secrets, sqlite3, time
 from ipaddress import ip_address
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -25,6 +25,10 @@ CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT,room TE
 CREATE INDEX IF NOT EXISTS messages_room ON messages(room,id);
 CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT,room TEXT,sender TEXT,body TEXT,at INTEGER);
 CREATE INDEX IF NOT EXISTS events_room ON events(room,id);
+CREATE TABLE IF NOT EXISTS ideas(room TEXT NOT NULL, account TEXT NOT NULL, request_id TEXT NOT NULL,
+    nick TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(room,account,request_id));
+CREATE INDEX IF NOT EXISTS ideas_recent ON ideas(room,at DESC);
+
 '''
 def room_name(s):
     s=str(s).strip().lower().rstrip('.')
@@ -41,14 +45,26 @@ def canonical_ip(value):
     return str(getattr(address,'ipv4_mapped',None) or address)
 
 from durak import Tables
-from four import FourGames
+from four import FourGames, SeaBattleMatch, TicTacToeMatch
+from chess_game import ChessMatch
+from color_cards import ColorCardsMatch
+from social_games import ArcadeMatch, PetMatch
 import phone_directory as phone
 
 class Relay:
     def __init__(self,path,recovery_rules=None):
         self.path=str(path)
         self.durak=Tables()
-        self.four=FourGames()
+        self.board_games={
+            'four': FourGames(),
+            'tictactoe': FourGames('tictactoe', TicTacToeMatch),
+            'battleship': FourGames('battleship', SeaBattleMatch),
+            'chess': FourGames('chess', ChessMatch),
+            'colorcards': FourGames('colorcards', ColorCardsMatch),
+            'birdrace': FourGames('birdrace', ArcadeMatch),
+            'courierrace': FourGames('courierrace', ArcadeMatch),
+            'petroom': FourGames('petroom', PetMatch),
+        }
         self.scene_lock=Lock()
         self.call_scenes={}
         self.recovery_rules_path=Path(recovery_rules) if recovery_rules else Path(path).parent/"recovery-rules.json"
@@ -134,6 +150,7 @@ class Relay:
                     (room,account,nick,ip,now,version))
             phone.heartbeat(db,room,account,p,now)
             phone_result={}
+            idea_result=None
             if op in ('phone_members','phone_dial','phone_signal','phone_save_contact'):
                 try:
                     if op=='phone_members':
@@ -148,6 +165,22 @@ class Relay:
                     phone_result['error']=str(error)
                     if op=='phone_dial' and isinstance(p.get('id'),str):
                         phone_result['id']=p['id'][:36]
+            elif op=='idea':
+                request_id=p.get('id')
+                body=p.get('body')
+                if not isinstance(request_id,str) or not re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}',request_id):
+                    raise ValueError('Некорректный номер предложения')
+                if not isinstance(body,str) or not 1<=len(body.strip())<=500:
+                    raise ValueError('Предложение должно быть длиной от 1 до 500 символов')
+                idea_result={'id':request_id}
+                existing=db.execute('SELECT 1 FROM ideas WHERE room=? AND account=? AND request_id=?',
+                                    (room,account,request_id)).fetchone()
+                if not existing:
+                    if db.execute('SELECT 1 FROM ideas WHERE room=? AND account=? AND at>?',
+                                  (room,account,now-60)).fetchone():
+                        idea_result['error']='Подожди минуту перед следующим предложением'
+                    else:
+                        db.execute('INSERT INTO ideas VALUES(?,?,?,?,?,?)',(room,account,request_id,nick,body.strip(),now))
             elif op=='contact_request':
                 # UUID comes from the clicked entity. Never return the room directory.
                 matches=db.execute('SELECT account FROM users WHERE room=? AND uuid=? AND seen>? AND account!=?',(room,str(p.get('targetUuid','')),now-15,account)).fetchall()
@@ -224,7 +257,7 @@ class Relay:
                     visual['boombox']=dict(on=bool(box.get('on',False)),paused=bool(box.get('paused',False)),title=str(box.get('title',''))[:100],seconds=max(0,min(36000,int(box.get('seconds',0)))),amplitude=max(0,min(1,amplitude)) if math.isfinite(amplitude) else 0,strap=int(box.get('strap',0x30363b))&0xffffff)
                 event=json.dumps(visual,ensure_ascii=False)
                 db.execute('INSERT INTO events(room,sender,body,at) VALUES(?,?,?,?)',(room,account,event,now))
-            elif op not in ('sync','durak','four'):raise ValueError('Unknown operation')
+            elif op not in ('sync','durak') and op not in self.board_games:raise ValueError('Unknown operation')
             groups=[dict(r) for r in db.execute('SELECT g.* FROM groups_ g JOIN members m ON m.group_id=g.id WHERE g.room=? AND m.account=?',(room,account))]
             for g in groups:
                 g['members']=[r[0] for r in db.execute('SELECT account FROM members WHERE group_id=?',(g['id'],))]
@@ -246,10 +279,11 @@ class Relay:
 
             cursor=messages[-1]['id'] if messages else max(0,int(p.get('cursor',0)))
             event_cursor=events[-1]['id'] if events else max(0,int(p.get('eventCursor',0)))
-            four_target=str(p.get('target',''))
-            four_contact=op=='four' and p.get('action')=='invite' and db.execute(
-                'SELECT 1 FROM contacts WHERE room=? AND account=? AND peer=?',(room,account,four_target)).fetchone()
-            return dict(phoneDirectory=phone_result,callScene=self.call_scene(db,room,account,p.get("callScene")),attachmentProtocol=1,four=self.four.handle(room,account,p,bool(four_contact)),durak=self.durak.handle(room,account,nick,p),account=account,room=room,contactRequests=requests,contactProtocol=1,users=users,groups=groups,messages=messages,events=events,cursor=cursor,eventCursor=event_cursor,recoveryRules=self.recovery_rules(room))
+            game_target=p.get('target')
+            game_contact=op in self.board_games and p.get('action')=='invite' and isinstance(game_target,str) and db.execute(
+                'SELECT 1 FROM contacts WHERE room=? AND account=? AND peer=?',(room,account,game_target)).fetchone()
+            board_games={name: game.handle(room,account,p,bool(game_contact)) for name,game in self.board_games.items()}
+            return dict(idea=idea_result,phoneDirectory=phone_result,callScene=self.call_scene(db,room,account,p.get("callScene")),attachmentProtocol=1,durak=self.durak.handle(room,account,nick,p),account=account,room=room,contactRequests=requests,contactProtocol=1,users=users,groups=groups,messages=messages,events=events,cursor=cursor,eventCursor=event_cursor,recoveryRules=self.recovery_rules(room),**board_games)
 class Handler(BaseHTTPRequestHandler):
     def admin_request(self):
         try:self.server.admin.handle(self)
@@ -281,4 +315,4 @@ if __name__=='__main__':
     server=ThreadingHTTPServer((args.host,args.port),Handler);server.relay=Relay(args.database,args.recovery_rules);server.daemon_threads=True
     from admin import Admin
     server.admin=Admin(server.relay)
-    print(f'Vaporworks relay on {args.host}:{args.port}',flush=True);server.serve_forever()
+    print(f'TurboMobile relay on {args.host}:{args.port}',flush=True);server.serve_forever()

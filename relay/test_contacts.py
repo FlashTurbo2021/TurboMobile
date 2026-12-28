@@ -80,4 +80,104 @@ class ContactTests(unittest.TestCase):
   other=self.req('b')['four']['match']
   self.assertEqual((other['state'],other['winner'],other['board'][-7:-3]),('finished',1,[1]*4))
   self.assertIn('error',self.req('b','four',action='drop',id=match_id,column=3)['four'])
+
+ def test_tictactoe_only_participants_can_play(self):
+  def act(n,action,**kw):
+   return self.req(n,'tictactoe',action=action,**kw)['tictactoe']
+  target=self.ids['b']
+  self.assertIn('error',act('a','invite',target=target))
+  self.invite();self.accept()
+  match=act('a','invite',target=target)['match']
+  game_id=match['id']
+  self.assertEqual(match['board'],[0]*9)
+  self.assertEqual(self.req('b')['tictactoe']['match']['seat'],2)
+  self.assertEqual(self.req('b',room='other.example')['tictactoe'],{})
+  self.assertEqual(self.req('a')['four'],{})
+  self.assertIn('error',act('c','accept',id=game_id))
+  self.assertIn('error',act('a','accept',id=game_id))
+  self.assertIn('error',act('a','play',id=game_id,cell=0))
+  self.assertEqual(act('b','accept',id=game_id)['match']['state'],'playing')
+  self.assertIn('error',act('b','play',id=game_id,cell=0))
+  self.assertIn('error',act('a','play',id=game_id,cell=True))
+  self.assertIn('error',act('a','play',id=game_id,cell=9))
+  self.assertNotIn('error',act('a','play',id=game_id,cell=0))
+  self.assertIn('error',act('b','play',id=game_id,cell=0))
+  for player,cell in [('b',1),('a',4),('b',2),('a',8)]:
+   self.assertNotIn('error',act(player,'play',id=game_id,cell=cell))
+  result=self.req('b')['tictactoe']['match']
+  self.assertEqual((result['state'],result['winner'],result['board']),('finished',1,[1,2,2,0,1,0,0,0,1]))
+  self.assertIn('error',act('b','play',id=game_id,cell=6))
+  match=act('b','invite',target=self.ids['a'])['match']
+  self.assertNotEqual(match['id'],game_id)
+
+
+ def start_game(self, game):
+  self.invite();self.accept()
+  match=self.req('a',game,action='invite',target=self.ids['b'])[game]['match']
+  self.assertNotIn('match',self.req('c')[game])
+  return self.req('b',game,action='accept',id=match['id'],revision=match['revision'])[game]['match']
+
+ def test_battleship_fleet_and_turns(self):
+  match=self.start_game('battleship')
+  self.assertEqual(match['board'],[0]*36)
+  self.assertEqual(match['fleet'].count(3),8)
+  self.assertIn('error',self.req('b','battleship',action='fire',id=match['id'],cell=0)['battleship'])
+  first=self.req('a','battleship',action='fire',id=match['id'],cell=0)['battleship']['match']
+  self.assertIn(first['board'][0],(1,2,4))
+  self.assertNotIn(3,first['board'])
+  second=self.req('b','battleship',action='fire',id=match['id'],cell=2)['battleship']['match']
+  self.assertEqual(second['fleet'][0],first['board'][0])
+  self.assertIn('error',self.req('a','battleship',action='fire',id=match['id'],cell=0)['battleship'])
+
+ def test_chess_fools_mate(self):
+  match=self.start_game('chess')
+  self.assertEqual(len(self.req('a')['chess']['match']['moves']),20)
+  def square(name):return (8-int(name[1]))*8 + ord(name[0])-ord('a')
+  initial=match['revision']
+  for index, (player, turn) in enumerate((('a','f2f3'),('b','e7e5'),('a','g2g4'),('b','d8h4'))):
+   move=square(turn)*64+square(turn[2:])
+   response=self.req(player,'chess',action='play',id=match['id'],cell=move,revision=initial+index)['chess']
+   self.assertNotIn('error',response)
+  self.assertEqual((response['match']['state'],response['match']['winner'],response['match']['check']),('finished',2,True))
+
+ def test_color_cards_hidden_hand_and_revision(self):
+  from color_cards import DRAW
+  match=self.start_game('colorcards')
+  self.assertEqual(len(match['board']),7)
+  self.assertEqual(match['otherCount'],7)
+  first=self.req('a','colorcards',action='play',id=match['id'],cell=DRAW,revision=match['revision'])['colorcards']['match']
+  self.assertEqual((len(first['board']),first['turn']),(8,2))
+  self.assertIn('error',self.req('b','colorcards',action='play',id=match['id'],cell=DRAW,revision=match['revision'])['colorcards'])
+  response=self.req('b','colorcards',action='play',id=match['id'],cell=DRAW,revision=first['revision'])['colorcards']
+  self.assertEqual((len(response['match']['board']),response['match']['otherCount']),(8,8))
+  left=self.req('a')['colorcards']['match']
+  self.assertNotEqual(left['board'],response['match']['board'])
+
+ def test_race_accepts_two_independent_finishes(self):
+  match=self.start_game('birdrace')
+  self.assertEqual(match['seed'],self.req('a')['birdrace']['match']['seed'])
+  for player, score in (('a',6),('b',8)):
+   result=self.req(player,'birdrace',action='finish',id=match['id'],cell=score,revision=match['revision'])['birdrace']
+   self.assertNotIn('error',result)
+  self.assertEqual((result['match']['state'],result['match']['board'],result['match']['winner']),('finished',[6,8],2))
+  entry=self.req('a','courierrace',action='invite',target=self.ids['b'])['courierrace']
+  self.assertEqual(entry['match']['board'],[-1,-1])
+
+ def test_shared_pet_care(self):
+  match=self.start_game('petroom')
+  first=self.req('a','petroom',action='care',id=match['id'],cell=0,revision=match['revision'])['petroom']['match']
+  self.assertEqual(first['board'],[100,75,90,1])
+  self.assertEqual(self.req('b')['petroom']['match']['board'],first['board'])
+  self.assertIn('error',self.req('b','petroom',action='care',id=match['id'],cell=1,revision=first['revision'])['petroom'])
+
+ def test_idea_receipt_and_private_storage(self):
+  request_id='eed86082-dd72-4150-8d16-0d9628bba010'
+  idea=self.req('a','idea',id=request_id,body='  Add a map widget  ')
+  self.assertEqual(idea['idea'],{'id':request_id})
+  self.assertEqual(self.req('a','idea',id=request_id,body='duplicate')['idea'],idea['idea'])
+  self.assertIn('error',self.req('a','idea',id='eed86082-dd72-4150-8d16-0d9628bba011',body='another')['idea'])
+  self.assertNotIn('Add a map widget',json.dumps(self.req('b')))
+  with self.relay.db() as db:
+   self.assertEqual([row['body'] for row in db.execute('SELECT body FROM ideas')],['Add a map widget'])
+
 if __name__=='__main__':unittest.main()

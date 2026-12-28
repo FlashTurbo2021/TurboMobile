@@ -32,10 +32,22 @@ class AdminHttpTest(unittest.TestCase):
   status,h,r=self.req('api/login',{'user':'operator','password':'test-password-long-enough'},ip=ip)
   self.assertEqual(status,200);self.assertIn('Secure; HttpOnly; SameSite=Strict',h['Set-Cookie']);return h['Set-Cookie'].split(';')[0],r['csrf']
  def test_01_unauthorized(self):
-  for op in ('players','messages','groups','audit','rules','session','rooms','photo','phone'):
+  for op in ('players','messages','groups','audit','rules','session','rooms','photo','phone','ideas'):
    self.assertEqual(self.req('api/'+op)[0],401)
   self.assertEqual(self.req('api/smoke',{'room':'play.neft.games'})[0],401)
   status,h,body=self.req('');self.assertEqual(status,200);self.assertIn('no-store',h['Cache-Control']);self.assertIn("frame-ancestors 'none'",h['Content-Security-Policy'])
+ def test_idea_inbox(self):
+  room='ideas.example'
+  stamp=int(time.time())
+  with sqlite3.connect(self.root/'db.sqlite3') as db:
+   db.execute('INSERT INTO ideas(room,account,request_id,nick,body,at) VALUES(?,?,?,?,?,?)',
+              (room,'account',str(uuid.uuid4()),'Tester','More sticker colors',stamp))
+  cookie,_=self.login('ideas')
+  self.assertIn(room,self.req('api/rooms',cookie=cookie)[2]['rooms'])
+  status,_,inbox=self.req('api/ideas?room='+room,cookie=cookie)
+  self.assertEqual(status,200)
+  self.assertEqual(inbox['rows'],[dict(nick='Tester',body='More sticker colors',at=stamp)])
+  self.assertEqual(self.req('api/ideas?room=other.example',cookie=cookie)[2]['rows'],[])
  def test_02_origin_csrf_logout(self):
   self.assertEqual(self.req('api/login',{},origin='https://evil.example')[0],403)
   cookie,csrf=self.login('csrf')

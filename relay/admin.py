@@ -84,8 +84,11 @@ class Admin:
             self.audit(user,'logout');return self.reply(h,200,{'ok':True},f'{COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0')
         with self.relay.db() as db:
             if op=='rooms' and h.command=='GET':
-                rows=[r[0] for r in db.execute('SELECT room FROM users UNION SELECT room FROM messages ORDER BY room')]
+                rows=[r[0] for r in db.execute('SELECT room FROM users UNION SELECT room FROM messages UNION SELECT room FROM ideas ORDER BY room')]
                 return self.reply(h,200,dict(rooms=rows))
+            if op=='ideas' and h.command=='GET':
+                rows=db.execute('SELECT nick,body,at FROM ideas WHERE room=? ORDER BY at DESC LIMIT 100',(room,))
+                return self.reply(h,200,dict(rows=[dict(row) for row in rows]))
             if op=='phone' and h.command=='GET':
                 return self.reply(h,200,phone.admin_view(db,room))
             if op=='phone' and h.command=='POST':
