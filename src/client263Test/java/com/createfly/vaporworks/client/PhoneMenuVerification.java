@@ -39,7 +39,7 @@ public final class PhoneMenuVerification implements ClientModInitializer {
             "groupcreate", "groupinfo", "sounds", "music", "boomboxskins", "boombox", "elytra",
             "style", "casino", "contactrequests", "max", "contacts", "phone", "gallery", "attach",
             "photo", "photoshare", "about", "clock", "ideas", "pocketpet", "tictactoe", "battleship",
-            "chess", "colorcards", "birdrace", "courierrace", "petroom");
+            "chess", "colorcards", "courierrace", "petroom");
 
     private int ticks;
     private boolean opening, done;
@@ -99,6 +99,18 @@ public final class PhoneMenuVerification implements ClientModInitializer {
     }
 
     private PhoneScreen run(Minecraft client) throws Exception {
+        var metadata = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("vaporworks")
+                .orElseThrow().getMetadata();
+        require(metadata.getAuthors().stream().map(author -> author.getName()).toList().equals(List.of("FlashTurbo2021")),
+                "TurboMobile metadata credits FlashTurbo2021");
+        String pack = System.getProperty("vaporworks.verify.resourcePack");
+        if (pack != null) {
+            var shell = net.minecraft.resources.Identifier.fromNamespaceAndPath("vaporworks",
+                    "textures/gui/phone/arcade/pet_device.png");
+            require(client.getResourcePackRepository().getSelectedIds().contains(pack)
+                    && client.getResourceManager().getResourceOrThrow(shell).sourcePackId().equals(pack),
+                    "the author resource pack is selected and overrides the Tamagotchi shell");
+        }
         var item = new ItemStack(Items.IRON_INGOT);
         item.set(DataComponents.CUSTOM_NAME, Component.literal("handset_008"));
         client.player.getInventory().setItem(0, item);
@@ -201,7 +213,7 @@ public final class PhoneMenuVerification implements ClientModInitializer {
         checkTabCycle(phone, "PIN lock");
         field("locked").set(phone, false);
 
-        for (String game : List.of("tictactoe", "battleship", "chess", "colorcards", "birdrace", "courierrace")) {
+        for (String game : List.of("tictactoe", "battleship", "chess", "colorcards", "courierrace")) {
             open(phone, game);
             press(phone, "С ботом");
             if (game.endsWith("race")) {

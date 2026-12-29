@@ -8,6 +8,7 @@ import net.minecraft.resources.Identifier;
 final class PhoneIcons {
     private static final java.util.Map<String,Identifier> GLYPHS=new java.util.HashMap<>();
     private static Identifier texture(String icon){
+        if (icon.startsWith("arcade/")) return Identifier.fromNamespaceAndPath("vaporworks", "textures/gui/phone/" + icon + ".png");
         if (switch (icon) {
             case "call", "hangup", "mic", "mic_off", "speaker", "speaker_off" -> true;
             default -> false;

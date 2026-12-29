@@ -1,16 +1,25 @@
 package com.createfly.vaporworks;
 
+import java.util.ArrayList;
 import java.util.Random;
 
-/** Three-lane hover courier. Mint parcels mark safe lanes between red debris. */
+/** A seeded three-lane course with obstacles that can be jumped or slid under. */
 public final class PhoneCourier {
     public static final int LANES = 3;
+    public static final int VISIBLE_WAVES = 4;
+    public enum Hazard { NONE, CRATE, BARRIER, VAN }
+    public record Wave(int parcelLane, Hazard left, Hazard middle, Hazard right) {
+        public Hazard at(int lane) { return switch (lane) { case 0 -> left; case 1 -> middle; default -> right; }; }
+    }
+    public record Motion(double lane, double height, double progress, double distance, boolean sliding) {}
+
     private final Random random;
-    private int obstacles;
-    private int parcelLane;
+    private final ArrayList<Wave> waves = new ArrayList<>(VISIBLE_WAVES);
     private int lane = 1;
-    private double progress;
-    private double previousProgress;
+    private int passed, generated, slide;
+    private double progress, previousProgress;
+    private double position = 1, previousPosition = 1;
+    private double height, previousHeight, velocity;
     private long updatedAt;
     private int score;
     private boolean started;
@@ -18,45 +27,88 @@ public final class PhoneCourier {
 
     PhoneCourier(Random random) {
         this.random = random;
-        nextWave();
+        for (int i = 0; i < VISIBLE_WAVES; i++) waves.add(nextWave());
     }
 
     public int lane() { return lane; }
     public boolean started() { return started; }
     public boolean crashed() { return crashed; }
     public int score() { return score; }
-    public int parcelLane() { return parcelLane; }
-    public boolean blocked(int column) { return (obstacles & 1 << column) != 0; }
+    public Wave wave(int offset) { return waves.get(offset); }
+    public int parcelLane() { return wave(0).parcelLane(); }
+    public boolean blocked(int column) { return wave(0).at(column) != Hazard.NONE; }
+    public void start() { if (!crashed) started = true; }
 
     public void steer(int selected) {
         if (crashed) return;
         lane = Math.clamp(selected, 0, LANES - 1);
-        started = true;
+        start();
+    }
+
+    public void jump() {
+        start();
+        if (height == 0 && !crashed) {
+            slide = 0;
+            velocity = .248;
+        }
+    }
+
+    public void slide() {
+        start();
+        if (crashed) return;
+        if (height == 0) slide = 14;
+        else velocity = Math.min(velocity, -.24);
     }
 
     void tick() {
         if (!started || crashed) return;
         updatedAt = System.nanoTime();
-        previousProgress = progress;
-        progress = Math.min(1, progress + Math.min(.056, .025 + score * .00042));
-        if (progress < 1) return;
-        if (blocked(lane)) {
-            crashed = true;
-            return;
+        previousPosition = position;
+        position += (lane - position) * .46;
+        previousHeight = height;
+        if (height > 0 || velocity > 0) {
+            height = Math.max(0, height + velocity);
+            velocity = height == 0 ? 0 : velocity - .030;
         }
-        score += lane == parcelLane ? 3 : 1;
-        nextWave();
+        previousProgress = progress;
+        progress += Math.min(.064, .028 + passed * .0012);
+        if (progress >= 1) {
+            int currentLane = (int) Math.round(position);
+            crashed = switch (wave(0).at(currentLane)) {
+                case CRATE -> height < .48;
+                case BARRIER -> slide == 0 || height > .08;
+                case VAN -> true;
+                case NONE -> false;
+            };
+            if (crashed) progress = 1;
+            else {
+                score += currentLane == parcelLane() ? 3 : 1;
+                waves.removeFirst();
+                waves.add(nextWave());
+                passed++;
+                progress -= 1;
+                previousProgress -= 1;
+            }
+        }
+        slide = Math.max(0, slide - 1);
     }
 
-    public double progress(boolean paused) {
+    public Motion motion(boolean paused) {
         double fraction = paused || crashed ? 1 : Math.clamp((System.nanoTime() - updatedAt) / 50_000_000.0, 0, 1);
-        return previousProgress + (progress - previousProgress) * fraction;
+        double depth = previousProgress + (progress - previousProgress) * fraction;
+        return new Motion(previousPosition + (position - previousPosition) * fraction,
+                previousHeight + (height - previousHeight) * fraction, depth, passed + depth, slide > 0);
     }
 
-    private void nextWave() {
-        parcelLane = random.nextInt(LANES);
-        int first = (parcelLane + 1 + random.nextInt(LANES - 1)) % LANES;
-        obstacles = score >= 9 ? ((1 << LANES) - 1) ^ (1 << parcelLane) : 1 << first;
-        previousProgress = progress = 0;
+    public double progress(boolean paused) { return Math.max(0, motion(paused).progress()); }
+
+    private Wave nextWave() {
+        int index = generated++;
+        int parcel = random.nextInt(LANES);
+        int first = (parcel + 1 + random.nextInt(LANES - 1)) % LANES;
+        var hazards = new Hazard[]{Hazard.NONE, Hazard.NONE, Hazard.NONE};
+        hazards[first] = index == 0 ? Hazard.CRATE : Hazard.values()[1 + random.nextInt(3)];
+        if (index >= 3) hazards[3 - first - parcel] = Hazard.values()[1 + random.nextInt(3)];
+        return new Wave(parcel, hazards[0], hazards[1], hazards[2]);
     }
 }

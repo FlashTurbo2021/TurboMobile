@@ -2,7 +2,7 @@
 
 [Русский](README.md) · [Releases and release notes](https://github.com/FlashTurbo2021/VaperWorks/releases)
 
-A client-side mod for Minecraft Java Edition on Fabric. It adds phones with MAX, calls, a camera and a gallery, as well as laptops, boomboxes and 3D item models.
+A client-side mod by FlashTurbo2021 for Minecraft Java Edition on Fabric. It adds phones with MAX, calls, a camera and a gallery, as well as laptops, boomboxes and 3D item models.
 
 ## Installation
 
@@ -17,6 +17,8 @@ A client-side mod for Minecraft Java Edition on Fabric. It adds phones with MAX,
 
 Run Gradle with JDK 25. The JARs are written to `build/client-26.3/libs` and `build/client-1.21.11/libs`, respectively.
 
+The [TurboMobile author resource pack for 26.3](downloads/TurboMobile-Author-26.3.zip) replaces the Tamagotchi shell and the pet and courier icons. Place the ZIP in `resourcepacks` and enable it in the resource pack menu. The author JAR includes this artwork. Install that JAR in `mods` in place of the standard JAR.
+
 In 26.3, F6 raises the phone, arrow keys and Enter operate its apps, F7 switches between the held phone and the full interface, and F8 folds or unfolds compatible models. You can rebind these keys in Minecraft's controls settings.
 
 ## Phone features in 26.3
@@ -28,7 +30,9 @@ In 26.3, F6 raises the phone, arrow keys and Enter operate its apps, F7 switches
 - **Camera** offers 0.5×, 1×, 2×, and selfie modes. Choose Photo or Video and use the wide shutter button or **Space**. Photos go to `screenshots`. Silent AVI recordings up to 60 seconds go to `videos`. **L** toggles the flashlight on the held phone.
 - **G** previews a mount on the side of a solid block. Press **G** again or click to attach the phone. Aim at the live viewfinder to show the shutter, timer, and light controls. Click the shutter on the glass or press **R** to shoot. **Alt** or **Y** stops recording. Press **Y** when idle to take the phone off the wall.
 - **Ctrl+Shift+S** captures the phone screen. Draw on the screenshot and save it to the gallery or choose a MAX contact to share it. The **Clock** app has a timer and a stopwatch, with a Dynamic Island display on compatible phones.
-- The app store has Tic-tac-toe, Battleship, Chess, Color Cards, Bird, Neon Courier, and Pocket Pet. Friends on the same MAX relay and Minecraft server can play board games, compare runs on the same arcade course, or care for a shared pet.
+- Tap the track to start **Neon Courier**. Swipe sideways to change lanes, up to jump, or down to slide. Run solo, race a bot, or compare scores on the same course with a friend through MAX.
+- **Swift Flight** opens directly into a solo game. Tap to flap. In **Marble Maze 3D**, drag to tilt the tray and roll the marbles. The mode button switches dragging to camera orbit. Right-drag also orbits.
+- **Tamagotchi** has three shell buttons for feeding, playing, and resting. Choose the friend option to care for a shared pet. Tic-tac-toe, Battleship, Chess, and Color Cards also support play through MAX.
 - **Ideas** sends suggestions to the author's dashboard. Phone settings control your own Tab badge and other players' badges independently.
 
 Nearby accessories, the mounted display and flashlight, Tab badges, online games, and suggestions use the updated MAX relay. The flashlight lights up surfaces for TurboMobile clients. Camera recordings are saved on the owner's computer.

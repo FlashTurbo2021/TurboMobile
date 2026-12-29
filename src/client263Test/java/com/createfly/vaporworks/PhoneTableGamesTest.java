@@ -45,17 +45,18 @@ final class PhoneTableGamesTest {
             }
             check(cards.finished(), "card game concludes");
         }
-        for (var kind : new PhoneGame.Kind[]{PhoneGame.Kind.BIRD, PhoneGame.Kind.COURIER}) {
-            var race = new PhoneArcadeRace(kind, 18, true);
-            race.tick();
-            check(race.secondsLeft() == 45 && race.botScore() == 0, "race waits for player");
-            for (int i = 0; i < 904 && !race.player().over; i++) {
-                if (kind == PhoneGame.Kind.COURIER) race.player().courier.steer(race.player().courier.parcelLane());
-                else if (race.player().birdVelocity > 0 && race.player().birdY > race.player().gateY + .07 || i == 0) race.player().key(32);
-                race.tick();
-            }
-            check(race.player().over && race.botScore() >= 0, "race concludes");
+        var race = new PhoneArcadeRace(18, true);
+        var online = new PhoneArcadeRace(18, false);
+        for (int i = 0; i < PhoneCourier.VISIBLE_WAVES; i++) {
+            check(race.player().courier.wave(i).equals(online.player().courier.wave(i)), "courier seed synchronizes the opening");
         }
+        race.tick();
+        check(race.secondsLeft() == 45 && race.botScore() == 0, "race waits for player");
+        for (int i = 0; i < 904 && !race.player().over; i++) {
+            race.player().courier.steer(race.player().courier.parcelLane());
+            race.tick();
+        }
+        check(race.player().over && race.secondsLeft() == 0 && race.botScore() > 0, "timed race concludes with a bot score");
 
         var pet = new PocketPet(1);
         pet.toggleAssistant();

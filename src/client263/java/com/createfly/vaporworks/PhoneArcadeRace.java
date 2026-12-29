@@ -10,12 +10,9 @@ public final class PhoneArcadeRace {
     private int ticks;
     private boolean started;
 
-    public PhoneArcadeRace(PhoneGame.Kind kind, int seed, boolean versusBot) {
-        if (kind != PhoneGame.Kind.BIRD && kind != PhoneGame.Kind.COURIER) {
-            throw new IllegalArgumentException("Only race games are supported");
-        }
-        player = new PhoneGame(kind, new Random(seed));
-        bot = versusBot ? new PhoneGame(kind, new Random(seed)) : null;
+    public PhoneArcadeRace(int seed, boolean versusBot) {
+        player = new PhoneGame(PhoneGame.Kind.COURIER, new Random(seed));
+        bot = versusBot ? new PhoneGame(PhoneGame.Kind.COURIER, new Random(seed)) : null;
     }
 
     public PhoneGame player() { return player; }
@@ -26,7 +23,7 @@ public final class PhoneArcadeRace {
     public void tick() {
         if (player.paused || player.over) return;
         player.tick();
-        if (!started) started = player.kind == PhoneGame.Kind.BIRD ? player.birdStarted : player.courier.started();
+        if (!started) started = player.courier.started();
         if (!started) return;
         if (bot != null && !bot.over) {
             steerBot();
@@ -37,19 +34,14 @@ public final class PhoneArcadeRace {
     }
 
     private void steerBot() {
-        if (bot.kind == PhoneGame.Kind.COURIER) {
-            // The bot reacts near each obstacle and occasionally misses the delivery.
-            if (!bot.courier.started() || bot.courier.progress(true) > .71) {
-                int lane = bot.courier.parcelLane();
-                if (bot.score < 9 && (bot.score + lane) % 4 == 0) {
-                    int alternate = (lane + 1) % PhoneCourier.LANES;
-                    if (!bot.courier.blocked(alternate)) lane = alternate;
-                }
-                bot.courier.steer(lane);
+        // The bot reacts near each obstacle and occasionally misses the delivery.
+        if (!bot.courier.started() || bot.courier.progress(true) > .71) {
+            int lane = bot.courier.parcelLane();
+            if (bot.score < 9 && (bot.score + lane) % 4 == 0) {
+                int alternate = (lane + 1) % PhoneCourier.LANES;
+                if (!bot.courier.blocked(alternate)) lane = alternate;
             }
-        } else {
-            double target = bot.gateX > .68 || bot.gateX < .04 ? .52 : bot.gateY;
-            if (!bot.birdStarted || bot.birdVelocity > 0 && bot.birdY > target + .07) PhoneArcade.flap(bot);
+            bot.courier.steer(lane);
         }
     }
 }

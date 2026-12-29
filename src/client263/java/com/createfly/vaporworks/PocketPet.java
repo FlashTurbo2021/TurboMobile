@@ -3,7 +3,7 @@ package com.createfly.vaporworks;
 /** Persistent care game that keeps its progress while the phone app is closed. */
 public final class PocketPet {
     public static final String APP = "pocketpet";
-    public static final String TITLE = "Карманный питомец";
+    public static final String TITLE = "Тамагочи";
     static final long CARE_INTERVAL = 5_000;
     private static final long DECAY_STEP = 60 * 60 * 1000;
     public enum Care { FEED, PLAY, REST }

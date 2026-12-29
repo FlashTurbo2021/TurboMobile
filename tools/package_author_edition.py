@@ -25,7 +25,7 @@ for f in a.pack.rglob('*'):
   entries[rel]=merge_client_catalog(entries[rel],f.read_bytes())
   continue
  if rel.startswith('assets/') or rel.lower().startswith(('license','credits')):entries[rel]=f.read_bytes()
-meta['name']='VaperWorks — Авторская';meta['version']+='-author';entries['fabric.mod.json']=json.dumps(meta,ensure_ascii=False).encode()
+meta['name']+=' — Авторская';meta['version']+='-author';entries['fabric.mod.json']=json.dumps(meta,ensure_ascii=False).encode()
 entries['AUTHOR-EDITION.txt']='Авторская версия: персональные ресурсы встроены. Отдельный RP не требуется. Устанавливать вместо обычного JAR, не вместе. WAD не включён.\n'.encode()
 a.output.parent.mkdir(parents=True,exist_ok=True)
 with zipfile.ZipFile(a.output,'w',zipfile.ZIP_DEFLATED) as z:

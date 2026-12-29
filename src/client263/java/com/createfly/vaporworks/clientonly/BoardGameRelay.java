@@ -15,15 +15,14 @@ public final class BoardGameRelay {
     public static final String BATTLESHIP = "battleship";
     public static final String CHESS = "chess";
     public static final String COLOR_CARDS = "colorcards";
-    public static final String BIRD_RACE = "birdrace", COURIER_RACE = "courierrace", PET_ROOM = "petroom";
-    public static final List<String> APPS = List.of(TIC_TAC_TOE, BATTLESHIP, CHESS, COLOR_CARDS, BIRD_RACE, COURIER_RACE, PET_ROOM);
+    public static final String COURIER_RACE = "courierrace", PET_ROOM = "petroom";
+    public static final List<String> APPS = List.of(TIC_TAC_TOE, BATTLESHIP, CHESS, COLOR_CARDS, COURIER_RACE, PET_ROOM);
 
     public static String title(String app) {
         return switch (app) {
             case BATTLESHIP -> "Морской бой";
             case CHESS -> "Шахматы";
             case COLOR_CARDS -> "Цветные карты";
-            case BIRD_RACE -> "Птичка";
             case COURIER_RACE -> "Неоновый курьер";
             case PET_ROOM -> "Общий питомец";
             default -> "Крестики-нолики";
@@ -51,7 +50,7 @@ public final class BoardGameRelay {
                 case BATTLESHIP -> readBoard(cells, Battleship.CELLS, Battleship.CELLS, 0, Battleship.SUNK);
                 case CHESS -> readBoard(cells, PhoneChess.CELLS, PhoneChess.CELLS, -PhoneChess.KING, PhoneChess.KING);
                 case COLOR_CARDS -> readBoard(cells, 0, 48, 0, PhoneColorCards.WILD);
-                case BIRD_RACE, COURIER_RACE -> readBoard(cells, 2, 2, -1, 512);
+                case COURIER_RACE -> readBoard(cells, 2, 2, -1, 512);
                 case PET_ROOM -> readBoard(cells, 4, 4, 0, 1000);
                 default -> readBoard(cells, TicTacToe.CELLS, TicTacToe.CELLS, 0, TicTacToe.CIRCLE);
             };

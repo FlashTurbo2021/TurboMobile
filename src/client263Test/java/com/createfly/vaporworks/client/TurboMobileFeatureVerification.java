@@ -1,5 +1,7 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.PhoneGame;
+import com.createfly.vaporworks.PocketPet;
 import com.createfly.vaporworks.clientonly.CallHandsetVisual;
 import com.createfly.vaporworks.clientonly.CallHandsetVisual.WallControl;
 import com.createfly.vaporworks.clientonly.ModRoster;
@@ -39,6 +41,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static com.createfly.vaporworks.client.PhoneMenuVerification.*;
 
@@ -61,9 +64,11 @@ final class TurboMobileFeatureVerification {
     private PhoneAccessoryPreview editorView;
     private PhoneTricks.Skill tossBefore, spinBefore;
     private float runSwing, airborneLift;
+    private double marbleStart;
 
     private enum Step {
-        START, MARKUP, SHARED_PHOTO, CAMERA, CAMERA_PHOTO, CAMERA_VIDEO, CAMERA_FILE,
+        START, ARCADE_COURIER, ARCADE_JUMP, ARCADE_SLIDE, ARCADE_ORBIT, ARCADE_TILT, ARCADE_BIRD, ARCADE_PET,
+        MARKUP_START, MARKUP, SHARED_PHOTO, CAMERA, CAMERA_PHOTO, CAMERA_VIDEO, CAMERA_FILE,
         ACCESSORY_GHOST, ACCESSORY_OVERLAP, ACCESSORIES,
         ACCESSORIES_OPEN, TRACK_READY, WALK, SPRINT, STILL, JUMP, LAND, HANDSET, LOWERED_WALK, WALL,
         PREVIEW, MOUNTED, WALL_SHUTTER, WALL_CAPTURE, WALL_ARM, WALL_VIDEO, WALL_STOP, WALL_FILE, WALL_REMOVED,
@@ -75,7 +80,9 @@ final class TurboMobileFeatureVerification {
     }
 
     String result() {
-        return "rounded baked shells for all 14 phones, 29 catalog meshes, phone and accessory paint, orbit, pan, zoom, fold, "
+        return "FlashTurbo2021 metadata, courier tap, lane swipes, jump and slide, marble orbit and tilt, solo swift, "
+                + "Tamagotchi shell button; rounded baked shells for all 14 phones, 29 catalog meshes, "
+                + "phone and accessory paint, orbit, pan, zoom, fold, "
                 + "mesh placement preview, alignment, blocked overlap and glass, filmed charm motion while walking, sprinting, "
                 + "jumping and landing, handset toss with a timed catch, fingertip spinner with a dropped item on failure, "
                 + "separate trick skill progress, "
@@ -110,6 +117,102 @@ final class TurboMobileFeatureVerification {
                 client.getTutorial().setStep(TutorialSteps.NONE);
                 Files.createDirectories(client.gameDirectory.toPath().resolve("verification-frames/charm-motion"));
                 verifyClockAndRoster(client);
+                var theme = (PhoneTheme) field("theme").get(phone);
+                theme.installed.addAll(List.of("courier","bubbles","bird",PocketPet.APP,"match3"));
+                open(phone, "home");
+                field("statusUntil").setLong(phone, 0);
+                var homeApps = (List<?>) method("homeApps").invoke(phone);
+                require(!homeApps.contains("game_match3") && !homeApps.contains("birdrace"),
+                        "retired games stay hidden with an old launcher profile");
+                phone.handDisplay(false);
+                launchArcade("game_courier");
+                press(phone, "Один");
+                next(Step.ARCADE_COURIER);
+            }
+            case ARCADE_COURIER -> {
+                if (ticks < 7) return false;
+                var courier = arcade().courier;
+                require(!courier.started(), "runner is waiting at the starting line");
+                arcadeSwipe(0,0);
+                require(courier.started(), "tap starts the runner");
+                arcadeSwipe(38,0);
+                require(courier.lane() == 2, "right swipe changes lanes");
+                arcadeSwipe(-38,0);
+                require(courier.lane() == 1, "left swipe changes lanes");
+                arcadeSwipe(0,-38);
+                next(Step.ARCADE_JUMP);
+            }
+            case ARCADE_JUMP -> {
+                if (ticks == 1) {
+                    require(arcade().courier.motion(true).height() > 0, "up swipe jumps");
+                    capture = "turbomobile-courier.png";
+                }
+                if (ticks < 4 || arcade().courier.motion(true).height() > 0) return false;
+                arcadeSwipe(0,38);
+                next(Step.ARCADE_SLIDE);
+            }
+            case ARCADE_SLIDE -> {
+                require(arcade().courier.motion(true).sliding(), "down swipe slides");
+                launchArcade("game_bubbles");
+                next(Step.ARCADE_ORBIT);
+            }
+            case ARCADE_ORBIT -> {
+                if (ticks < 7) return false;
+                var tray = arcade().marbles;
+                double yaw = tray.yaw(), pitch = tray.viewPitch();
+                clickControl("Наклон");
+                arcadeSwipe(32,14);
+                require(tray.yaw() > yaw + .5 && tray.viewPitch() > pitch + .08,
+                        "pointer orbits the 3D tray");
+                clickControl("Вращение");
+                marbleStart = tray.marbles().get(1).x(1);
+                var start = arcadePointer(0,0);
+                phone.mouseClicked(start,false);
+                phone.mouseDragged(arcadePointer(51,0),51,0);
+                next(Step.ARCADE_TILT);
+            }
+            case ARCADE_TILT -> {
+                if (ticks < 10) return false;
+                if (ticks == 10) {
+                    var tray = arcade().marbles;
+                    require(tray.marbles().get(1).x(1) > marbleStart + .05 && tray.tiltX() > .1,
+                            "drag tilts the field and rolls a sphere");
+                    phone.mouseReleased(arcadePointer(51,0));
+                    capture = "turbomobile-marbles.png";
+                    return false;
+                }
+                launchArcade("game_bird");
+                next(Step.ARCADE_BIRD);
+            }
+            case ARCADE_BIRD -> {
+                if (ticks == 7) {
+                    require(field("app").get(phone).equals("game_bird") && field("race").get(phone) == null,
+                            "swift launches directly into a solo game");
+                    arcadeSwipe(0,0);
+                    require(arcade().birdStarted, "tap flaps the swift");
+                    capture = "turbomobile-swift.png";
+                }
+                if (ticks < 9) return false;
+                ((PhoneTheme)field("theme").get(phone)).pocketPet = new PocketPet(System.currentTimeMillis());
+                launchArcade(PocketPet.APP);
+                next(Step.ARCADE_PET);
+            }
+            case ARCADE_PET -> {
+                if (ticks < 7) return false;
+                var pet = ((PhoneTheme)field("theme").get(phone)).pocketPet;
+                var toy = (PhoneTamagotchiView.Layout) method("petLayout", int.class, int.class, int.class, boolean.class)
+                        .invoke(phone, field("left").getInt(phone) + 16, field("top").getInt(phone) + 77,
+                                field("pw").getInt(phone) - 32, false);
+                var key = phonePointer(toy.keyX(0),toy.keyY());
+                phone.mouseClicked(key,false);
+                phone.mouseReleased(key);
+                require(pet.needs(System.currentTimeMillis()).food() == 100, "Tamagotchi shell button feeds the pet");
+                capture = "turbomobile-tamagotchi.png";
+                next(Step.MARKUP_START);
+            }
+            case MARKUP_START -> {
+                if (ticks < 2) return false;
+                phone.handDisplay(true);
                 open(phone, "home");
                 phone.keyPressed(new KeyEvent(InputConstants.KEY_S, 's', InputConstants.MOD_CONTROL | InputConstants.MOD_SHIFT));
                 next(Step.MARKUP);
@@ -429,6 +532,46 @@ final class TurboMobileFeatureVerification {
         return false;
     }
 
+    private void launchArcade(String id) throws Exception {
+        method("launchApp", String.class).invoke(phone, id);
+    }
+
+    private PhoneGame arcade() throws Exception { return (PhoneGame) field("game").get(phone); }
+
+    private void clickControl(String label) throws Exception {
+        for (var child : phone.children()) {
+            if (child instanceof PhoneButton button && button.isActive() && button.getMessage().getString().equals(label)) {
+                var at = phonePointer(button.getX()+button.getWidth()/2.0,button.getY()+button.getHeight()/2.0);
+                require(phone.mouseClicked(at,false), "touch button " + label);
+                phone.mouseReleased(at);
+                return;
+            }
+        }
+        throw new AssertionError("missing touch button " + label);
+    }
+
+    private void arcadeSwipe(int dx, int dy) throws Exception {
+        var start = arcadePointer(0,0);
+        var end = arcadePointer(dx,dy);
+        require(phone.mouseClicked(start,false), "touch target accepts press");
+        if (dx != 0 || dy != 0) require(phone.mouseDragged(end,end.x()-start.x(),end.y()-start.y()), "touch target accepts swipe");
+        require(phone.mouseReleased(end), "touch target accepts release");
+    }
+
+    private MouseButtonEvent arcadePointer(int dx, int dy) throws Exception {
+        var board = PhoneArcadeInput.bounds(field("left").getInt(phone),field("top").getInt(phone),
+                field("pw").getInt(phone),field("ph").getInt(phone));
+        return phonePointer(board.x() + board.width() / 2.0 + dx,board.y() + board.height() / 2.0 + dy);
+    }
+
+    private MouseButtonEvent phonePointer(double x, double y) throws Exception {
+        var window = Minecraft.getInstance().getWindow();
+        float scale = (float) method("phoneScale").invoke(phone);
+        double sx = window.getGuiScaledWidth() / 2.0 + (x-field("left").getInt(phone)-field("pw").getInt(phone)/2.0)*scale;
+        double sy = window.getGuiScaledHeight() / 2.0 + (y-field("top").getInt(phone)-field("ph").getInt(phone)/2.0)*scale;
+        return new MouseButtonEvent(sx,sy,new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT,0));
+    }
+
     private void verifyClockAndRoster(Minecraft client) throws Exception {
         var oldPhone = client.player.getInventory().getItem(0);
         var islandPhone = oldPhone.copy();
@@ -507,10 +650,13 @@ final class TurboMobileFeatureVerification {
         require(editor.mouseScrolled(center.x, center.y, 0, 2) && viewport.zoomPercent() > 100, "wheel zooms around the pointer");
         int left = InputConstants.MOUSE_BUTTON_LEFT, right = InputConstants.MOUSE_BUTTON_RIGHT;
         int middle = InputConstants.MOUSE_BUTTON_MIDDLE;
-        var rim = new Vector3f(.19f, .19f, .045f);
-        var beforeOrbit = viewport.screenPoint(rim);
+        var rimPoints = List.of(new Vector3f(.19f, .19f, .045f), new Vector3f(-.19f, .19f, .045f),
+                new Vector3f(.19f, -.19f, .045f));
+        var beforeOrbit = rimPoints.stream().map(viewport::screenPoint).toList();
         dragViewport(editor, center, left, 48, 23);
-        require(viewport.screenPoint(rim).distance(beforeOrbit) > 2, "left-drag freely orbits the phone");
+        require(IntStream.range(0, rimPoints.size())
+                .anyMatch(i -> viewport.screenPoint(rimPoints.get(i)).distance(beforeOrbit.get(i)) > 2),
+                "left-drag freely orbits the phone");
         require(PhoneAccessoryStore.local(accessoryProfile).isEmpty(), "orbit with a catalog tool does not attach it");
         var beforePan = viewport.screenPoint(origin);
         dragViewport(editor, center, middle, 11, -9);

@@ -5,28 +5,36 @@ public final class PhoneGameTest {
     private static int checks;
     private static void check(boolean ok,String why){checks++;if(!ok)throw new AssertionError(why);}
     private static void checkArcade() {
-        var match = new PhoneGame(PhoneGame.Kind.MATCH, new Random(12));
-        for (int y = 0; y < match.height; y++) {
-            for (int x = 0; x < match.width; x++) match.board[y][x] = (x + y) % 5 + 1;
-        }
-        match.board[0][2] = 1;
-        match.board[1][1] = 1;
-        int original = Arrays.deepHashCode(match.board);
-        match.click(5, 5, false);
-        match.click(6, 5, false);
-        check(Arrays.deepHashCode(match.board) == original && match.lines == 25, "Invalid swap is undone");
-        match.click(1, 1, false);
-        match.click(1, 0, false);
-        check(match.score >= 30 && match.lines == 24, "Three matching gems clear and consume one move");
+        check(PhoneGame.IDS.length == PhoneGame.Kind.values().length && PhoneGame.IDS.length == PhoneGame.TITLES.length
+                && !Arrays.asList(PhoneGame.IDS).contains("match3"), "Arcade catalog matches the supported applications");
+        var maze = new PhoneGame(PhoneGame.Kind.MARBLES, new Random(13));
+        var tray = maze.marbles;
+        var ball = tray.marbles().get(1);
+        double start = ball.x(1);
+        maze.tick();
+        check(ball.x(1) == start && tray.score() == 0, "Level tray waits without moving the marbles");
+        tray.orbit(.15, .16); // Face the tray squarely before tilting screen-right.
+        check(Math.abs(tray.yaw()) < 1e-8 && tray.viewPitch() > 1, "Orbit changes both axes");
+        tray.tilt(1,0);
+        for (int i = 0; i < 12; i++) maze.tick();
+        check(ball.x(1) > start + .15 && Math.abs(ball.roll().z()) > .05, "Gravity moves and rolls the marble");
+        for (int i = 0; i < 120; i++) maze.tick();
+        for (var marble : tray.marbles()) check(Math.abs(marble.x(1)) <= PhoneMarbles.HALF_WIDTH - PhoneMarbles.RADIUS,
+                "The walls retain moving marbles");
+        tray.tilt(0,0);
+        for (int i = 0; i < 80; i++) maze.tick();
+        check(Math.abs(tray.tiltX()) < 1e-6, "Releasing the tilt returns to level");
 
-        var bubbles = new PhoneGame(PhoneGame.Kind.BUBBLES, new Random(13));
-        for (var row : bubbles.board) Arrays.fill(row, 0);
-        bubbles.board[0][0] = bubbles.board[0][1] = 2;
-        bubbles.board[1][1] = 3;
-        bubbles.arcadeSelected = 2;
-        bubbles.arcadeX = 0;
-        bubbles.key(32);
-        check(bubbles.over && bubbles.won && bubbles.score == 40, "Matching bubbles clear and detached bubbles fall");
+        var goal = new PhoneMarbles(new Random(5));
+        goal.orbit(.15, 0);
+        goal.tilt(1,0);
+        for (int i = 0; i < 90; i++) goal.tick();
+        goal.tilt(0,1);
+        for (int i = 0; i < 90; i++) goal.tick();
+        goal.tilt(-1,-.28);
+        for (int i = 0; i < 120; i++) goal.tick();
+        check(goal.score() > 0 && goal.score() == goal.marbles().stream().filter(PhoneMarbles.Marble::home).count(),
+                "Rolling a marble to the goal counts it once");
 
         var bird = new PhoneGame(PhoneGame.Kind.BIRD, new Random(14));
         double altitude = bird.birdY;
@@ -91,6 +99,29 @@ public final class PhoneGameTest {
         }
         for (int i = 0; i < 50 && !courier.over; i++) courier.tick();
         check(courier.over && courier.score == 30, "Collision ends the run without adding points");
+
+        var jump = new PhoneCourier(new Random(8));
+        for (int lane = 0; lane < PhoneCourier.LANES; lane++) if (jump.blocked(lane)) jump.steer(lane);
+        while (jump.progress(true) < .84) jump.tick();
+        jump.jump();
+        for (int i = 0; i < 7; i++) jump.tick();
+        check(!jump.crashed() && jump.score() == 1, "Jump clears a crate without awarding the parcel");
+
+        var slide = new PhoneCourier(new Random(11));
+        while (true) {
+            int barrier = -1;
+            for (int lane = 0; lane < PhoneCourier.LANES; lane++)
+                if (slide.wave(0).at(lane) == PhoneCourier.Hazard.BARRIER) barrier = lane;
+            int oldScore = slide.score();
+            slide.steer(barrier >= 0 ? barrier : slide.parcelLane());
+            while (slide.progress(true) < .80) slide.tick();
+            if (barrier >= 0) slide.slide();
+            for (int tick = 0; tick < 50 && !slide.crashed() && slide.score() == oldScore; tick++) slide.tick();
+            if (barrier >= 0 || slide.crashed() || slide.score() > 30) {
+                check(barrier >= 0 && !slide.crashed() && slide.score() == oldScore + 1, "Slide clears a hanging barrier");
+                break;
+            }
+        }
     }
 
     private static void checkPocketPet() {
