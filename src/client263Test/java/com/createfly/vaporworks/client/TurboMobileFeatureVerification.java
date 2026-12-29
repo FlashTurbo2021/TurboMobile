@@ -3,14 +3,17 @@ package com.createfly.vaporworks.client;
 import com.createfly.vaporworks.clientonly.CallHandsetVisual;
 import com.createfly.vaporworks.clientonly.CallHandsetVisual.WallControl;
 import com.createfly.vaporworks.clientonly.ModRoster;
+import com.createfly.vaporworks.clientonly.PhoneAccessoryRender;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.client.tutorial.TutorialSteps;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -19,6 +22,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomModelData;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -29,6 +33,7 @@ import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -38,18 +43,24 @@ import static com.createfly.vaporworks.client.PhoneMenuVerification.*;
 /** Exercises the feature paths that need a live world, GUI and graphics device. */
 final class TurboMobileFeatureVerification {
     private static String capture;
+    private static boolean filming;
+    private static long nextFilmFrame;
+    private static int filmFrame;
     private final PhoneScreen phone;
     private Step step = Step.START;
     private int ticks;
     private Set<String> existingVideos, existingPhotos;
     private BlockPos wall;
+    private BlockPos track;
     private PhoneWallMount.Mount mount;
     private String accessoryProfile;
     private List<PhoneAccessories.Placement> previousAccessories;
+    private float runSwing, airborneLift;
 
     private enum Step {
         START, MARKUP, SHARED_PHOTO, CAMERA, CAMERA_PHOTO, CAMERA_VIDEO, CAMERA_FILE, ACCESSORIES,
-        ACCESSORIES_OPEN, HANDSET, WALL, PREVIEW, MOUNTED, WALL_SHUTTER, WALL_CAPTURE, WALL_VIDEO, WALL_FILE, WALL_REMOVED
+        ACCESSORIES_OPEN, TRACK_READY, WALK, SPRINT, STILL, JUMP, LAND, HANDSET, LOWERED_WALK, WALL,
+        PREVIEW, MOUNTED, WALL_SHUTTER, WALL_CAPTURE, WALL_ARM, WALL_VIDEO, WALL_STOP, WALL_FILE, WALL_REMOVED
     }
 
     TurboMobileFeatureVerification(PhoneScreen phone) {
@@ -57,28 +68,38 @@ final class TurboMobileFeatureVerification {
     }
 
     String result() {
-        return "3D editor with five accessory styles, orbit, pan, zoom, fold, selection, move and alignment, "
+        return "textured 3D editor with device paint, a scrollable mesh catalog, drag orbit, pan, zoom, fold, "
+                + "placement, alignment and display protection, filmed charm motion on a walk, sprint, jump and landing, "
                 + "clock island, Tab preferences, PNG markup and sharing screen, camera controls, "
-                + "both handheld poses, wall viewfinder and compact controls, handheld and wall PNG/AVI, "
-                + "timed wall recording, flashlight control and block removal";
+                + "both handheld poses, wall viewfinder, broad shutter targets, handheld and wall PNG/AVI, "
+                + "wall shutter key and timed video, flashlight control and block removal";
     }
 
     static void captureFrame() {
-        if (capture == null) return;
+        if (capture == null && !filming) return;
         var client = Minecraft.getInstance();
-        var folder = client.gameDirectory.toPath().resolve("verification-frames").toFile();
-        folder.mkdirs();
-        Screenshot.grab(folder, capture,
-                client.gameRenderer.mainRenderTarget(), 1, ignored -> {});
-        capture = null;
+        var frames = client.gameDirectory.toPath().resolve("verification-frames");
+        if (capture != null) {
+            Screenshot.grab(frames.toFile(), capture, client.gameRenderer.mainRenderTarget(), 1, ignored -> {});
+            capture = null;
+        }
+        long now = System.nanoTime();
+        if (filming && now >= nextFilmFrame) {
+            nextFilmFrame = now + 83_333_333L;
+            Screenshot.grab(frames.resolve("charm-motion").toFile(), "%03d.png".formatted(filmFrame++),
+                    client.gameRenderer.mainRenderTarget(), 1, ignored -> {});
+        }
     }
 
     boolean tick(Minecraft client) throws Exception {
         if (++ticks > 240) throw new AssertionError("timed out during " + step);
+        if (filming) look(client, client.player.getEyePosition().add(0, 0, 1));
         var pictures = client.gameDirectory.toPath().resolve("screenshots");
         var videos = client.gameDirectory.toPath().resolve("videos");
         switch (step) {
             case START -> {
+                client.getTutorial().setStep(TutorialSteps.NONE);
+                Files.createDirectories(client.gameDirectory.toPath().resolve("verification-frames/charm-motion"));
                 verifyClockAndRoster(client);
                 open(phone, "home");
                 phone.keyPressed(new KeyEvent(InputConstants.KEY_S, 's', InputConstants.MOD_CONTROL | InputConstants.MOD_SHIFT));
@@ -119,13 +140,15 @@ final class TurboMobileFeatureVerification {
                 method("openWorldPhoto", String.class).invoke(phone, "");
                 existingVideos = names(videos);
                 press(phone, "Видео");
-                press(phone, "Записать или остановить видео");
+                press(phone, "● Запись");
                 require(phone.worldPhoto().recording(), "handheld recording started");
+                capture = "turbomobile-camera-recording.png";
                 next(Step.CAMERA_VIDEO);
             }
             case CAMERA_VIDEO -> {
                 if (ticks < 25) return false;
-                press(phone, "Записать или остановить видео");
+                require(phone.keyPressed(new KeyEvent(InputConstants.KEY_SPACE, ' ', 0)), "space activates the handheld shutter");
+                require(!phone.worldPhoto().recording(), "space stopped handheld recording");
                 next(Step.CAMERA_FILE);
             }
             case CAMERA_FILE -> {
@@ -138,25 +161,82 @@ final class TurboMobileFeatureVerification {
             }
             case ACCESSORIES -> {
                 if (capture != null || ticks < 3) return false;
-                pressEditor((PhoneAccessoryEditor) client.gui.screen(), "Разложить");
+                var editor = (PhoneAccessoryEditor) client.gui.screen();
+                pressEditor(editor, "Разложить");
+                var list = catalog(editor);
+                list.setScrollAmount(list.maxScrollAmount());
                 capture = "turbomobile-accessories-open.png";
                 next(Step.ACCESSORIES_OPEN);
             }
             case ACCESSORIES_OPEN -> {
                 if (capture != null || ticks < 3) return false;
-                require(PhoneAccessoryStore.save(accessoryProfile, previousAccessories), "restore fixture accessory profile");
                 client.gui.setScreen(null);
+                setPlayableCharm();
+                prepareTrack(client);
+                toggleHandset();
+                next(Step.TRACK_READY);
+            }
+            case TRACK_READY -> {
+                if (!client.player.onGround() || Math.abs(client.player.getY() - track.getY() - 1) > .01
+                        || PhoneHandDisplay.frame() == null) return false;
+                if (!filming) {
+                    capture = "turbomobile-held.png";
+                    filming = true;
+                }
+                if (ticks < 10) return false;
+                client.options.keyUp.setDown(true);
+                next(Step.WALK);
+            }
+            case WALK -> {
+                if (ticks < 25) return false;
+                require(client.player.getZ() > track.getZ() + 1.5 && PhoneCallView.inHand(), "raised handset during walking");
+                client.options.keySprint.setDown(true);
+                next(Step.SPRINT);
+            }
+            case SPRINT -> {
+                var motion = PhoneAccessoryRender.visual(client.player, accessoryProfile);
+                runSwing = Math.max(runSwing, Math.abs(motion.swing()));
+                if (ticks < 30) return false;
+                require(client.player.isSprinting() && client.player.getZ() > track.getZ() + 4, "sprinted while holding the phone");
+                require(runSwing > .24f, "the rendered charm has a visible sideways swing from sprinting");
+                client.options.keyUp.setDown(false);
+                client.options.keySprint.setDown(false);
+                next(Step.STILL);
+            }
+            case STILL -> {
+                if (ticks < 24) return false;
+                client.options.keyJump.setDown(true);
+                next(Step.JUMP);
+            }
+            case JUMP -> {
+                if (client.player.onGround() || client.player.getY() < track.getY() + 1.15) return false;
+                client.options.keyJump.setDown(false);
+                next(Step.LAND);
+            }
+            case LAND -> {
+                float lift = PhoneAccessoryRender.visual(client.player, accessoryProfile).lift();
+                if (!client.player.onGround()) {
+                    airborneLift = Math.max(airborneLift, Math.abs(lift));
+                    return false;
+                }
+                if (lift < .09f) return false;
+                require(airborneLift > .045f, "the jumping player changed the cord tension in the air");
                 client.gui.hud.setOverlayMessage(Component.empty(), false);
-                capture = "turbomobile-lowered.png";
-                var bind = PhoneHandMode.class.getDeclaredField("bind");
-                bind.setAccessible(true);
-                KeyMapping.click(((KeyMapping) bind.get(null)).getDefaultKey());
                 next(Step.HANDSET);
             }
             case HANDSET -> {
-                if (!PhoneHandMode.raised() || PhoneHandDisplay.frame() == null || ticks < 5) return false;
-                require(PhoneCallView.inHand(), "raised handset render path");
-                capture = "turbomobile-held.png";
+                if (ticks < 16) return false;
+                toggleHandset();
+                client.options.keyUp.setDown(true);
+                next(Step.LOWERED_WALK);
+            }
+            case LOWERED_WALK -> {
+                if (ticks < 25) return false;
+                require(!PhoneCallView.inHand() && PhoneCallView.itemHandset(client.player.getMainHandItem()) != null,
+                        "lowered phone while walking");
+                capture = "turbomobile-lowered.png";
+                filming = false;
+                client.options.keyUp.setDown(false);
                 wall = BlockPos.containing(client.player.getEyePosition()).south(2);
                 setWall(client, true);
                 next(Step.WALL);
@@ -193,7 +273,7 @@ final class TurboMobileFeatureVerification {
                 pressWall(client, WallControl.LIGHT);
                 require(PhoneWallMount.lightOn(), "wall flashlight toggled");
                 existingPhotos = names(pictures);
-                pressWall(client, WallControl.SHUTTER);
+                pressWall(client, WallControl.SHUTTER, 1);
                 next(Step.WALL_CAPTURE);
             }
             case WALL_CAPTURE -> {
@@ -202,29 +282,44 @@ final class TurboMobileFeatureVerification {
                 assertPhoto(photo, CallHandsetVisual.displayAspect(mount.phone().model(), mount.unfolded()));
                 pressWall(client, WallControl.MODE);
                 pressWall(client, WallControl.TIMER);
-                pressWall(client, WallControl.SHUTTER);
-                require(wallField("shootAt").getLong(null) > System.nanoTime(), "wall camera armed its countdown");
                 look(client, glassCenter());
-                capture = "turbomobile-countdown.png";
+                capture = "turbomobile-wall-video.png";
+                next(Step.WALL_ARM);
+            }
+            case WALL_ARM -> {
+                if (capture != null) return false;
+                clickBinding("shutterKey");
                 existingVideos = names(videos);
                 next(Step.WALL_VIDEO);
             }
             case WALL_VIDEO -> {
+                if (ticks == 1) {
+                    require(wallField("shootAt").getLong(null) > System.nanoTime(), "shutter key armed the timer from the center of the glass");
+                    capture = "turbomobile-countdown.png";
+                }
                 if (ticks < 100) return false;
                 require(wallCapture().recording(), "fixed camera started after its countdown");
-                clickBinding("removeKey");
+                lookWall(client, WallControl.SHUTTER, -1);
+                capture = "turbomobile-wall-recording.png";
+                next(Step.WALL_STOP);
+            }
+            case WALL_STOP -> {
+                if (capture != null) return false;
+                pressWall(client, WallControl.SHUTTER, -1);
+                require(!wallCapture().recording(), "the wide left edge stops recording");
                 next(Step.WALL_FILE);
             }
             case WALL_FILE -> {
                 if (!wallCapture().status().equals("Видео сохранено в videos")) return false;
                 assertVideo(videos, existingVideos);
-                require(PhoneWallMount.mounted(), "Y stops video while leaving the phone mounted");
+                require(PhoneWallMount.mounted(), "the shutter stopped video while leaving the phone mounted");
                 setWall(client, false);
                 next(Step.WALL_REMOVED);
             }
             case WALL_REMOVED -> {
                 if (PhoneWallMount.mounted()) return false;
                 require(PhoneHandMode.smartphone(PhoneHandMode.findPhone(client)), "broken wall returned phone to pocket");
+                require(PhoneAccessoryStore.save(accessoryProfile, previousAccessories), "restore fixture accessory profile");
                 return true;
             }
         }
@@ -255,10 +350,17 @@ final class TurboMobileFeatureVerification {
     }
 
     private void verifyAccessoryPlacement(Minecraft client) throws Exception {
+        var stack = PhoneHandMode.findPhone(client);
+        int bodyColor = 0xffb670;
+        stack.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(List.of(), List.of(), List.of(), List.of(bodyColor)));
         accessoryProfile = PhoneAccessoryStore.profile(PhoneHandMode.findPhone(client));
         previousAccessories = PhoneAccessoryStore.local(accessoryProfile);
         require(PhoneAccessoryStore.save(accessoryProfile, List.of()), "clear fixture accessory profile");
-        PhoneAccessoryEditor.open(phone);
+        var settings = (PhoneScrollList) field("scrollPanel").get(phone);
+        phone.setFocused(settings);
+        settings.restoreKeyboardFocus(new PhoneScrollList.KeyboardFocus(0, "3D-редактор", false));
+        require("3D-редактор".equals(settings.keyboardFocus().title()), "settings lists the 3D editor");
+        require(phone.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, InputConstants.KEY_RETURN, 0)), "settings opened the editor");
         require(client.gui.screen() instanceof PhoneAccessoryEditor, "opened the 3D accessory editor");
         var editor = (PhoneAccessoryEditor) client.gui.screen();
         var viewportField = PhoneAccessoryEditor.class.getDeclaredField("viewport");
@@ -266,41 +368,53 @@ final class TurboMobileFeatureVerification {
         var viewport = (PhoneAccessoryPreview) viewportField.get(editor);
         var origin = new Vector3f();
 
+        var stock = PhoneAccessoryModel.load(accessoryProfile, new PhoneHandset("handset_008", null, null));
+        require(hasTint(stock, 12039881), "preview borrows the default finish from the actual item model");
+        int caseColor = 0xa264ee;
+        var cased = PhoneAccessoryModel.load(accessoryProfile + "_cased", new PhoneHandset("handset_008", bodyColor, caseColor));
+        require(hasTint(cased, bodyColor) && hasTint(cased, caseColor), "preview resolves body paint and the installed case independently");
+        var modelField = PhoneAccessoryEditor.class.getDeclaredField("model");
+        modelField.setAccessible(true);
+        require(hasTint((PhoneAccessoryModel) modelField.get(editor), bodyColor), "editor uses the inventory phone's custom paint");
+
+        int fullHeight = editor.height;
+        editor.resize(editor.width, Math.min(fullHeight, 260));
+        var compact = catalog(editor);
+        require(compact.maxScrollAmount() > 0 && editor.mouseScrolled(compact.getX() + 6, compact.getY() + 6, 0, -2)
+                && compact.scrollAmount() > 0, "wheel scrolls the clipped accessory catalog");
+        compact.setScrollAmount(0);
+        editor.resize(editor.width, fullHeight);
         pressEditor(editor, "Экран");
-        pressEditor(editor, PhoneAccessories.Style.CHARM.label);
-        editor.mouseClicked(mouse(viewport.screenPoint(origin), InputConstants.MOUSE_BUTTON_LEFT), false);
-        require(PhoneAccessoryStore.local(accessoryProfile).isEmpty(), "display will not accept a keychain");
-        pressEditor(editor, PhoneAccessories.Style.POPSOCKET.label);
-        editor.mouseClicked(mouse(viewport.screenPoint(origin), InputConstants.MOUSE_BUTTON_LEFT), false);
-        require(PhoneAccessoryStore.local(accessoryProfile).isEmpty(), "display will not accept a popsocket");
+        for (var style : PhoneAccessories.Style.values()) {
+            chooseAccessory(editor, style);
+            clickViewport(editor, viewport.screenPoint(origin));
+            require(PhoneAccessoryStore.local(accessoryProfile).isEmpty(), "display does not accept " + style);
+        }
 
         pressEditor(editor, "Крышка");
         var center = viewport.screenPoint(origin);
         require(editor.mouseScrolled(center.x, center.y, 0, 2) && viewport.zoomPercent() > 100, "wheel zooms around the pointer");
-        int right = InputConstants.MOUSE_BUTTON_RIGHT, middle = InputConstants.MOUSE_BUTTON_MIDDLE;
+        int left = InputConstants.MOUSE_BUTTON_LEFT, right = InputConstants.MOUSE_BUTTON_RIGHT;
+        int middle = InputConstants.MOUSE_BUTTON_MIDDLE;
         var rim = new Vector3f(.19f, .19f, .045f);
         var beforeOrbit = viewport.screenPoint(rim);
-        require(editor.mouseClicked(mouse(center, right), false), "viewport accepted orbit start");
-        require(editor.mouseDragged(mouse(center, right), 48, 0), "viewport accepted orbit motion");
-        require(editor.mouseReleased(mouse(center, right)), "viewport accepted orbit release");
-        require(viewport.screenPoint(rim).distance(beforeOrbit) > 2, "right-drag orbits the phone");
-        editor.mouseClicked(mouse(center, middle), false);
+        dragViewport(editor, center, left, 48, 23);
+        require(viewport.screenPoint(rim).distance(beforeOrbit) > 2, "left-drag freely orbits the phone");
+        require(PhoneAccessoryStore.local(accessoryProfile).isEmpty(), "orbit with a catalog tool does not attach it");
         var beforePan = viewport.screenPoint(origin);
-        editor.mouseDragged(mouse(center, middle), 11, -9);
-        editor.mouseReleased(mouse(center, middle));
+        dragViewport(editor, center, middle, 11, -9);
         require(viewport.screenPoint(origin).distance(beforePan) > 10, "middle-drag pans the view");
         pressEditor(editor, "Крышка");
         pressEditor(editor, "По центру");
         require(viewport.zoomPercent() == 100 && viewport.screenPoint(origin).distance(center) < .1, "center restores framing");
 
         pressEditor(editor, "Сетка");
-        var positions = new float[][] {{-.145f, -.115f}, {.115f, .16f}, {-.19f, -.25f}, {-.133f, .15f}, {.12f, -.17f}};
+        var positions = new float[][] {{-.145f, -.115f}, {.115f, .10f}, {-.19f, -.25f}, {-.133f, .15f}, {.12f, -.17f}};
         int index = 0;
         for (var style : PhoneAccessories.Style.values()) {
-            pressEditor(editor, style.label);
+            chooseAccessory(editor, style);
             var point = positions[index];
-            var click = mouse(viewport.screenPoint(new Vector3f(point[0], point[1], 0)), InputConstants.MOUSE_BUTTON_LEFT);
-            require(editor.mouseClicked(click, false), "picked a face in the 3D editor with " + style);
+            clickViewport(editor, viewport.screenPoint(new Vector3f(point[0], point[1], 0)));
             var saved = PhoneAccessoryStore.local(accessoryProfile);
             require(saved.size() == ++index && saved.getLast().style() == style,
                     "persisted accessory " + style + " (" + saved.size() + " saved)");
@@ -313,7 +427,6 @@ final class TurboMobileFeatureVerification {
                 "popsocket aligned with the shell's geometric center and expanded");
 
         var charm = PhoneAccessoryStore.local(accessoryProfile).get(2);
-        int left = InputConstants.MOUSE_BUTTON_LEFT;
         var from = mouse(viewport.screenPoint(charm.point()), left);
         var to = mouse(viewport.screenPoint(new Vector3f(-.19f, -.18f, .046f)), left);
         editor.mouseClicked(from, false);
@@ -326,19 +439,88 @@ final class TurboMobileFeatureVerification {
 
         var profile = PhoneAccessoryEditor.class.getDeclaredField("profile");
         profile.setAccessible(true);
-        var model = PhoneAccessoryEditor.class.getDeclaredField("model");
-        model.setAccessible(true);
-        float closedSize = ((PhoneAccessoryModel) model.get(editor)).fitSize();
+        float closedSize = ((PhoneAccessoryModel) modelField.get(editor)).fitSize();
         pressEditor(editor, "Разложить");
         require(profile.get(editor).equals(accessoryProfile + "_open")
-                        && ((PhoneAccessoryModel) model.get(editor)).fitSize() > closedSize * 1.3,
+                        && ((PhoneAccessoryModel) modelField.get(editor)).fitSize() > closedSize * 1.3,
                 "unfolded the actual Duo model");
+        pressEditor(editor, "Экран");
+        chooseAccessory(editor, PhoneAccessories.Style.RESIN);
+        clickViewport(editor, viewport.screenPoint(new Vector3f(-.22f, 0, 0)));
+        require(PhoneAccessoryStore.local(accessoryProfile + "_open").isEmpty(), "the open inner screen also rejects resin");
         pressEditor(editor, "Сложить");
         require(profile.get(editor).equals(accessoryProfile) && PhoneAccessoryStore.local(accessoryProfile).equals(design),
                 "folded the Duo without losing its design");
-        editor.mouseClicked(mouse(center, right), false);
-        editor.mouseDragged(mouse(center, right), 14, -8);
-        editor.mouseReleased(mouse(center, right));
+        pressEditor(editor, "Крышка");
+        var hanging = PhoneAccessories.geometry(List.of(design.get(2)), 0, 0, new Vector3f(0, 0, 1), 0);
+        require(hanging.stream().flatMap(quad -> java.util.stream.Stream.of(quad.a(), quad.b(), quad.c(), quad.d()))
+                .map(viewport::screenPoint).allMatch(p -> viewport.contains(p.x, p.y)), "full-length charm fits in the editor");
+        dragViewport(editor, viewport.screenPoint(origin), right, 26, -13);
+        catalog(editor).setScrollAmount(0);
+    }
+
+    private static boolean hasTint(PhoneAccessoryModel model, int rgb) {
+        return model.surfaces().stream().anyMatch(surface -> (surface.quad().color() & 0xffffff) == rgb);
+    }
+
+    private static ObjectSelectionList<?> catalog(PhoneAccessoryEditor editor) {
+        return editor.children().stream().filter(ObjectSelectionList.class::isInstance)
+                .map(item -> (ObjectSelectionList<?>)item).findFirst().orElseThrow();
+    }
+
+    private static void chooseAccessory(PhoneAccessoryEditor editor, PhoneAccessories.Style style) {
+        var list = catalog(editor);
+        for (int i = 0; i < list.children().size(); i++) {
+            var card = (ObjectSelectionList.Entry<?>)list.children().get(i);
+            if (!card.getNarration().getString().startsWith(style.label + ".")) continue;
+            list.setScrollAmount(i * 37);
+            var point = new Vector3f(card.getX() + 12, card.getY() + 16, 0);
+            require(editor.mouseClicked(mouse(point, InputConstants.MOUSE_BUTTON_LEFT), false), "catalog selected " + style);
+            editor.mouseReleased(mouse(point, InputConstants.MOUSE_BUTTON_LEFT));
+            return;
+        }
+        throw new AssertionError("missing catalog card " + style);
+    }
+
+    private static void clickViewport(PhoneAccessoryEditor editor, Vector3f point) {
+        var click = mouse(point, InputConstants.MOUSE_BUTTON_LEFT);
+        require(editor.mouseClicked(click, false) && editor.mouseReleased(click), "viewport accepted a placement click");
+    }
+
+    private static void dragViewport(PhoneAccessoryEditor editor, Vector3f origin, int button, float dx, float dy) {
+        var end = mouse(origin.add(dx, dy, 0, new Vector3f()), button);
+        require(editor.mouseClicked(mouse(origin, button), false) && editor.mouseDragged(end, dx, dy)
+                && editor.mouseReleased(end), "viewport accepted mouse drag");
+    }
+
+    private void prepareTrack(Minecraft client) {
+        var server = client.getSingleplayerServer();
+        var uuid = client.player.getUUID();
+        track = BlockPos.containing(client.player.position()).atY(180);
+        server.execute(() -> {
+            var level = server.overworld();
+            for (var pos : BlockPos.betweenClosed(track.offset(-3, 0, -3), track.offset(3, 0, 26))) {
+                level.setBlockAndUpdate(pos, Blocks.SMOOTH_STONE.defaultBlockState());
+            }
+            var player = server.getPlayerList().getPlayer(uuid);
+            player.connection.teleport(track.getX() + .5, track.getY() + 1, track.getZ() + .5, 0, 0);
+        });
+    }
+
+    private void setPlayableCharm() {
+        var model = PhoneAccessoryModel.load(accessoryProfile, PhoneHandset.local());
+        var rim = model.pick(new Vector3f(0, -1, 0), new Vector3f(0, -1, 0));
+        var charm = model.place(PhoneAccessories.Style.CHARM, rim, 2, false);
+        require(charm != null && charm.face() == PhoneAccessories.Face.NEG_Y, "mounted the long charm on the bottom rim");
+        var design = new ArrayList<>(PhoneAccessoryStore.local(accessoryProfile));
+        design.set(2, charm);
+        require(PhoneAccessoryStore.save(accessoryProfile, design), "saved the rim attachment for the walking test");
+    }
+
+    private static void toggleHandset() throws ReflectiveOperationException {
+        var bind = PhoneHandMode.class.getDeclaredField("bind");
+        bind.setAccessible(true);
+        KeyMapping.click(((KeyMapping) bind.get(null)).getDefaultKey());
     }
 
     private static MouseButtonEvent mouse(Vector3f at, int button) {
@@ -371,7 +553,16 @@ final class TurboMobileFeatureVerification {
     }
 
     private void pressWall(Minecraft client, WallControl control) {
-        double sumX = 0, sumY = 0;
+        pressWall(client, control, 0);
+    }
+
+    private void pressWall(Minecraft client, WallControl control, int edge) {
+        lookWall(client, control, edge);
+        require(PhoneWallMount.attack(client, true), "wall control " + control + " was targetable");
+    }
+
+    private void lookWall(Minecraft client, WallControl control, int edge) {
+        double sumX = 0, sumY = 0, minX = 1, maxX = -1;
         int samples = 0;
         for (int i = -75; i <= 75; i++) for (int j = -75; j <= 75; j++) {
             double y = i * .005;
@@ -379,12 +570,18 @@ final class TurboMobileFeatureVerification {
             if (CallHandsetVisual.wallButton(mount.phone(), mount.unfolded(), x, y) != control) continue;
             sumX += x;
             sumY += y;
+            minX = Math.min(minX, x);
+            maxX = Math.max(maxX, x);
             samples++;
         }
         require(samples > 0, "wall control " + control + " has a hit area");
+        double x = sumX / samples;
+        if (edge != 0) {
+            x = x * .2 + (edge < 0 ? minX : maxX) * .8;
+            require(Math.abs(x) > .06, "the shutter target extends to both sides of the glass");
+        }
         var normal = mount.normal();
-        look(client, glassCenter().add(normal.z * sumX / samples, sumY / samples, -normal.x * sumX / samples));
-        require(PhoneWallMount.attack(client, true), "wall control " + control + " was targetable");
+        look(client, glassCenter().add(normal.z * x, sumY / samples, -normal.x * x));
     }
 
     private static PhoneCameraCapture wallCapture() throws ReflectiveOperationException {

@@ -1,14 +1,19 @@
 package com.createfly.vaporworks.client;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import com.createfly.vaporworks.clientonly.mixin.PhoneAccessoryItemStateAccess;
+import com.createfly.vaporworks.clientonly.mixin.PhoneAccessoryLayerAccess;
+import com.createfly.vaporworks.clientonly.mixin.PhoneAccessorySpriteAccess;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.Identifier;
+import net.minecraft.client.model.geom.builders.UVPair;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.renderer.texture.SpriteContents;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.world.item.ItemDisplayContext;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
 
-import java.io.IOException;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
 
 final class PhoneAccessoryModel {
@@ -16,8 +21,19 @@ final class PhoneAccessoryModel {
 
     private enum Material { CASE, GLASS, HARDWARE }
 
-    record Surface(PhoneAccessories.Quad quad, PhoneAccessories.Face face, Material material) {}
-    record Hit(Surface surface, Vector3f point, float depth) {}
+    record Sprite(int width, int height, int[] pixels) {
+        int sample(float u, float v) {
+            int x = Math.clamp((int)(u * width), 0, width - 1);
+            int y = Math.clamp((int)(v * height), 0, height - 1);
+            return pixels[y * width + x];
+        }
+    }
+
+    record Surface(PhoneAccessories.Quad quad, PhoneAccessories.Face face, Material material,
+                   Sprite sprite, Vector2f[] uv, Vector3f right, Vector3f up) {}
+    record Hit(Surface surface, Vector3f point, float depth) {
+        boolean onScreen() { return surface.face == PhoneAccessories.Face.NEG_Z || surface.material == Material.GLASS; }
+    }
 
     private final List<Surface> surfaces;
     private final Vector3f min, max;
@@ -30,47 +46,67 @@ final class PhoneAccessoryModel {
         this.fold = fold;
     }
 
-    static PhoneAccessoryModel load(String profile, PhoneHandset handset) throws IOException {
-        // Both iPhone 15 aliases share the same model geometry.
-        String asset = profile.startsWith("handset_004") ? profile.replace("handset_004", "handset_005") : profile;
-        var id = Identifier.fromNamespaceAndPath("vaporworks", "models/item/" + asset + ".json");
-        var resource = Minecraft.getInstance().getResourceManager().getResourceOrThrow(id);
+    static PhoneAccessoryModel load(String profile, PhoneHandset handset) {
+        var client = Minecraft.getInstance();
+        boolean open = profile.endsWith("_open");
+        var state = new ItemStackRenderState();
+        client.getItemModelResolver().updateForTopItem(state, handset.stack(open ? profile : handset.model()),
+                ItemDisplayContext.NONE, client.level, null, 0);
+        var layer = ((PhoneAccessoryItemStateAccess)(Object)state).vaporworks$firstLayer();
+        var baked = ((PhoneAccessoryLayerAccess)(Object)layer).vaporworks$quads();
+        var tints = layer.tintLayers();
         var surfaces = new ArrayList<Surface>();
+        var sprites = new IdentityHashMap<SpriteContents, Sprite>();
         var lower = new Vector3f(Float.POSITIVE_INFINITY);
         var upper = new Vector3f(Float.NEGATIVE_INFINITY);
-        try (var reader = resource.openAsReader()) {
-            var elements = JsonParser.parseReader(reader).getAsJsonObject().getAsJsonArray("elements");
-            int body = handset.color() != null ? handset.color() : defaultColor(handset.model());
-            int caseColor = handset.caseColor() != null ? handset.caseColor() : 0xeeeef1;
-            for (var item : elements) {
-                var element = item.getAsJsonObject();
-                Vector3f min = point(element.getAsJsonArray("from"));
-                Vector3f max = point(element.getAsJsonArray("to"));
-                lower.min(min);
-                upper.max(max);
-                var faces = element.getAsJsonObject("faces");
-                for (String name : faces.keySet()) {
-                    var face = switch (name) {
-                        case "west" -> PhoneAccessories.Face.NEG_X;
-                        case "east" -> PhoneAccessories.Face.POS_X;
-                        case "down" -> PhoneAccessories.Face.NEG_Y;
-                        case "up" -> PhoneAccessories.Face.POS_Y;
-                        case "north" -> PhoneAccessories.Face.NEG_Z;
-                        case "south" -> PhoneAccessories.Face.POS_Z;
-                        default -> throw new IllegalArgumentException("Invalid handset model face");
-                    };
-                    var paint = faces.getAsJsonObject(name);
-                    var material = material(paint);
-                    int color = color(paint, material, body, caseColor);
-                    var quad = face(min, max, face, color);
-                    if (quad.b().distanceSquared(quad.a()) > 0 && quad.b().distanceSquared(quad.c()) > 0) {
-                        surfaces.add(new Surface(quad, face, material));
-                    }
-                }
+        boolean mi = handset.model().equals(PhoneHandset.MI_9T);
+        for (var face : baked.all()) {
+            int tintIndex = face.materialInfo().tintIndex();
+            int tint = tintIndex >= 0 && tintIndex < tints.size() ? tints.getInt(tintIndex) : -1;
+            var quad = new PhoneAccessories.Quad(centered(face, 0), centered(face, 1), centered(face, 2), centered(face, 3), tint);
+            var right = quad.b().sub(quad.a(), new Vector3f());
+            var up = quad.d().sub(quad.a(), new Vector3f());
+            if (right.lengthSquared() < 1e-10f || up.lengthSquared() < 1e-10f) continue;
+            for (var point : List.of(quad.a(), quad.b(), quad.c(), quad.d())) {
+                lower.min(point);
+                upper.max(point);
             }
+            var side = switch (face.direction()) {
+                case WEST -> PhoneAccessories.Face.NEG_X;
+                case EAST -> PhoneAccessories.Face.POS_X;
+                case DOWN -> PhoneAccessories.Face.NEG_Y;
+                case UP -> PhoneAccessories.Face.POS_Y;
+                case NORTH -> PhoneAccessories.Face.NEG_Z;
+                case SOUTH -> PhoneAccessories.Face.POS_Z;
+            };
+            var sprite = face.materialInfo().sprite();
+            var pixels = sprites.computeIfAbsent(sprite.contents(), PhoneAccessoryModel::copySprite);
+            var uv = new Vector2f[4];
+            for (int i = 0; i < uv.length; i++) {
+                long packed = face.packedUV(i);
+                uv[i] = new Vector2f((UVPair.unpackU(packed) - sprite.getU0()) / (sprite.getU1() - sprite.getU0()),
+                        (UVPair.unpackV(packed) - sprite.getV0()) / (sprite.getV1() - sprite.getV0()));
+            }
+            var material = sprite.contents().name().getPath().endsWith("/call_screen") || mi && tintIndex == 2
+                    ? Material.GLASS : tintIndex == 0 || !mi && tintIndex == 1 ? Material.CASE : Material.HARDWARE;
+            surfaces.add(new Surface(quad, side, material, pixels, uv, right, up));
         }
-        if (surfaces.isEmpty()) throw new IOException("Handset model has no faces");
-        return new PhoneAccessoryModel(surfaces, lower, upper, profile.endsWith("_open") ? PhoneFold.of(handset.model()) : null);
+        if (surfaces.isEmpty()) throw new IllegalStateException("Handset model has no faces");
+        return new PhoneAccessoryModel(surfaces, lower, upper, open ? PhoneFold.of(handset.model()) : null);
+    }
+
+    private static Vector3f centered(BakedQuad quad, int vertex) {
+        return new Vector3f(quad.position(vertex)).sub(.5f, .5f, .5f);
+    }
+
+    private static Sprite copySprite(SpriteContents contents) {
+        var image = ((PhoneAccessorySpriteAccess)(Object)contents).vaporworks$originalImage();
+        int width = contents.width(), height = contents.height();
+        var pixels = new int[width * height];
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) pixels[y * width + x] = image.getPixel(x, y);
+        }
+        return new Sprite(width, height, pixels);
     }
 
     List<Surface> surfaces() { return surfaces; }
@@ -78,6 +114,10 @@ final class PhoneAccessoryModel {
     Vector3f center() { return min.lerp(max, .5f, new Vector3f()); }
 
     float fitSize() { return Math.max(max.x - min.x, max.y - min.y); }
+
+    float width() { return max.x - min.x; }
+
+    float height() { return max.y - min.y; }
 
     Hit pick(Vector3f origin, Vector3f towardsViewer) {
         Hit visible = null;
@@ -89,8 +129,8 @@ final class PhoneAccessoryModel {
             float distance = (normal.dot(quad.a()) - normal.dot(origin)) / facing;
             if (visible != null && visible.depth >= distance) continue;
             var point = origin.fma(distance, towardsViewer, new Vector3f());
-            var right = quad.b().sub(quad.a(), new Vector3f());
-            var up = quad.d().sub(quad.a(), new Vector3f());
+            var right = surface.right;
+            var up = surface.up;
             var delta = point.sub(quad.a(), new Vector3f());
             float x = right.dot(delta), y = up.dot(delta);
             if (x >= 0 && x <= right.lengthSquared() && y >= 0 && y <= up.lengthSquared()) {
@@ -134,7 +174,7 @@ final class PhoneAccessoryModel {
     }
 
     private boolean allowed(PhoneAccessories.Style style, Hit hit) {
-        if (hit == null || !style.attachesTo(hit.surface.face)) return false;
+        if (hit == null || hit.onScreen() || !style.attachesTo(hit.surface.face)) return false;
         return switch (style) {
             case CHARM -> hit.surface.material == Material.CASE;
             case POPSOCKET -> gripFits(hit);
@@ -155,45 +195,4 @@ final class PhoneAccessoryModel {
         return fold == null || Math.abs(fold == PhoneFold.FLIP ? hit.point.y : hit.point.x) >= .094f;
     }
 
-    private static Vector3f point(JsonArray values) {
-        return new Vector3f(values.get(0).getAsFloat() / 16 - .5f,
-                values.get(1).getAsFloat() / 16 - .5f, values.get(2).getAsFloat() / 16 - .5f);
-    }
-
-    private static int defaultColor(String model) {
-        return switch (model) {
-            case "handset_001" -> 0x637787;
-            case "handset_002" -> 0x8faab8;
-            case "handset_003" -> 0xafc2ae;
-            case "handset_004" -> 0xe4a66e;
-            case "handset_005" -> 0xd8dbe0;
-            case "handset_014" -> 0x34373b;
-            default -> 0x7d859a;
-        };
-    }
-
-    private static Material material(JsonObject face) {
-        String texture = face.get("texture").getAsString();
-        if (texture.contains("display") || texture.contains("screen")) return Material.GLASS;
-        return face.has("tintindex") ? Material.CASE : Material.HARDWARE;
-    }
-
-    private static int color(JsonObject face, Material material, int body, int caseColor) {
-        int tint = face.has("tintindex") ? face.get("tintindex").getAsInt() : -1;
-        if (tint == 0) return body | 0xff000000;
-        if (tint == 1) return caseColor | 0xff000000;
-        return material == Material.GLASS ? 0xff131b2b : 0xff303843;
-    }
-
-    private static PhoneAccessories.Quad face(Vector3f min, Vector3f max, PhoneAccessories.Face face, int color) {
-        var n = face.normal();
-        var up = Math.abs(n.y) > 0 ? new Vector3f(0, 0, -1) : new Vector3f(0, 1, 0);
-        var right = up.cross(n, new Vector3f());
-        var width = max.sub(min, new Vector3f()).mul(.5f);
-        var center = min.add(width, new Vector3f()).fma(width.dot(n.absolute(new Vector3f())), n);
-        right.mul(width.dot(right.absolute(new Vector3f())));
-        up.mul(width.dot(up.absolute(new Vector3f())));
-        return new PhoneAccessories.Quad(center.sub(right, new Vector3f()).sub(up), center.add(right, new Vector3f()).sub(up),
-                center.add(right, new Vector3f()).add(up), center.sub(right, new Vector3f()).add(up), color);
-    }
 }

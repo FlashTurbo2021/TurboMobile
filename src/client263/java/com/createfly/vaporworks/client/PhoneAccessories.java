@@ -23,11 +23,7 @@ public final class PhoneAccessories {
         }
 
         boolean attachesTo(Face face) {
-            return switch (this) {
-                case CHARM -> face != Face.NEG_Z;
-                case POPSOCKET -> face == Face.POS_Z;
-                default -> true;
-            };
+            return face != Face.NEG_Z && (this != POPSOCKET || face == Face.POS_Z);
         }
 
         String optionLabel(int option) {
@@ -41,6 +37,10 @@ public final class PhoneAccessories {
                 default -> "Поворот " + option * 45 + "°";
             };
         }
+    }
+
+    static List<Placement> onBody(List<Placement> placements) {
+        return placements.stream().filter(entry -> entry.style.attachesTo(entry.face)).toList();
     }
 
     public enum Face {
@@ -125,8 +125,9 @@ public final class PhoneAccessories {
             for (int i = 0; i < bytes.length; i += 4) {
                 int type = bytes[i] & 31;
                 if (type >= faces.length * styles.length) return List.of();
-                items.add(new Placement(styles[type / faces.length], faces[type % faces.length],
-                        bytes[i + 1] & 255, bytes[i + 2] & 255, bytes[i + 3] & 255, (bytes[i] & 255) >>> 5));
+                var item = new Placement(styles[type / faces.length], faces[type % faces.length],
+                        bytes[i + 1] & 255, bytes[i + 2] & 255, bytes[i + 3] & 255, (bytes[i] & 255) >>> 5);
+                if (item.style.attachesTo(item.face)) items.add(item);
             }
             return List.copyOf(items);
         } catch (IllegalArgumentException ignored) {
@@ -146,6 +147,11 @@ public final class PhoneAccessories {
 
     static List<Quad> geometry(List<Placement> placements, float swing, float sway,
                                Vector3f viewer, Vector3f down, long now) {
+        return geometry(placements, swing, sway, 0, viewer, down, now);
+    }
+
+    public static List<Quad> geometry(List<Placement> placements, float swing, float sway, float lift,
+                                      Vector3f viewer, Vector3f down, long now) {
         var quads = new ArrayList<Quad>();
         for (var entry : placements) {
             if (!entry.style.attachesTo(entry.face)) continue;
@@ -155,17 +161,24 @@ public final class PhoneAccessories {
             if (entry.style.options == 8) up.rotateAxis(entry.option * (float)Math.PI / 4, normal.x, normal.y, normal.z);
             Vector3f right = up.cross(normal, new Vector3f());
             switch (entry.style) {
-                case STICKER -> {
-                    plate(quads, anchor, right, up, .066f, .066f, 0xffff9369);
-                    plate(quads, anchor.fma(.0005f, normal, new Vector3f()), right, up, .037f, .037f, 0xffffd6a1);
-                }
+                case STICKER -> vinyl(quads, anchor, right, up, normal);
                 case HOLOGRAPHIC -> hologram(quads, anchor, right, up, normal, viewer, now);
                 case RESIN -> resin(quads, anchor, right, up, normal, viewer);
-                case CHARM -> charm(quads, anchor, normal, down, swing, sway, entry.option);
+                case CHARM -> charm(quads, anchor, normal, down, swing, sway, lift, entry.option);
                 case POPSOCKET -> popsocket(quads, anchor, right, up, normal, entry.option == 1);
             }
         }
         return quads;
+    }
+
+    private static void vinyl(List<Quad> mesh, Vector3f anchor, Vector3f right, Vector3f up, Vector3f normal) {
+        roundTier(mesh, anchor, right, up, normal, .071f, 0, .071f, .0003f, 0xffffe7ce, true);
+        var ink = anchor.fma(.0005f, normal, new Vector3f());
+        roundTier(mesh, ink, right, up, normal, .061f, 0, .061f, .0002f, 0xffe87859, true);
+        var shine = ink.fma(.00035f, normal, new Vector3f());
+        plate(mesh, shine, right, up, .040f, .013f, 0xffffefcf);
+        plate(mesh, shine.fma(.0001f, normal, new Vector3f()), right, up, .013f, .046f, 0xffffefcf);
+        plate(mesh, shine.fma(.032f, right, new Vector3f()).fma(.027f, up), right, up, .008f, .008f, 0xffffd7a3);
     }
 
     private static void hologram(List<Quad> mesh, Vector3f anchor, Vector3f right, Vector3f up,
@@ -224,16 +237,27 @@ public final class PhoneAccessories {
                 center.fma(-height, up, new Vector3f()), center.fma(width, right, new Vector3f()), color));
     }
 
-    private static void charm(List<Quad> mesh, Vector3f anchor, Vector3f normal, Vector3f down,
-                              float swing, float sway, int option) {
-        Vector3f pin = anchor.fma(.025f, normal, new Vector3f());
-        rod(mesh, anchor, pin, .014f, 0xffac9068);
-        Vector3f direction = new Vector3f(down).add(swing, 0, sway).normalize();
-        float length = switch (option) {
+    public static float charmRadius(Placement placement) {
+        // Include the mounting pin, ring and crystal beyond the stretched cord.
+        return cordLength(placement.option) + .17f;
+    }
+
+    private static float cordLength(int option) {
+        return switch (option) {
             case 1 -> .112f;
             case 2 -> .242f;
             default -> .174f;
         };
+    }
+
+    private static void charm(List<Quad> mesh, Vector3f anchor, Vector3f normal, Vector3f down,
+                              float swing, float sway, float lift, int option) {
+        Vector3f pin = anchor.fma(.025f, normal, new Vector3f());
+        rod(mesh, anchor, pin, .014f, 0xffac9068);
+        Vector3f direction = new Vector3f(down).add(swing, 0, sway);
+        if (direction.lengthSquared() < .001f) direction.set(down);
+        direction.normalize();
+        float length = cordLength(option);
         if (normal.y > .5f && direction.y < 0) {
             // The top rim guides the string around the back of the handset.
             var edge = new Vector3f(pin.x, pin.y, Math.max(pin.z + .015f, .136f));
@@ -246,15 +270,34 @@ public final class PhoneAccessories {
             if (inward < .05f) direction.fma(.05f - inward, normal);
         }
         direction.normalize();
-        Vector3f end = pin.fma(length, direction, new Vector3f());
-        var bend = pin.fma(length * .48f, direction, new Vector3f()).fma(.012f, normal);
-        rod(mesh, pin, bend, .008f, 0xffeed3ae);
-        rod(mesh, bend, end, .008f, 0xffd7b687);
+        float reach = length * (1 - .75f * Math.max(lift, 0));
+        Vector3f end = pin.fma(reach, direction, new Vector3f());
+        var last = pin;
+        for (int i = 1; i <= 4; i++) {
+            float t = i / 4f;
+            var next = pin.lerp(end, t, new Vector3f()).fma(4 * t * (1 - t) * (.009f + length * .50f * lift), normal);
+            rod(mesh, last, next, .008f, i % 2 == 0 ? 0xffd7b687 : 0xffeed3ae);
+            last = next;
+        }
         Vector3f reference = Math.abs(direction.z) > .9f ? new Vector3f(0, 1, 0) : new Vector3f(0, 0, 1);
         Vector3f right = reference.cross(direction).normalize();
         Vector3f up = direction.negate(new Vector3f());
+        right.rotateAxis(sway * .65f, direction.x, direction.y, direction.z);
         Vector3f front = right.cross(up, new Vector3f()).normalize();
-        diamond(mesh, end.fma(.049f, direction, new Vector3f()), right, up, front, .052f, .025f, 0xff65e3b8);
+        var loop = end.fma(.013f, direction, new Vector3f());
+        for (int i = 0; i < 8; i++) {
+            var a = ring(loop, right, up, front, i * Math.TAU / 8, .014f, 0);
+            var b = ring(loop, right, up, front, (i + 1) * Math.TAU / 8, .014f, 0);
+            rod(mesh, a, b, .006f, 0xffffcd86);
+        }
+        var gem = end.fma(.079f, direction, new Vector3f());
+        for (int side : new int[]{1, -1}) {
+            var outward = front.mul(side, new Vector3f());
+            var across = right.mul(side, new Vector3f());
+            roundTier(mesh, gem, across, up, outward, .053f, 0, .035f, .028f, 0xff37cda3, true);
+            var cap = gem.fma(.029f, outward, new Vector3f()).fma(.009f, up);
+            plate(mesh, cap, across, up, .016f, .016f, 0xffa4ffe2);
+        }
     }
 
     private static void popsocket(List<Quad> mesh, Vector3f anchor, Vector3f right, Vector3f up,
@@ -321,15 +364,27 @@ public final class PhoneAccessories {
     public static final class Pendulum {
         public float swing;
         public float sway;
+        public float lift;
         private float sideVelocity;
         private float frontVelocity;
+        private float liftVelocity;
 
         public void step(float sideAcceleration, float frontAcceleration, float dt) {
+            step(sideAcceleration, frontAcceleration, 0, dt);
+        }
+
+        public void step(float sideAcceleration, float frontAcceleration, float verticalDrive, float dt) {
             dt = Math.clamp(dt, 0f, .05f);
-            sideVelocity += (-42 * swing - 6 * sideVelocity + Math.clamp(sideAcceleration, -15, 15) * 2) * dt;
-            frontVelocity += (-42 * sway - 6 * frontVelocity + Math.clamp(frontAcceleration, -15, 15) * 2) * dt;
-            swing = Math.clamp(swing + sideVelocity * dt, -.66f, .66f);
-            sway = Math.clamp(sway + frontVelocity * dt, -.66f, .66f);
+            sideVelocity += (-42 * swing - 5.3f * sideVelocity + Math.clamp(sideAcceleration, -23, 23) * 2) * dt;
+            frontVelocity += (-42 * sway - 5.3f * frontVelocity + Math.clamp(frontAcceleration, -23, 23) * 2) * dt;
+            liftVelocity += (-64 * lift - 8 * liftVelocity + Math.clamp(verticalDrive, -16, 20) * 4) * dt;
+            swing = Math.clamp(swing + sideVelocity * dt, -1.05f, 1.05f);
+            sway = Math.clamp(sway + frontVelocity * dt, -1.05f, 1.05f);
+            lift = Math.clamp(lift + liftVelocity * dt, -.10f, .65f);
+        }
+
+        public void impact(float strength) {
+            liftVelocity += Math.clamp(strength, -3, 6.5f);
         }
     }
 

@@ -8,6 +8,7 @@
     "PhoneAccessoryItemMixin",
     "PhoneAccessoryItemStateAccess",
     "PhoneAccessoryLayerAccess",
+    "PhoneAccessorySpriteAccess",
     "UseMixin",
     "AnvilMixin",
     "FrameMixin",

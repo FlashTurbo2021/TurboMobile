@@ -5,11 +5,13 @@ import com.createfly.vaporworks.client.PhoneAccessoryStore;
 import com.createfly.vaporworks.client.PhoneHandMode;
 import com.createfly.vaporworks.client.PhoneHandset;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.special.SpecialModelRenderer;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
@@ -26,41 +28,79 @@ public final class PhoneAccessoryRender implements SpecialModelRenderer<PhoneAcc
     public static final PhoneAccessoryRender INSTANCE = new PhoneAccessoryRender();
     private static final WeakHashMap<Player, Motion> MOTION = new WeakHashMap<>();
 
-    public record Visual(List<PhoneAccessories.Placement> placements, float swing, float sway) {}
+    public record Visual(List<PhoneAccessories.Placement> placements, float swing, float sway, float lift) {
+        public Visual(List<PhoneAccessories.Placement> placements) {
+            this(placements, 0, 0, 0);
+        }
+    }
 
     private static final class Motion {
-        final PhoneAccessories.Pendulum pendulum = new PhoneAccessories.Pendulum();
+        PhoneAccessories.Pendulum pendulum = new PhoneAccessories.Pendulum();
         Vec3 position;
         Vec3 velocity = Vec3.ZERO;
-        long sampled;
+        float swing, sway, lift, stride, yaw;
+        boolean grounded;
 
         void update(Player player) {
-            long now = System.nanoTime();
-            float seconds = (now - sampled) / 1_000_000_000f;
-            if (seconds < .01f) return;
             Vec3 point = player.position();
-            if (position == null || seconds > .4f || point.distanceToSqr(position) > 4) {
+            boolean onGround = player.onGround();
+            float heading = player.getYRot();
+            if (position == null || point.distanceToSqr(position) > 4) {
                 position = point;
                 velocity = Vec3.ZERO;
-                sampled = now;
+                grounded = onGround;
+                yaw = heading;
+                stride = swing = sway = lift = 0;
+                pendulum = new PhoneAccessories.Pendulum();
                 return;
             }
-            Vec3 speed = point.subtract(position).scale(1 / seconds);
-            Vec3 smoothed = velocity.lerp(speed, Math.min(1, seconds * 7));
-            Vec3 acceleration = smoothed.subtract(velocity).scale(1 / seconds).yRot((float)Math.toRadians(player.getYRot()));
-            pendulum.step((float)-acceleration.x, (float)-acceleration.z, seconds);
+            Vec3 movement = point.subtract(position);
+            Vec3 measured = movement.scale(20);
+            Vec3 speed = new Vec3((velocity.x + measured.x) * .5, measured.y, (velocity.z + measured.z) * .5);
+            float radians = heading * Mth.DEG_TO_RAD;
+            Vec3 relativeSpeed = speed.yRot(radians);
+            Vec3 acceleration = speed.subtract(velocity).scale(20).yRot(radians);
+            float gait = onGround ? (float)Math.min(1, speed.horizontalDistance() / 5.5) : 0;
+            if (player.isSprinting()) gait *= 1.65f;
+            stride = (float)((stride + movement.horizontalDistance() * 2.45) % Math.TAU);
+            float bob = Mth.sin(stride);
+            swing = pendulum.swing;
+            sway = pendulum.sway;
+            lift = pendulum.lift;
+            if (grounded && !onGround && speed.y > 1) pendulum.impact(-2.7f);
+            if (!grounded && onGround && velocity.y < -.9) pendulum.impact((float)(-velocity.y * 1.16));
+            pendulum.step((float)(-.62 * acceleration.x) + 16 * bob * gait - .37f * Mth.wrapDegrees(heading - yaw),
+                    (float)(-.57 * acceleration.z - 1.9 * relativeSpeed.z) + 6 * Mth.cos(stride) * gait,
+                    (float)(-.16 * acceleration.y) + 2.8f * bob * bob * gait, .05f);
             position = point;
-            velocity = smoothed;
-            sampled = now;
+            velocity = speed;
+            grounded = onGround;
+            yaw = heading;
         }
+
+        Visual visual(List<PhoneAccessories.Placement> placements, float partialTick) {
+            return new Visual(placements, Mth.lerp(partialTick, swing, pendulum.swing),
+                    Mth.lerp(partialTick, sway, pendulum.sway), Mth.lerp(partialTick, lift, pendulum.lift));
+        }
+    }
+
+    static void tick(Minecraft client) {
+        MOTION.keySet().removeIf(player -> player.isRemoved() || player.level() != client.level);
+        MOTION.forEach((player, motion) -> motion.update(player));
     }
 
     public static Visual visual(Player player, String profile) {
         var placements = AccessoriesPresence.visible(player, profile);
-        if (placements.isEmpty() || player == null) return new Visual(placements, 0, 0);
-        var motion = MOTION.computeIfAbsent(player, ignored -> new Motion());
-        motion.update(player);
-        return new Visual(placements, motion.pendulum.swing, motion.pendulum.sway);
+        if (player == null || placements.stream().noneMatch(entry -> entry.style() == PhoneAccessories.Style.CHARM)) {
+            return new Visual(placements);
+        }
+        var motion = MOTION.computeIfAbsent(player, holder -> {
+            var sample = new Motion();
+            sample.update(holder);
+            return sample;
+        });
+        float partialTick = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
+        return motion.visual(placements, partialTick);
     }
 
     public static Visual handset(Player player, PhoneHandset handset, boolean unfolded) {
@@ -72,9 +112,11 @@ public final class PhoneAccessoryRender implements SpecialModelRenderer<PhoneAcc
     public void submit(Visual visual, PoseStack pose, SubmitNodeCollector collector,
                        int light, int overlay, boolean foil, int outline) {
         if (visual == null || visual.placements.isEmpty()) return;
-        Vector3f viewer = pose.last().normal().transpose(new org.joml.Matrix3f())
-                .transform(new Vector3f(0, 0, 1)).normalize();
-        var mesh = PhoneAccessories.geometry(visual.placements, visual.swing, visual.sway, viewer, System.nanoTime());
+        var basis = pose.last().normal().transpose(new org.joml.Matrix3f());
+        var viewer = basis.transform(new Vector3f(0, 0, 1)).normalize();
+        var down = basis.transform(new Vector3f(0, -1, 0)).normalize();
+        var mesh = PhoneAccessories.geometry(visual.placements, visual.swing, visual.sway, visual.lift, viewer, down,
+                System.nanoTime());
         var opaque = new ArrayList<PhoneAccessories.Quad>();
         var highlights = new ArrayList<PhoneAccessories.Quad>();
         for (var face : mesh) {
@@ -103,7 +145,7 @@ public final class PhoneAccessoryRender implements SpecialModelRenderer<PhoneAcc
 
     @Override
     public Visual extractArgument(ItemStack stack) {
-        return new Visual(List.of(), 0, 0);
+        return new Visual(List.of());
     }
 
     private PhoneAccessoryRender() {}

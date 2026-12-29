@@ -1606,6 +1606,7 @@ public final class PhoneScreen extends Screen {
     private String callTarget="",callBack="max";
     private String photoRecipient="";
     private PhoneWorldPhoto worldPhoto;
+    private PhoneButton cameraShutter;
     private String worldPhotoBack="home";
     private boolean photoDragging;
     private boolean photoGrid;
@@ -2243,16 +2244,20 @@ public final class PhoneScreen extends Screen {
             }
             case "camera" -> {
                 if(worldPhoto==null)break;
-                int middle=left+pw/2, bottom=top+ph-52;
-                button(worldPhoto.videoMode()?"Записать или остановить видео":"Снять фото",
-                        middle-24,bottom-24,48,48,worldPhoto::take).hitOnly();
-                button(worldPhoto.videoMode()?"Фото":"Видео",middle-87,bottom-17,52,34,()->{
-                    worldPhoto.toggleVideo();rebuildWidgets();
-                }).secondary(theme.surface(),theme.text());
-                button(worldPhoto.selfie()?"Основная камера":"Селфи",middle+39,bottom-18,36,36,()->{
+                int middle=left+pw/2, bottom=top+ph;
+                int shutterWidth=Math.min(pw-24,214);
+                cameraShutter=button(cameraShutterLabel(),middle-shutterWidth/2,bottom-66,shutterWidth,40,worldPhoto::take);
+                cameraShutter.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Съёмка · пробел")));
+                for (boolean video : new boolean[]{false,true}) {
+                    int fill=video==worldPhoto.videoMode()?theme.accent():theme.surface();
+                    button(video?"Видео":"Фото",middle+(video?3:-63),bottom-94,60,22,()->{
+                        worldPhoto.videoMode(video);rebuildWidgets();
+                    }).secondary(fill,video==worldPhoto.videoMode()?0xffffffff:theme.text());
+                }
+                button(worldPhoto.selfie()?"Основная камера":"Селфи",middle+51,bottom-127,29,25,()->{
                     worldPhoto.flip();rebuildWidgets();
                 }).glyph("rotate",theme.surface());
-                button("Сетка",left+12,top+50,43,22,()->photoGrid=!photoGrid).secondary(theme.surface(),theme.text());
+                button("Сетка",left+40,top+50,43,22,()->photoGrid=!photoGrid).secondary(theme.surface(),theme.text());
                 button(PhoneWallMount.lightOn()?"Свет вкл":"Фонарик",middle-31,top+50,62,22,()->{
                     PhoneWallMount.toggleLight();rebuildWidgets();
                 }).secondary(PhoneWallMount.lightOn()?theme.accent():theme.surface(),theme.text());
@@ -2262,7 +2267,7 @@ public final class PhoneScreen extends Screen {
                 for(var zoom:PhoneCameraCapture.Zoom.values()){
                     int fill=worldPhoto.zoom()==zoom?theme.accent():theme.surface();
                     int text=worldPhoto.zoom()==zoom?0xffffffff:theme.text();
-                    button(zoom.label,middle-65+zoom.ordinal()*44,top+ph-108,42,25,()->{
+                    button(zoom.label,middle-81+zoom.ordinal()*44,bottom-127,42,25,()->{
                         worldPhoto.zoom(zoom);rebuildWidgets();
                     }).secondary(fill,text);
                 }
@@ -2680,13 +2685,19 @@ public final class PhoneScreen extends Screen {
     private void closeWorldPhoto(){
         if(worldPhoto!=null)worldPhoto.close();
         worldPhoto=null;
+        cameraShutter=null;
         photoDragging=false;
     }
 
-    private int photoUnit(){return Math.max(1,Math.min((pw-18)/worldPhoto.ratioWidth(),(ph-194)/worldPhoto.ratioHeight()));}
+    private int photoUnit(){return Math.max(1,Math.min((pw-18)/worldPhoto.ratioWidth(),(ph-210)/worldPhoto.ratioHeight()));}
     private int photoWidth(){return photoUnit()*worldPhoto.ratioWidth();}
     private int photoHeight(){return photoUnit()*worldPhoto.ratioHeight();}
-    private int photoTop(){return top+77+(ph-194-photoHeight())/2;}
+    private int photoTop(){return top+77+(ph-210-photoHeight())/2;}
+
+    private String cameraShutterLabel(){
+        if(worldPhoto.recording())return "■ Стоп";
+        return worldPhoto.videoMode()?"● Запись":"Снять фото";
+    }
 
     private void renderWorldPhoto(GuiGraphicsExtractor g){
         int w=photoWidth(),h=photoHeight(),x=left+(pw-w)/2,y=photoTop();
@@ -2701,11 +2712,12 @@ public final class PhoneScreen extends Screen {
         int half=(font.width(label)+12)/2, middle=left+pw/2;
         PhoneButton.rounded(g,middle-half,y+h-22,half*2,16,6,0xb011151b);
         center(g,label,y+h-18,0xffffffff);
-        int bottom=top+ph-52;
-        PhoneButton.rounded(g,middle-24,bottom-24,48,48,24,0xfffafafa);
-        PhoneButton.rounded(g,middle-21,bottom-21,42,42,21,0xff20242c);
-        if(worldPhoto.recording()) PhoneButton.rounded(g,middle-10,bottom-10,20,20,4,0xfff04954);
-        else PhoneButton.rounded(g,middle-18,bottom-18,36,36,18,worldPhoto.videoMode()?0xfff04954:0xfffafafa);
+        if(cameraShutter!=null){
+            String shutterLabel=cameraShutterLabel();
+            if(!cameraShutter.getMessage().getString().equals(shutterLabel)) cameraShutter.setMessage(PhoneTheme.label(shutterLabel));
+            cameraShutter.secondary(worldPhoto.videoMode()?0xffae3448:0xfff2f6f7,
+                    worldPhoto.videoMode()?0xffffffff:0xff14212b);
+        }
     }
 
     private void closePhoto(){boolean attachment=!photoRecipient.isEmpty()&&photoRecipient.equals(contact);photoRecipient="";picture="";go(attachment?"max":"gallery");}
@@ -3121,7 +3133,7 @@ public final class PhoneScreen extends Screen {
         if(key==256&&homeMenu){closeHomeMenu();return true;}
         if(webOpen()&&key==256&&webMenu){toggleWebMenu();return true;}
         if(webOpen()&&handDisplay&&key==InputConstants.KEY_F4){if(webMenu)toggleWebMenu();else{webFocus=!webFocus;webTextFocus(false);if(webFocus)setFocused(null);}return true;}
-        if(worldPhoto()!=null&&event.key()==InputConstants.KEY_SPACE&&(!handDisplay||getFocused()==null)){worldPhoto.take();return true;}
+        if(worldPhoto()!=null&&event.key()==InputConstants.KEY_SPACE){worldPhoto.take();return true;}
         if(key==256&&(app.equals("markup")||app.equals("callmode")||app.equals("camera")||app.equals("photo")||app.equals("photoshare")||app.equals("attach")||app.equals("round")||app.equals("facepreview")||app.equals("game_bird")||app.equals("game_courier")||app.equals(BoardGameRelay.PET_ROOM))){back();return true;}
         if(key==256){if(handDisplay&&!app.equals("home")&&!lockVisible())back();else onClose();return true;}
         if(theme.bricked)return true;

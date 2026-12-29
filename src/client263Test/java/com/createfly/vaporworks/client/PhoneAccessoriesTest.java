@@ -15,9 +15,10 @@ public final class PhoneAccessoriesTest {
         var items = new ArrayList<PhoneAccessories.Placement>();
         var styles = PhoneAccessories.Style.values();
         var sides = PhoneAccessories.Face.values();
+        var rear = PhoneAccessories.Face.POS_Z;
         for (int i = 0; i < PhoneAccessories.LIMIT; i++) {
             var style = styles[i % styles.length];
-            items.add(PhoneAccessories.Placement.at(style, sides[i % sides.length],
+            items.add(PhoneAccessories.Placement.at(style, rear,
                     new Vector3f(i * .05f, -.3f, .067f), (i + 1) % style.options));
         }
         String encoded = PhoneAccessories.encode(items);
@@ -28,6 +29,13 @@ public final class PhoneAccessoriesTest {
         }
         require(PhoneAccessories.decode("BYCAgA").equals(List.of(new PhoneAccessories.Placement(
                 PhoneAccessories.Style.STICKER, PhoneAccessories.Face.POS_Z, 128, 128, 128))), "reads the original codec");
+        var stickersOnGlass = List.of(PhoneAccessories.Style.STICKER, PhoneAccessories.Style.RESIN,
+                        PhoneAccessories.Style.HOLOGRAPHIC).stream()
+                .map(style -> new PhoneAccessories.Placement(style, PhoneAccessories.Face.NEG_Z, 128, 128, 128)).toList();
+        var oldDesign = new ArrayList<>(stickersOnGlass);
+        oldDesign.add(items.getFirst());
+        require(PhoneAccessories.decode(PhoneAccessories.encode(oldDesign)).equals(List.of(items.getFirst())),
+                "an older local or relayed design loses screen stickers and keeps rear placements");
 
         for (var side : sides) {
             for (var style : styles) {
@@ -76,8 +84,14 @@ public final class PhoneAccessoriesTest {
         var pendulum = new PhoneAccessories.Pendulum();
         pendulum.step(12, -9, .05f);
         require(pendulum.swing > 0 && pendulum.sway < 0, "pendulum responds to motion on both axes");
+        pendulum.impact(5);
+        pendulum.step(0, 0, 0, .05f);
+        var lifted = PhoneAccessories.geometry(List.of(charm), 0, 0, pendulum.lift, viewer, new Vector3f(0, -1, 0), 0);
+        require(pendulum.lift > .1f && lowest(lifted) > lowest(shortCord) + .002f,
+                "vertical impact bows the cord and lifts the charm");
         for (int i = 0; i < 150; i++) pendulum.step(0, 0, .02f);
-        require(Math.abs(pendulum.swing) < .001f && Math.abs(pendulum.sway) < .001f, "pendulum settles");
+        require(Math.abs(pendulum.swing) < .001f && Math.abs(pendulum.sway) < .001f
+                && Math.abs(pendulum.lift) < .001f, "pendulum settles");
     }
 
     private static double lowest(List<PhoneAccessories.Quad> mesh) {

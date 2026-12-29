@@ -43,7 +43,7 @@ public final class PhoneWallMount {
     private static final double REACH = 2.8, RENDER_DISTANCE_SQ = 48 * 48, VIEWFINDER_DISTANCE_SQ = 36;
     private static final Map<UUID, Remote> PEERS = new ConcurrentHashMap<>();
     private static final CallWorldCamera CAMERA = new CallWorldCamera(2);
-    private static KeyMapping placeKey, removeKey, lightKey;
+    private static KeyMapping placeKey, removeKey, shutterKey, lightKey;
     private static ClientLevel world;
     private static Mount mounted;
     private static ItemStack mountedItem = ItemStack.EMPTY;
@@ -75,6 +75,8 @@ public final class PhoneWallMount {
                 InputConstants.KEY_G, KeyMapping.Category.MULTIPLAYER));
         removeKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.turbomobile.wall_remove",
                 InputConstants.KEY_Y, KeyMapping.Category.MULTIPLAYER));
+        shutterKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.turbomobile.wall_shutter",
+                InputConstants.KEY_R, KeyMapping.Category.MULTIPLAYER));
         lightKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.turbomobile.flashlight",
                 InputConstants.KEY_L, KeyMapping.Category.MULTIPLAYER));
         ClientTickEvents.END_CLIENT_TICK.register(PhoneWallMount::tick);
@@ -120,6 +122,9 @@ public final class PhoneWallMount {
             else if (preview) preview = false;
             else if (mounted != null) remove(client, "Телефон снят со стены");
         }
+        while (shutterKey.consumeClick()) {
+            if (available && client.gui.screen() == null && aimPoint(client, mounted) != null) shutter();
+        }
         while (lightKey.consumeClick()) {
             if (available && client.gui.screen() == null && mounted == null && PhoneFlashlight.holdingPhone(client.player)) {
                 toggleLight();
@@ -162,6 +167,14 @@ public final class PhoneWallMount {
     private static void stop() {
         shootAt = 0;
         if (camera != null && camera.recording()) camera.shoot(true);
+    }
+
+    private static void shutter() {
+        if (busyShooting()) stop();
+        else if (!camera.busy()) {
+            if (timer == 0) camera.shoot(video);
+            else shootAt = System.nanoTime() + TIMER_SECONDS[timer] * 1_000_000_000L;
+        }
     }
 
     private static void clear() {
@@ -240,13 +253,7 @@ public final class PhoneWallMount {
         var button = CallHandsetVisual.wallButton(mounted.phone, mounted.unfolded, point.x, point.y);
         if (click && button != null) switch (button) {
             case MODE -> { if (!camera.busy() && shootAt == 0) video = !video; }
-            case SHUTTER -> {
-                if (busyShooting()) stop();
-                else if (!camera.busy()) {
-                    if (timer == 0) camera.shoot(video);
-                    else shootAt = System.nanoTime() + TIMER_SECONDS[timer] * 1_000_000_000L;
-                }
-            }
+            case SHUTTER -> shutter();
             case TIMER -> { if (shootAt == 0) timer = (timer + 1) % TIMER_SECONDS.length; }
             case LIGHT -> toggleLight();
             case REMOVE -> remove(client, "Телефон снят со стены");
@@ -342,10 +349,12 @@ public final class PhoneWallMount {
 
     private static WallDisplay display(Minecraft client, Mount mount, boolean owner, boolean video,
                                        boolean recording, long countdown, int timer, boolean light, String status) {
-        var point = client.gui.screen() == null ? aimPoint(client, mount) : null;
-        WallControl button = owner && point != null
+        var point = owner && client.gui.screen() == null ? aimPoint(client, mount) : null;
+        WallControl button = point != null
                 ? CallHandsetVisual.wallButton(mount.phone, mount.unfolded, point.x, point.y) : null;
-        return new WallDisplay(video, recording, secondsLeft(countdown), TIMER_SECONDS[timer], light, status, point != null, button);
+        String key = point != null && !shutterKey.isUnbound() ? shutterKey.getTranslatedKeyMessage().getString() : "";
+        return new WallDisplay(video, recording, secondsLeft(countdown), TIMER_SECONDS[timer], light, status,
+                point != null, button, key);
     }
 
     private static void submit(Minecraft client, PoseStack pose, SubmitNodeCollector collector, Vec3 eye) {
@@ -380,7 +389,7 @@ public final class PhoneWallMount {
         pose.translate(offset.x, offset.y, offset.z);
         pose.rotate(Axis.YP.rotationDegrees(-mount.face.toYRot()));
         var accessories = owner == null ? null : new PhoneAccessoryRender.Visual(
-                AccessoriesPresence.visible(owner, mount.accessoryProfile()), 0, 0);
+                AccessoriesPresence.visible(owner, mount.accessoryProfile()));
         var front = mount.block.relative(mount.face);
         int light = LightCoordsUtil.pack(level.getBrightness(LightLayer.BLOCK, front), level.getBrightness(LightLayer.SKY, front));
         CallHandsetVisual.submitWall(pose, out, mount.phone, mount.unfolded, display,

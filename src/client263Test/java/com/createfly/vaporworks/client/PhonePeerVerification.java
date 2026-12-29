@@ -35,9 +35,9 @@ final class PhonePeerVerification {
     private static final Vec3 DISPLAY = Vec3.atCenterOf(WALL).add(0, 0, -.56);
     private static final List<PhoneAccessories.Placement> DESIGN = List.of(
             new PhoneAccessories.Placement(PhoneAccessories.Style.STICKER, PhoneAccessories.Face.POS_X, 182, 149, 128),
-            new PhoneAccessories.Placement(PhoneAccessories.Style.HOLOGRAPHIC, PhoneAccessories.Face.NEG_Z, 152, 94, 114, 3),
+            new PhoneAccessories.Placement(PhoneAccessories.Style.HOLOGRAPHIC, PhoneAccessories.Face.POS_Z, 152, 94, 137, 3),
             new PhoneAccessories.Placement(PhoneAccessories.Style.CHARM, PhoneAccessories.Face.NEG_X, 80, 110, 128, 2),
-            new PhoneAccessories.Placement(PhoneAccessories.Style.RESIN, PhoneAccessories.Face.NEG_Z, 120, 139, 114),
+            new PhoneAccessories.Placement(PhoneAccessories.Style.RESIN, PhoneAccessories.Face.POS_Z, 120, 159, 137),
             new PhoneAccessories.Placement(PhoneAccessories.Style.POPSOCKET, PhoneAccessories.Face.POS_Z, 128, 128, 137, 1));
     private final String server;
     private final long deadline = System.nanoTime() + 100_000_000_000L;
@@ -68,7 +68,7 @@ final class PhonePeerVerification {
         boolean owner = OWNER.equals(client.player.getGameProfile().name());
         var peer = client.getConnection().getOnlinePlayers().stream()
                 .filter(p -> p.getProfile().name().equals(owner ? VIEWER : OWNER)).findFirst().orElse(null);
-        if (peer == null) return false;
+        if (peer == null && (!owner || mountedAt == 0)) return false;
         client.player.lookAt(EntityAnchorArgument.Anchor.EYES, DISPLAY);
         if (owner) return ownerTick(client);
 

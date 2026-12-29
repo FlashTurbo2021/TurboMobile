@@ -1,10 +1,12 @@
 package com.createfly.vaporworks.clientonly.mixin;
 
 import com.createfly.vaporworks.client.PhoneCallView;
+import com.createfly.vaporworks.client.PhoneHandMode;
 import com.createfly.vaporworks.clientonly.CallHandsetVisual;
 import com.createfly.vaporworks.clientonly.ClientMod;
 import com.createfly.vaporworks.clientonly.ClientSmoke;
 import com.createfly.vaporworks.clientonly.HookahHoses;
+import com.createfly.vaporworks.clientonly.PhoneAccessoryRender;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
@@ -41,14 +43,15 @@ public abstract class HandMixin {
         if (handset != null) {
             float direction = arm == HumanoidArm.LEFT ? -1 : 1;
             float stride = (float) Math.sin(Math.sqrt(swing) * Math.PI);
-            float shift = CallHandsetVisual.horizontalAdjustment(handset, false);
+            var accessories = PhoneAccessoryRender.handset(Minecraft.getInstance().player, handset, false);
             pose.pushPose();
-            pose.translate(direction * -.025f * stride, -.42f * equip + .042f * stride, -.035f * stride);
+            pose.translate(direction * -.025f * stride, -.27f * equip + .042f * stride, -.035f * stride);
+            float scale = CallHandsetVisual.positionHandset(pose, arm, handset, false, true, accessories);
             pose.pushPose();
-            CallHandsetVisual.positionArm(pose, arm, handset, false, shift, true);
+            CallHandsetVisual.positionArm(pose, arm, handset, false, scale);
             renderPlayerHand(pose, collector, light, arm, player);
             pose.popPose();
-            CallHandsetVisual.submitLowered(pose, collector, light, arm, handset, shift);
+            CallHandsetVisual.submitLowered(pose, collector, light, handset, accessories);
             pose.popPose();
             ci.cancel();
             return;
@@ -100,12 +103,15 @@ public abstract class HandMixin {
         pose.translate(Math.sin(stride) * .014 * pace, -Math.cos(stride * 2) * .012 * pace, 0);
         pose.rotate(Axis.ZP.rotationDegrees((float) Math.sin(stride) * 2 * pace));
         HumanoidArm arm = player.avatarRenderState.mainArm.getOpposite();
-        float shift = CallHandsetVisual.horizontalAdjustment();
+        var handset = PhoneCallView.handset(mc.player);
+        boolean unfolded = PhoneHandMode.unfolded();
+        var accessories = PhoneAccessoryRender.handset(mc.player, handset, unfolded);
+        float scale = CallHandsetVisual.positionHandset(pose, arm, handset, unfolded, false, accessories);
         pose.pushPose();
-        CallHandsetVisual.positionArm(pose, arm, shift);
+        CallHandsetVisual.positionArm(pose, arm, handset, unfolded, scale);
         renderPlayerHand(pose, collector, light, arm, player);
         pose.popPose();
-        CallHandsetVisual.submit(pose, collector, light, arm, shift);
+        CallHandsetVisual.submit(pose, collector, light, handset, unfolded, accessories);
         pose.popPose();
     }
 

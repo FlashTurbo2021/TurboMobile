@@ -45,6 +45,7 @@ public final class PhoneAccessoryStore {
     public static boolean save(String profile, List<PhoneAccessories.Placement> items) {
         if (!supported(profile) || Minecraft.getInstance().player == null) return false;
         load();
+        items = PhoneAccessories.onBody(items);
         var updated = designs.deepCopy();
         if (items.isEmpty()) updated.remove(profile);
         else updated.addProperty(profile, PhoneAccessories.encode(items));

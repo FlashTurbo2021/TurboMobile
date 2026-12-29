@@ -9,6 +9,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -29,6 +30,8 @@ abstract class PhoneAccessoryItemMixin {
         var first = ((PhoneAccessoryItemStateAccess)(Object)state).vaporworks$firstLayer();
         var layer = state.newLayer();
         layer.setItemTransform(((PhoneAccessoryLayerAccess)(Object)first).vaporworks$itemTransform());
+        // The item transform centers baked vertices. Accessory coordinates are already centered.
+        layer.setLocalTransform(new Matrix4f().translation(.5f, .5f, .5f));
         layer.setupSpecialModel(PhoneAccessoryRender.INSTANCE, visual);
     }
 }

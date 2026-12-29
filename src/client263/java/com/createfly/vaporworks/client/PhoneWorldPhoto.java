@@ -38,8 +38,8 @@ public final class PhoneWorldPhoto {
 
     String status() { return capture.status(); }
 
-    void toggleVideo() {
-        if (!capture.busy()) videoMode = !videoMode;
+    void videoMode(boolean value) {
+        if (!capture.busy()) videoMode = value;
     }
 
     void flip() {
