@@ -1,5 +1,6 @@
 package com.createfly.vaporworks.client;
 
+import net.minecraft.util.ARGB;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
@@ -11,6 +12,10 @@ public final class PhoneAccessories {
     public static final int LIMIT = 7;
     private static final int DESIGN_BITS = 4;
     private static final int DESIGN_MASK = (1 << DESIGN_BITS) - 1;
+    private static final int MELON_RIND = 0xff4a9d57;
+    private static final int MELON_PITH = 0xffeff2b9;
+    private static final int MELON_SEED = 0xff452638;
+    private static final float[] RIND_BENDS = {-.08f, .05f, -.06f, .10f, -.09f, .06f};
 
     public enum Style {
         STICKER("Стикер 2D", 8), HOLOGRAPHIC("Холо", 8), CHARM("Брелок", 3), RESIN("Смола 3D", 8),
@@ -49,6 +54,12 @@ public final class PhoneAccessories {
         FOIL(Style.HOLOGRAPHIC, 0, "Радужный ромб", Motif.ORIGINAL, 0xffab8ef4),
         CRYSTAL(Style.CHARM, 0, "Кристалл", Motif.ORIGINAL, 0xff37cda3),
         DISK(Style.POPSOCKET, 0, "Диск", Motif.ORIGINAL, 0xffa0b7ec),
+        VINYL_MELON(Style.STICKER, 8, "Арбузный ломтик", Motif.MELON_SLICE, 0xfff45c73),
+        VINYL_MELON_POP(Style.STICKER, 9, "Арбузное эскимо", Motif.MELON_POP, 0xffff7e98),
+        RESIN_MELON(Style.RESIN, 5, "Арбуз в смоле", Motif.MELON_SLICE, 0xffff7586),
+        FOIL_MELON(Style.HOLOGRAPHIC, 5, "Арбузное сияние", Motif.MELON_SLICE, 0xffff658d),
+        CHARM_MELON_BLOCK(Style.CHARM, 6, "Арбузный блок", Motif.MELON_BLOCK, 0xff82bb4e),
+        CHARM_MELON_SLICE(Style.CHARM, 7, "Долька арбуза", Motif.MELON_SLICE, 0xfffa6176),
         VINYL_HEART(Style.STICKER, 1, "Персиковое сердце", Motif.HEART, 0xffef7b83),
         VINYL_LIGHTNING(Style.STICKER, 2, "Молния", Motif.BOLT, 0xffffc757),
         VINYL_CAT(Style.STICKER, 3, "Котёнок", Motif.CAT, 0xffe7a36f),
@@ -185,7 +196,11 @@ public final class PhoneAccessories {
                 case CHARM -> .023f;
                 case POPSOCKET -> variant == 0 ? .096f : .106f;
                 case RESIN -> .077f;
-                case STICKER, HOLOGRAPHIC -> design().motif == Motif.PLANET ? .082f : .073f;
+                case STICKER, HOLOGRAPHIC -> switch (design().motif) {
+                    case PLANET -> .082f;
+                    case MELON_SLICE, MELON_POP -> .079f;
+                    default -> .073f;
+                };
             };
         }
 
@@ -307,7 +322,15 @@ public final class PhoneAccessories {
         MUSHROOM(.55f, -.86f, .47f, -.20f, 1, -.12f, .85f, .45f, .50f, .79f,
                 -.50f, .79f, -.85f, .45f, -1, -.12f, -.47f, -.20f, -.55f, -.86f),
         TILE(.89f, -.67f, .89f, .67f, .67f, .89f, -.67f, .89f, -.89f, .67f, -.89f, -.67f,
-                -.67f, -.89f, .67f, -.89f);
+                -.67f, -.89f, .67f, -.89f),
+        MELON_SLICE(.08f, .84f, 0, .90f, -.08f, .84f, -.85f, -.24f, -.89f, -.37f,
+                -.77f, -.53f, -.61f, -.68f, -.42f, -.80f, -.21f, -.86f, 0, -.88f,
+                .21f, -.86f, .42f, -.80f, .61f, -.68f, .77f, -.53f, .89f, -.37f, .85f, -.24f),
+        MELON_POP(.30f, .90f, -.30f, .90f, -.49f, .80f, -.59f, .63f, -.61f, -.30f,
+                -.55f, -.43f, -.21f, -.45f, -.21f, -.86f, -.15f, -.97f, -.05f, -1,
+                .05f, -1, .15f, -.97f, .21f, -.86f, .21f, -.45f, .55f, -.43f,
+                .61f, -.30f, .59f, .63f, .49f, .80f),
+        MELON_BLOCK();
 
         final float[] outline;
 
@@ -441,12 +464,18 @@ public final class PhoneAccessories {
             sculpt(mesh, anchor, right, up, normal, design.motif, .076f, .0006f, .97f, 0xfffff2de, 0xfffff2de);
             anchor = anchor.fma(.0007f, normal, new Vector3f());
         } else if (design.style == Style.HOLOGRAPHIC) {
-            color = java.awt.Color.HSBtoRGB(phase + angle + design.variant * .12f, .50f, 1);
+            int sheen = java.awt.Color.HSBtoRGB(phase + angle + design.variant * .12f, .50f, 1);
+            color = design.motif == Motif.MELON_SLICE ? ARGB.srgbLerp(.36f, color, sheen) : sheen;
         }
         float bevel = design.style == Style.RESIN ? .76f : .91f;
-        sculpt(mesh, anchor, right, up, normal, design.motif, .069f, height, bevel, shade(color, 3), color);
+        int shellColor = design.motif == Motif.MELON_SLICE ? MELON_RIND : color;
+        sculpt(mesh, anchor, right, up, normal, design.motif, .069f, height, bevel, shade(shellColor, 3), shellColor);
         var face = anchor.fma(height + .0007f, normal, new Vector3f());
-        details(mesh, face, right, up, normal, design.motif, .064f, color);
+        float inkSize = switch (design.motif) {
+            case MELON_SLICE, MELON_POP -> .069f * bevel;
+            default -> .064f;
+        };
+        details(mesh, face, right, up, normal, design.motif, inkSize, color);
         if (design.style == Style.RESIN) {
             float offset = Math.clamp(viewer.dot(right) * .032f, -.014f, .014f);
             plate(mesh, face.fma(offset, right, new Vector3f()).fma(.018f, up).fma(.001f, normal),
@@ -522,10 +551,66 @@ public final class PhoneAccessories {
             case STAR -> plate(mesh, face, right, up, size * .22f, size * .34f, light);
             case HEART -> dot(mesh, face, right, up, size, -.42f, .45f, .12f, light);
             case BOLT -> plate(mesh, face.fma(size * .12f, up, new Vector3f()), right, up, size * .095f, size * .23f, light);
+            case MELON_SLICE -> melonSlicePrint(mesh, face, right, up, normal, size, color);
+            case MELON_POP -> melonPopPrint(mesh, face, right, up, normal, size);
             default -> {}
         }
     }
 
+    private static void melonSlicePrint(List<Quad> mesh, Vector3f face, Vector3f right, Vector3f up,
+                                        Vector3f normal, float size, int flesh) {
+        var pith = face.fma(size * .035f, up, new Vector3f());
+        print(mesh, Motif.MELON_SLICE, pith, right, up, size * .91f, MELON_PITH);
+        var red = pith.fma(.001f, normal, new Vector3f()).fma(size * .046f, up);
+        print(mesh, Motif.MELON_SLICE, red, right, up, size * .81f, flesh);
+        var ink = face.fma(.002f, normal, new Vector3f());
+        seed(mesh, ink, right, up, size, -.38f, -.21f);
+        seed(mesh, ink, right, up, size, -.13f, -.35f);
+        seed(mesh, ink, right, up, size, .19f, -.32f);
+        seed(mesh, ink, right, up, size, .41f, -.18f);
+        seed(mesh, ink, right, up, size, .03f, .19f);
+    }
+
+    private static void melonPopPrint(List<Quad> mesh, Vector3f face, Vector3f right, Vector3f up,
+                                      Vector3f normal, float size) {
+        faceRect(mesh, face, right, up, size, -.16f, -.89f, .16f, -.37f, 0xfff1ba79);
+        faceRect(mesh, face, right, up, size, -.49f, -.37f, .49f, -.23f, MELON_RIND);
+        faceRect(mesh, face, right, up, size, -.55f, -.23f, .55f, -.11f, MELON_PITH);
+        var ink = face.fma(.001f, normal, new Vector3f());
+        seed(mesh, ink, right, up, size, -.25f, .35f);
+        seed(mesh, ink, right, up, size, .22f, .43f);
+        seed(mesh, ink, right, up, size, .04f, .07f);
+        plate(mesh, onFace(ink, right, up, -.34f * size, .66f * size), right, up, .14f * size, .05f * size, 0xffffe2ce);
+    }
+
+    private static void print(List<Quad> mesh, Motif motif, Vector3f center, Vector3f right, Vector3f up,
+                              float size, int color) {
+        float[] points = motif.outline;
+        for (int i = 0; i < points.length; i += 2) {
+            int next = (i + 2) % points.length;
+            var a = onFace(center, right, up, points[i] * size, points[i + 1] * size);
+            var b = onFace(center, right, up, points[next] * size, points[next + 1] * size);
+            mesh.add(new Quad(a, b, center, center, color));
+        }
+    }
+
+    private static void seed(List<Quad> mesh, Vector3f face, Vector3f right, Vector3f up, float size, float x, float y) {
+        var center = onFace(face, right, up, x * size, y * size);
+        mesh.add(new Quad(onFace(center, right, up, -.025f * size, .090f * size),
+                onFace(center, right, up, -.057f * size, -.025f * size),
+                onFace(center, right, up, .025f * size, -.083f * size),
+                onFace(center, right, up, .062f * size, -.030f * size), MELON_SEED));
+    }
+
+    private static Vector3f onFace(Vector3f origin, Vector3f right, Vector3f up, float x, float y) {
+        return origin.fma(x, right, new Vector3f()).fma(y, up);
+    }
+
+    private static void faceRect(List<Quad> mesh, Vector3f face, Vector3f right, Vector3f up, float size,
+                                 float x0, float y0, float x1, float y1, int color) {
+        mesh.add(new Quad(onFace(face, right, up, x0 * size, y0 * size), onFace(face, right, up, x1 * size, y0 * size),
+                onFace(face, right, up, x1 * size, y1 * size), onFace(face, right, up, x0 * size, y1 * size), color));
+    }
     private static void dot(List<Quad> mesh, Vector3f center, Vector3f right, Vector3f up, float scale,
                             float x, float y, float radius, int color) {
         var point = center.fma(scale * x, right, new Vector3f()).fma(scale * y, up);
@@ -545,7 +630,11 @@ public final class PhoneAccessories {
 
     public static float charmRadius(Placement placement) {
         // Include the mounting pin, ring and crystal beyond the stretched cord.
-        return cordLength(placement.option) + .17f;
+        float pendantReach = switch (placement.design().motif) {
+            case MELON_BLOCK, MELON_SLICE -> .19f;
+            default -> .17f;
+        };
+        return cordLength(placement.option) + pendantReach;
     }
 
     private static float cordLength(int option) {
@@ -599,6 +688,10 @@ public final class PhoneAccessories {
         var gem = end.fma(.079f, direction, new Vector3f());
         Design design = placement.design();
         int color = placement.paint.tint(design.color);
+        if (design.motif == Motif.MELON_BLOCK) {
+            melonBlock(mesh, gem, right, up, front, color);
+            return;
+        }
         for (int side : new int[]{1, -1}) {
             var outward = front.mul(side, new Vector3f());
             var across = right.mul(side, new Vector3f());
@@ -606,11 +699,49 @@ public final class PhoneAccessories {
                 roundTier(mesh, gem, across, up, outward, .053f, 0, .035f, .028f, color, true);
                 var cap = gem.fma(.029f, outward, new Vector3f()).fma(.009f, up);
                 plate(mesh, cap, across, up, .016f, .016f, placement.paint == Paint.ORIGINAL ? 0xffa4ffe2 : highlight(color));
+            } else if (design.motif == Motif.MELON_SLICE) {
+                sculpt(mesh, gem, across, up, outward, design.motif, .071f, .036f, .90f, shade(MELON_RIND, 2), MELON_RIND);
+                melonSlicePrint(mesh, gem.fma(.037f, outward, new Vector3f()), across, up, outward, .064f, color);
             } else {
                 float depth = design.motif == Motif.TILE ? .038f : .025f;
                 sculpt(mesh, gem, across, up, outward, design.motif, .069f, depth, .83f, shade(color, 3), color);
                 var cap = gem.fma(depth + .001f, outward, new Vector3f());
                 details(mesh, cap, across, up, outward, design.motif, .059f, color);
+            }
+        }
+    }
+
+    private static void melonBlock(List<Quad> mesh, Vector3f center, Vector3f right, Vector3f up,
+                                   Vector3f front, int color) {
+        var left = right.negate(new Vector3f());
+        var down = up.negate(new Vector3f());
+        var back = front.negate(new Vector3f());
+        melonBlockFace(mesh, center, right, up, front, color);
+        melonBlockFace(mesh, center, left, up, back, shade(color, 2));
+        melonBlockFace(mesh, center, front, up, left, shade(color, 2));
+        melonBlockFace(mesh, center, back, up, right, shade(color, 1));
+        melonBlockFace(mesh, center, right, back, up, ARGB.srgbLerp(.17f, color, 0xfff8ffbd));
+        melonBlockFace(mesh, center, right, front, down, shade(color, 3));
+    }
+
+    private static void melonBlockFace(List<Quad> mesh, Vector3f center, Vector3f right, Vector3f up,
+                                       Vector3f normal, int color) {
+        float half = .061f;
+        var face = center.fma(half, normal, new Vector3f());
+        faceRect(mesh, face, right, up, half, -1, -1, 1, 1, color);
+        var ink = face.fma(.0008f, normal, new Vector3f());
+        int stripeColor = shade(color, 6);
+        for (int stripe = -1; stripe <= 1; stripe++) {
+            float middle = stripe * .61f;
+            float width = stripe == 0 ? .135f : .103f;
+            for (int i = 0; i < RIND_BENDS.length - 1; i++) {
+                float x0 = (middle + RIND_BENDS[i]) * half;
+                float x1 = (middle + RIND_BENDS[i + 1]) * half;
+                float y0 = (2f * i / (RIND_BENDS.length - 1) - 1) * half;
+                float y1 = (2f * (i + 1) / (RIND_BENDS.length - 1) - 1) * half;
+                float band = width * half;
+                mesh.add(new Quad(onFace(ink, right, up, x0 - band, y0), onFace(ink, right, up, x0 + band, y0),
+                        onFace(ink, right, up, x1 + band, y1), onFace(ink, right, up, x1 - band, y1), stripeColor));
             }
         }
     }

@@ -21,6 +21,11 @@ public class PlayerPoseMixin {
             arm.zRot = arm.zRot * .28f - side * .14f;
         }
         var draw = (HandsetAvatarState) state;
+        var trick = draw.vaporworks$trick();
+        if (trick != null) {
+            var arm = trick.hand().asArm(state.mainArm) == HumanoidArm.LEFT ? model.leftArm : model.rightArm;
+            arm.y -= trick.motion().handRise() * CallHandsetVisual.AVATAR_HANDSET_SCALE * 16;
+        }
         var hand = draw.vaporworks$drawHand();
         if (hand == null) return;
         var arm = hand.asArm(state.mainArm);

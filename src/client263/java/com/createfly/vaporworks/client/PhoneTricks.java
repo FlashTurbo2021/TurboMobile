@@ -34,6 +34,12 @@ import java.util.UUID;
 public final class PhoneTricks {
     private static final int[] LEVEL_XP = {0, 5, 12, 23, 37, 55, 77, 105};
     private static final int FALL_TICKS = 7;
+    private static final int TOSS_RELEASE_TICK = 5;
+    private static final int TOSS_SETTLE_TICKS = 5;
+    private static final float RELEASE_HEIGHT = .20f;
+    private static final float CATCH_HEIGHT = .055f;
+    private static final float RELEASE_PITCH = 13;
+    private static final float CATCH_PITCH = -5;
     private static final int CATCH_XP = 3;
     private static final int MISS_XP = 1;
     private static final Skill INITIAL = new Skill(0, 0, 0);
@@ -44,7 +50,7 @@ public final class PhoneTricks {
     private static Attempt current;
 
     enum Trick {
-        TOSS("Подброс", "Лови", 38, 2, InputConstants.KEY_F9, "key.turbomobile.trick_toss"),
+        TOSS("Подброс вверх", "Лови", 32, 1, InputConstants.KEY_F9, "key.turbomobile.trick_toss"),
         SPIN("Спиннер", "Останови", 49, 3, InputConstants.KEY_F10, "key.turbomobile.trick_spin");
 
         final String label, cue, key;
@@ -93,7 +99,7 @@ public final class PhoneTricks {
         final LocalPlayer player;
         final Source source;
         final ItemStack phone;
-        final int level, duration, target, window;
+        final int level, duration, contact, target, window;
         int elapsed;
         boolean pressed, caught;
 
@@ -105,8 +111,9 @@ public final class PhoneTricks {
             this.phone = player.getInventory().getItem(source.slot).copy();
             this.level = level;
             duration = trick.duration(level);
+            contact = trick == Trick.TOSS ? duration - TOSS_SETTLE_TICKS : duration;
             window = 3 + (level - 1) / 3;
-            target = duration - window - 2;
+            target = contact - window - (trick == Trick.SPIN ? 2 : 0);
         }
 
         boolean valid(Minecraft mc) {
@@ -115,20 +122,26 @@ public final class PhoneTricks {
         }
     }
 
-    public record Motion(float rise, float inward, float tumble, float roll, float handMove, float grip) {
+    public record Motion(float rise, float inward, float tumble, float roll, float handRise, float wrist, float grip) {
         public void positionGrip(PoseStack pose, HumanoidArm arm) {
             pose.translate((arm == HumanoidArm.LEFT ? 1 : -1) * .17f * grip, .11f * grip, 0);
         }
 
-        public void movePhone(PoseStack pose, HumanoidArm arm) {
-            pose.translate((arm == HumanoidArm.LEFT ? 1 : -1) * inward, rise, 0);
+        public void movePhone(PoseStack pose, HumanoidArm arm, float scale, boolean followsAvatarArm) {
+            shiftUp(pose, (rise - (followsAvatarArm ? handRise : 0)) * scale);
+            pose.translate((arm == HumanoidArm.LEFT ? 1 : -1) * inward, 0, 0);
             pose.rotate(Axis.ZP.rotationDegrees((arm == HumanoidArm.LEFT ? 1 : -1) * roll));
             pose.rotate(Axis.XP.rotationDegrees(tumble));
         }
 
-        public void moveArm(PoseStack pose) {
-            pose.translate(0, -.26f * handMove, .11f * handMove);
-            pose.rotate(Axis.XP.rotationDegrees(-12 * handMove));
+        public void moveArm(PoseStack pose, float scale) {
+            shiftUp(pose, handRise * scale);
+        }
+
+        private static void shiftUp(PoseStack pose, float height) {
+            // The held model is tilted. Translate along the renderer's vertical axis.
+            var matrix = pose.last().pose();
+            matrix.setTranslation(matrix.m30(), matrix.m31() + height, matrix.m32());
         }
     }
 
@@ -156,7 +169,9 @@ public final class PhoneTricks {
         var inventory = mc.player.getInventory();
         int main = inventory.getSelectedSlot();
         boolean raised = PhoneHandMode.raised();
-        if (PhoneHandMode.smartphone(inventory.getItem(main))) return new Source(main, InteractionHand.MAIN_HAND, raised);
+        if (PhoneHandMode.smartphone(inventory.getItem(main))) {
+            return new Source(main, raised ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, raised);
+        }
         if (PhoneHandMode.smartphone(inventory.getItem(Inventory.SLOT_OFFHAND))) {
             return new Source(Inventory.SLOT_OFFHAND, InteractionHand.OFF_HAND, raised);
         }
@@ -177,7 +192,7 @@ public final class PhoneTricks {
             while (KEYS.get(trick).consumeClick()) press(mc, trick);
         }
         var attempt = current;
-        if (attempt != null && attempt.elapsed >= attempt.duration + (attempt.caught ? 0 : FALL_TICKS)) {
+        if (attempt != null && attempt.elapsed >= (attempt.caught ? attempt.duration : attempt.contact + FALL_TICKS)) {
             finish(mc, attempt);
         }
     }
@@ -273,24 +288,56 @@ public final class PhoneTricks {
 
     public static Motion motion(Minecraft mc, boolean raised, InteractionHand hand, float partialTick) {
         var attempt = current;
-        if (attempt == null || !attempt.valid(mc) || attempt.source.raised != raised
-                || !raised && attempt.source.hand != hand) return null;
-        float time = Math.max(0, attempt.elapsed - 1 + partialTick);
+        if (attempt == null || !attempt.valid(mc) || attempt.source.raised != raised || attempt.source.hand != hand) return null;
+        float time = time(attempt, partialTick);
+        if (attempt.trick == Trick.TOSS) return toss(attempt, time);
+
         float phase = Math.clamp(time / attempt.duration, 0, 1);
-        float arc = (float) Math.sin(Math.PI * phase);
-        float fall = Math.clamp((time - attempt.duration) / FALL_TICKS, 0, 1);
-        float turn = phase * phase * (3 - 2 * phase);
-        if (attempt.trick == Trick.SPIN) {
-            float close = ease(time / 5);
-            float open = attempt.caught ? ease((attempt.duration - time) / 5) : 1 - ease(fall * 2);
-            float grip = Math.min(close, open);
-            int rotations = 1 + (attempt.level - 1) / 3;
-            float roll = 360 * rotations * ease((phase - .10f) / .86f);
-            return new Motion(-1.65f * fall * fall, .12f * fall, 34 * fall, roll + 30 * fall, 0, grip);
+        float fall = Math.clamp((time - attempt.contact) / FALL_TICKS, 0, 1);
+        float close = ease(time / 5);
+        float open = attempt.caught ? ease((attempt.duration - time) / 5) : 1 - ease(fall * 2);
+        int rotations = 1 + (attempt.level - 1) / 3;
+        float roll = 360 * rotations * ease((phase - .10f) / .86f);
+        return new Motion(-1.65f * fall * fall, .12f * fall, 34 * fall, roll + 30 * fall, 0, 0, Math.min(close, open));
+    }
+
+    private static Motion toss(Attempt attempt, float time) {
+        if (time < TOSS_RELEASE_TICK) {
+            float dip = ease(time / 2.4f);
+            float flick = Math.clamp((time - 2.4f) / (TOSS_RELEASE_TICK - 2.4f), 0, 1);
+            flick *= flick;
+            float lift = -.18f * dip * (1 - flick) + RELEASE_HEIGHT * flick;
+            float pitch = -9 * dip * (1 - flick) + RELEASE_PITCH * flick;
+            return new Motion(lift, 0, pitch, 0, lift, pitch, 0);
         }
-        int rotations = 1 + (attempt.level - 1) / 4;
-        return new Motion(.91f * arc - 1.65f * fall * fall, .44f * arc,
-                360 * rotations * turn + 84 * fall, 16 * arc + 32 * fall, arc, 0);
+
+        float flightTicks = attempt.contact - TOSS_RELEASE_TICK;
+        float air = Math.min((time - TOSS_RELEASE_TICK) / flightTicks, 1);
+        float height = attempt.source.raised ? .95f : 1.20f;
+        if (time < attempt.contact) {
+            float arc = 4 * air * (1 - air);
+            float lift = RELEASE_HEIGHT + air * (CATCH_HEIGHT - RELEASE_HEIGHT) + height * arc;
+            float pitch = RELEASE_PITCH + air * (CATCH_PITCH - RELEASE_PITCH) + 10 * arc;
+            float lowerHand = ease(air / .24f);
+            float reach = ease((air - .68f) / .32f);
+            float hand = RELEASE_HEIGHT - .39f * lowerHand + (.19f + CATCH_HEIGHT) * reach;
+            float wrist = RELEASE_PITCH - 21 * lowerHand + (8 + CATCH_PITCH) * reach;
+            return new Motion(lift, 0, pitch, 5 * arc, hand, wrist, 0);
+        }
+
+        float sinceContact = time - attempt.contact;
+        float velocity = (CATCH_HEIGHT - RELEASE_HEIGHT - 4 * height) / flightTicks;
+        float settle = Math.min(sinceContact / TOSS_SETTLE_TICKS, 1);
+        float relaxed = 1 - ease(settle);
+        if (attempt.caught) {
+            float rebound = velocity * sinceContact * (1 - settle) * (1 - settle);
+            float lift = CATCH_HEIGHT * relaxed + rebound;
+            float pitch = CATCH_PITCH * relaxed + 27 * rebound;
+            return new Motion(lift, 0, pitch, 0, lift, pitch, 0);
+        }
+        float fall = sinceContact / FALL_TICKS;
+        float lift = CATCH_HEIGHT + velocity * sinceContact - .021f * sinceContact * sinceContact;
+        return new Motion(lift, 0, CATCH_PITCH - 52 * fall, 23 * fall, CATCH_HEIGHT * relaxed, CATCH_PITCH * relaxed, 0);
     }
 
     private static float ease(float value) {
@@ -301,9 +348,13 @@ public final class PhoneTricks {
     public static AvatarMotion avatarMotion(Minecraft mc, float partialTick) {
         var attempt = current;
         if (attempt == null) return null;
-        var hand = attempt.source.raised ? InteractionHand.OFF_HAND : attempt.source.hand;
+        var hand = attempt.source.hand;
         var motion = motion(mc, attempt.source.raised, hand, partialTick);
         return motion == null ? null : new AvatarMotion(hand, motion);
+    }
+
+    private static float time(Attempt attempt, float partialTick) {
+        return Math.max(0, attempt.elapsed - 1 + partialTick);
     }
 
     private static void hud(GuiGraphicsExtractor graphics, DeltaTracker delta) {
@@ -312,17 +363,17 @@ public final class PhoneTricks {
         if (attempt == null || !attempt.valid(mc) || mc.gui.hud.isHidden()) return;
         int width = Math.min(166, graphics.guiWidth() - 24);
         int x = (graphics.guiWidth() - width) / 2;
-        int y = Math.max(4, graphics.guiHeight() / 2 - 54);
-        float time = Math.max(0, attempt.elapsed - 1 + delta.getGameTimeDeltaPartialTick(false));
+        int y = attempt.trick == Trick.TOSS ? Math.max(4, graphics.guiHeight() - 93) : Math.max(4, graphics.guiHeight() / 2 - 54);
+        float time = time(attempt, delta.getGameTimeDeltaPartialTick(false));
         int left = x + 7, bar = width - 14;
         PhoneButton.rounded(graphics, x, y, width, 34, 6, 0xe9182330);
         String title = attempt.trick.label + " · Уровень " + attempt.level;
         PhoneTypography.centered(graphics, mc.font, title, x + width / 2, y + 5, 8, width - 12, 0xffedf5ff);
         graphics.fill(left, y + 16, left + bar, y + 20, 0xff35465b);
-        int greenFrom = left + Math.round((attempt.target - attempt.window) * bar / (float) attempt.duration);
-        int greenTo = left + Math.round((attempt.target + attempt.window + 1) * bar / (float) attempt.duration);
+        int greenFrom = left + Math.round((attempt.target - attempt.window) * bar / (float) attempt.contact);
+        int greenTo = left + Math.min(bar, Math.round((attempt.target + attempt.window + 1) * bar / (float) attempt.contact));
         graphics.fill(greenFrom, y + 16, greenTo, y + 20, 0xff77c4a4);
-        int needle = left + Math.round(Math.min(time / attempt.duration, 1) * (bar - 1));
+        int needle = left + Math.round(Math.min(time / attempt.contact, 1) * (bar - 1));
         graphics.fill(needle, y + 14, needle + 2, y + 22, 0xfff8fbff);
         boolean onTime = Math.abs(time - attempt.target) <= attempt.window + .5f;
         String cue = attempt.pressed && attempt.caught ? "Есть!"

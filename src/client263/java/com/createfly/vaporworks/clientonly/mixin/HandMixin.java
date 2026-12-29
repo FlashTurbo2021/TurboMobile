@@ -53,13 +53,13 @@ public abstract class HandMixin {
             float grip = motion == null ? 0 : motion.grip();
             if (grip > 0) motion.positionGrip(pose, arm);
             pose.pushPose();
-            if (motion != null) motion.moveArm(pose);
-            CallHandsetVisual.positionArm(pose, arm, handset, false, scale, grip);
+            if (motion != null) motion.moveArm(pose, scale);
+            CallHandsetVisual.positionArm(pose, arm, handset, false, scale, grip, motion == null ? 0 : motion.wrist());
             renderPlayerHand(pose, collector, light, arm, player);
             pose.popPose();
             CallHandsetVisual.submitGripFingers(pose, collector, light, player.avatarRenderState.skin.body().texturePath(),
                     arm, handset, false, grip);
-            if (motion != null) motion.movePhone(pose, arm);
+            if (motion != null) motion.movePhone(pose, arm, scale, false);
             CallHandsetVisual.submitLowered(pose, collector, light, handset, accessories);
             pose.popPose();
             ci.cancel();
@@ -120,13 +120,13 @@ public abstract class HandMixin {
         float grip = motion == null ? 0 : motion.grip();
         if (grip > 0) motion.positionGrip(pose, arm);
         pose.pushPose();
-        if (motion != null) motion.moveArm(pose);
-        CallHandsetVisual.positionArm(pose, arm, handset, unfolded, scale, grip);
+        if (motion != null) motion.moveArm(pose, scale);
+        CallHandsetVisual.positionArm(pose, arm, handset, unfolded, scale, grip, motion == null ? 0 : motion.wrist());
         renderPlayerHand(pose, collector, light, arm, player);
         pose.popPose();
         CallHandsetVisual.submitGripFingers(pose, collector, light, player.avatarRenderState.skin.body().texturePath(),
                 arm, handset, unfolded, grip);
-        if (motion != null) motion.movePhone(pose, arm);
+        if (motion != null) motion.movePhone(pose, arm, scale, false);
         CallHandsetVisual.submit(pose, collector, light, handset, unfolded, accessories);
         pose.popPose();
     }

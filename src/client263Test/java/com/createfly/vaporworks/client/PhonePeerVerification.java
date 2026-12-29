@@ -34,11 +34,13 @@ final class PhonePeerVerification {
     private static final BlockPos WALL = new BlockPos(0, 72, 0);
     private static final Vec3 DISPLAY = Vec3.atCenterOf(WALL).add(0, 0, -.56);
     private static final List<PhoneAccessories.Placement> DESIGN = List.of(
-            placement(PhoneAccessories.Design.VINYL_CAT, PhoneAccessories.Face.POS_X, 182, 149, 128, 0, PhoneAccessories.Paint.ORIGINAL),
-            placement(PhoneAccessories.Design.FOIL_BOLT, PhoneAccessories.Face.POS_Z, 152, 94, 137, 3, PhoneAccessories.Paint.ORIGINAL),
-            placement(PhoneAccessories.Design.CHARM_STAR, PhoneAccessories.Face.NEG_X, 80, 110, 128, 2, PhoneAccessories.Paint.GOLD),
-            placement(PhoneAccessories.Design.RESIN_PAW, PhoneAccessories.Face.POS_Z, 120, 159, 137, 0, PhoneAccessories.Paint.ORIGINAL),
-            placement(PhoneAccessories.Design.GRIP_FLOWER, PhoneAccessories.Face.POS_Z, 128, 128, 137, 1, PhoneAccessories.Paint.BLUE));
+            placement(PhoneAccessories.Design.VINYL_MELON, PhoneAccessories.Face.POS_X, 182, 149, 128, 0, PhoneAccessories.Paint.ORIGINAL),
+            placement(PhoneAccessories.Design.FOIL_MELON, PhoneAccessories.Face.POS_Z, 152, 94, 137, 3, PhoneAccessories.Paint.ORIGINAL),
+            placement(PhoneAccessories.Design.CHARM_MELON_BLOCK, PhoneAccessories.Face.NEG_X, 80, 110, 128, 2, PhoneAccessories.Paint.MINT),
+            placement(PhoneAccessories.Design.RESIN_MELON, PhoneAccessories.Face.POS_Z, 120, 159, 137, 0, PhoneAccessories.Paint.ORIGINAL),
+            placement(PhoneAccessories.Design.GRIP_FLOWER, PhoneAccessories.Face.POS_Z, 128, 128, 137, 1, PhoneAccessories.Paint.BLUE),
+            placement(PhoneAccessories.Design.CHARM_MELON_SLICE, PhoneAccessories.Face.POS_Y, 161, 190, 130, 1, PhoneAccessories.Paint.PEACH),
+            placement(PhoneAccessories.Design.VINYL_MELON_POP, PhoneAccessories.Face.POS_Z, 161, 160, 137, 1, PhoneAccessories.Paint.ORIGINAL));
 
     private static PhoneAccessories.Placement placement(PhoneAccessories.Design design, PhoneAccessories.Face face,
                                                          int x, int y, int z, int option, PhoneAccessories.Paint paint) {
@@ -87,7 +89,7 @@ final class PhonePeerVerification {
             require(ModRoster.toggleShowOthers() && !ModRoster.visible(id, OWNER), "viewer can hide other badges");
             require(ModRoster.toggleShowOthers() && ModRoster.visible(id, OWNER), "viewer can restore other badges");
             seen = true;
-            System.out.println("PEER CHECK: live wall viewfinder, flashlight, five accessory styles and the owner's Tab badge");
+            System.out.println("PEER CHECK: live wall viewfinder, flashlight, six melon designs, popsocket and the owner's Tab badge");
         }
         return PhoneWallMount.mountedHandset(id) == null && !ModRoster.visible(id, OWNER);
     }

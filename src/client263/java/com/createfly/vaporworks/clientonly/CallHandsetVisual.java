@@ -130,6 +130,7 @@ public final class CallHandsetVisual {
     }
     private static final float SCREEN_LEFT = -.415f, SCREEN_RIGHT = .415f;
     private static final float SCREEN_BOTTOM = -.754f, SCREEN_TOP = .787f;
+    public static final float AVATAR_HANDSET_SCALE = .23f;
 
     private CallHandsetVisual() {}
 
@@ -335,12 +336,12 @@ public final class CallHandsetVisual {
         pose.rotate(Axis.XP.rotationDegrees(66));
         pose.rotate(Axis.YP.rotationDegrees(side * 12));
         pose.rotate(Axis.ZP.rotationDegrees(180));
-        pose.scale(.23f, .23f, .23f);
+        pose.scale(AVATAR_HANDSET_SCALE, AVATAR_HANDSET_SCALE, AVATAR_HANDSET_SCALE);
         pose.translate(0, .52f, 0);
         if (motion != null) {
             pose.translate(0, -.26f * motion.grip(), 0);
             submitGripFingers(pose, out, light, skin, arm, handset, unfolded, motion.grip());
-            motion.movePhone(pose, arm);
+            motion.movePhone(pose, arm, AVATAR_HANDSET_SCALE, true);
         }
         shell(pose, out, light, handset == null ? PhoneHandset.DEFAULT : handset, extension, unfolded, accessories);
     }
@@ -535,12 +536,13 @@ public final class CallHandsetVisual {
     }
 
     public static void positionArm(PoseStack pose, HumanoidArm arm, PhoneHandset handset, boolean unfolded,
-                                   float scale, float grip) {
+                                   float scale, float grip, float wrist) {
         var face = screen(handset.model(), unfolded);
         float side = arm == HumanoidArm.LEFT ? 1 : -1;
         float edge = (8 - (arm == HumanoidArm.LEFT ? face.right : face.left)) * MODEL_SCALE / 16;
         float bottom = (face.bottom - 8) * MODEL_SCALE / 16 + .07f;
         pose.translate(Mth.lerp(grip, edge + side * .025f, -side * .26f), Mth.lerp(grip, bottom, -.29f), -.24f);
+        if (wrist != 0) pose.rotate(Axis.XP.rotationDegrees(wrist));
         pose.scale(1 / scale, 1 / scale, 1 / scale);
         pose.rotate(new Quaternionf().rotationTo(0, 1, 0, side * .24f, .43f, -.35f));
         pose.scale(.46f, .46f, .46f);

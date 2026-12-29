@@ -7,6 +7,9 @@ import com.createfly.vaporworks.clientonly.CallHandsetVisual.WallControl;
 import com.createfly.vaporworks.clientonly.ModRoster;
 import com.createfly.vaporworks.clientonly.PhoneAccessoryRender;
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -22,6 +25,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
@@ -48,7 +52,8 @@ import static com.createfly.vaporworks.client.PhoneMenuVerification.*;
 /** Exercises the feature paths that need a live world, GUI and graphics device. */
 final class TurboMobileFeatureVerification {
     private static String capture;
-    private static boolean filming;
+    private static String film;
+    private static long filmSpacing;
     private static long nextFilmFrame;
     private static int filmFrame;
     private final PhoneScreen phone;
@@ -63,6 +68,7 @@ final class TurboMobileFeatureVerification {
     private List<PhoneAccessories.Placement> fixtureDesign;
     private PhoneAccessoryPreview editorView;
     private PhoneTricks.Skill tossBefore, spinBefore;
+    private ItemStack trickHandset;
     private float runSwing, airborneLift;
     private double marbleStart;
 
@@ -72,7 +78,7 @@ final class TurboMobileFeatureVerification {
         ACCESSORY_GHOST, ACCESSORY_OVERLAP, ACCESSORIES,
         ACCESSORIES_OPEN, TRACK_READY, WALK, SPRINT, STILL, JUMP, LAND, HANDSET, LOWERED_WALK, WALL,
         PREVIEW, MOUNTED, WALL_SHUTTER, WALL_CAPTURE, WALL_ARM, WALL_VIDEO, WALL_STOP, WALL_FILE, WALL_REMOVED,
-        TOSS, SPIN, TRICK_DROP
+        TOSS, RAISED_TOSS_READY, RAISED_TOSS, TOSS_MISS, SPIN, TRICK_DROP
     }
 
     TurboMobileFeatureVerification(PhoneScreen phone) {
@@ -81,10 +87,11 @@ final class TurboMobileFeatureVerification {
 
     String result() {
         return "FlashTurbo2021 metadata, courier tap, lane swipes, jump and slide, marble orbit and tilt, solo swift, "
-                + "Tamagotchi shell button; rounded baked shells for all 14 phones, 29 catalog meshes, "
+                + "Tamagotchi shell button; rounded baked shells for all 14 phones, 35 catalog meshes, six melon designs, "
                 + "phone and accessory paint, orbit, pan, zoom, fold, "
                 + "mesh placement preview, alignment, blocked overlap and glass, filmed charm motion while walking, sprinting, "
-                + "jumping and landing, handset toss with a timed catch, fingertip spinner with a dropped item on failure, "
+                + "jumping and landing, vertical same-hand toss with a timed catch, raised toss and a missed catch, "
+                + "fingertip spinner with a dropped item on failure, "
                 + "separate trick skill progress, "
                 + "clock island, Tab preferences, PNG markup and sharing screen, camera controls, "
                 + "both handheld poses, wall viewfinder, broad shutter targets, handheld and wall PNG/AVI, "
@@ -92,7 +99,7 @@ final class TurboMobileFeatureVerification {
     }
 
     static void captureFrame() {
-        if (capture == null && !filming) return;
+        if (capture == null && film == null) return;
         var client = Minecraft.getInstance();
         var frames = client.gameDirectory.toPath().resolve("verification-frames");
         if (capture != null) {
@@ -100,22 +107,30 @@ final class TurboMobileFeatureVerification {
             capture = null;
         }
         long now = System.nanoTime();
-        if (filming && now >= nextFilmFrame) {
-            nextFilmFrame = now + 83_333_333L;
-            Screenshot.grab(frames.resolve("charm-motion").toFile(), "%03d.png".formatted(filmFrame++),
+        if (film != null && now >= nextFilmFrame) {
+            nextFilmFrame = now + filmSpacing;
+            Screenshot.grab(frames.resolve(film).toFile(), "%03d.png".formatted(filmFrame++),
                     client.gameRenderer.mainRenderTarget(), 1, ignored -> {});
         }
     }
 
+    private static void startFilm(Minecraft client, String name, int fps) throws java.io.IOException {
+        Files.createDirectories(client.gameDirectory.toPath().resolve("verification-frames").resolve(name).resolve("screenshots"));
+        film = name;
+        filmSpacing = 1_000_000_000L / fps;
+        filmFrame = 0;
+        nextFilmFrame = 0;
+    }
+
     boolean tick(Minecraft client) throws Exception {
         if (++ticks > 240) throw new AssertionError("timed out during " + step);
-        if (filming) look(client, client.player.getEyePosition().add(0, 0, 1));
+        if (film != null) look(client, client.player.getEyePosition().add(0, 0, 1));
         var pictures = client.gameDirectory.toPath().resolve("screenshots");
         var videos = client.gameDirectory.toPath().resolve("videos");
         switch (step) {
             case START -> {
+                Files.createDirectories(client.gameDirectory.toPath().resolve("verification-frames/screenshots"));
                 client.getTutorial().setStep(TutorialSteps.NONE);
-                Files.createDirectories(client.gameDirectory.toPath().resolve("verification-frames/charm-motion"));
                 verifyClockAndRoster(client);
                 var theme = (PhoneTheme) field("theme").get(phone);
                 theme.installed.addAll(List.of("courier","bubbles","bird",PocketPet.APP,"match3"));
@@ -270,7 +285,7 @@ final class TurboMobileFeatureVerification {
                 verifyAccessoryPlacement(client);
                 var editor = (PhoneAccessoryEditor) client.gui.screen();
                 pressEditor(editor, "Крышка");
-                chooseAccessory(editor, PhoneAccessories.Design.VINYL_LIGHTNING);
+                chooseAccessory(editor, PhoneAccessories.Design.VINYL_MELON_POP);
                 movePointer(client, editorView.screenPoint(new Vector3f(.125f, .29f, .04f)));
                 next(Step.ACCESSORY_GHOST);
             }
@@ -278,7 +293,7 @@ final class TurboMobileFeatureVerification {
                 var previewPoint = editorView.screenPoint(new Vector3f(.125f, .29f, .04f));
                 var ghost = (PhoneAccessories.Placement) declared(PhoneAccessoryPreview.class, "ghost").get(editorView);
                 boolean blocked = declared(PhoneAccessoryPreview.class, "ghostBlocked").getBoolean(editorView);
-                if (ghost == null || ghost.design() != PhoneAccessories.Design.VINYL_LIGHTNING || blocked) {
+                if (ghost == null || ghost.design() != PhoneAccessories.Design.VINYL_MELON_POP || blocked) {
                     if (ticks < 20) {
                         movePointer(client, previewPoint);
                         return false;
@@ -301,8 +316,12 @@ final class TurboMobileFeatureVerification {
                 }
                 clickViewport(editor, point);
                 require(PhoneAccessoryStore.local(accessoryProfile).equals(fixtureDesign), "rejected placing vinyl over vinyl");
-                editor.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, InputConstants.KEY_ESCAPE, 0));
-                dragViewport(editor, editorView.screenPoint(new Vector3f()), InputConstants.MOUSE_BUTTON_RIGHT, 19, -11);
+                clickViewport(editor, editorView.screenPoint(new Vector3f(.125f, .29f, .04f)));
+                var placed = PhoneAccessoryStore.local(accessoryProfile);
+                require(placed.size() == PhoneAccessories.LIMIT && placed.getLast().design() == PhoneAccessories.Design.VINYL_MELON_POP,
+                        "placed the actual melon ice pop after showing its preview");
+                catalog(editor).setScrollAmount(5 * 37);
+                dragViewport(editor, editorView.screenPoint(new Vector3f()), InputConstants.MOUSE_BUTTON_RIGHT, -10, -5);
                 capture = "turbomobile-accessories.png";
                 next(Step.ACCESSORIES);
             }
@@ -326,9 +345,9 @@ final class TurboMobileFeatureVerification {
             case TRACK_READY -> {
                 if (!client.player.onGround() || Math.abs(client.player.getY() - track.getY() - 1) > .01
                         || PhoneHandDisplay.frame() == null) return false;
-                if (!filming) {
+                if (film == null) {
                     capture = "turbomobile-held.png";
-                    filming = true;
+                    startFilm(client, "charm-motion", 12);
                 }
                 if (ticks < 10) return false;
                 client.options.keyUp.setDown(true);
@@ -382,7 +401,7 @@ final class TurboMobileFeatureVerification {
                 require(!PhoneCallView.inHand() && PhoneCallView.itemHandset(client.player.getMainHandItem()) != null,
                         "lowered phone while walking");
                 capture = "turbomobile-lowered.png";
-                filming = false;
+                film = null;
                 client.options.keyUp.setDown(false);
                 wall = BlockPos.containing(client.player.getEyePosition()).south(2);
                 setWall(client, true);
@@ -466,12 +485,15 @@ final class TurboMobileFeatureVerification {
             case WALL_REMOVED -> {
                 if (PhoneWallMount.mounted()) return false;
                 require(PhoneHandMode.smartphone(PhoneHandMode.findPhone(client)), "broken wall returned phone to pocket");
-                require(PhoneAccessoryStore.save(accessoryProfile, previousAccessories), "restore fixture accessory profile");
+                client.gui.toastManager().clear();
+                client.gui.hud.getChat().clearMessages(false);
                 tossBefore = PhoneTricks.skill(client, PhoneTricks.Trick.TOSS);
                 spinBefore = PhoneTricks.skill(client, PhoneTricks.Trick.SPIN);
                 var player = client.player;
                 int slot = player.getInventory().getSelectedSlot();
-                client.gameMode.handleCreativeModeItemAdd(player.getMainHandItem().copy(), 36 + slot);
+                trickHandset = player.getMainHandItem().copy();
+                client.gameMode.handleCreativeModeItemAdd(trickHandset.copy(), 36 + slot);
+                startFilm(client, "toss-motion", 24);
                 clickTrick(PhoneTricks.Trick.TOSS);
                 next(Step.TOSS);
             }
@@ -481,26 +503,74 @@ final class TurboMobileFeatureVerification {
                     if (ticks < 2) return false;
                     require(PhoneTricks.skill(client, PhoneTricks.Trick.TOSS).equals(tossBefore.completed(true))
                             && PhoneTricks.skill(client, PhoneTricks.Trick.SPIN).equals(spinBefore)
-                            && PhoneHandMode.smartphone(client.player.getMainHandItem()), "toss catch earns only toss XP and keeps the phone");
-                    var inventory = client.player.getInventory();
-                    var item = client.player.getMainHandItem().copy();
-                    int slot = inventory.getSelectedSlot();
-                    inventory.setItem(slot, ItemStack.EMPTY);
-                    inventory.setItem(Inventory.SLOT_OFFHAND, item);
-                    client.gameMode.handleCreativeModeItemAdd(ItemStack.EMPTY, 36 + slot);
-                    client.gameMode.handleCreativeModeItemAdd(item.copy(), 45);
-                    clickTrick(PhoneTricks.Trick.SPIN);
-                    next(Step.SPIN);
+                            && ItemStack.matches(client.player.getMainHandItem(), trickHandset), "catch keeps the same handset and trains toss only");
+                    film = null;
+                    toggleHandset();
+                    client.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+                    next(Step.RAISED_TOSS_READY);
                     return false;
                 }
                 int elapsed = declared(trick.getClass(), "elapsed").getInt(trick);
+                int contact = declared(trick.getClass(), "contact").getInt(trick);
                 int target = declared(trick.getClass(), "target").getInt(trick);
-                if (elapsed == target / 2) {
+                var motion = PhoneTricks.motion(client, false, InteractionHand.MAIN_HAND, 1);
+                require(motion != null && PhoneTricks.motion(client, false, InteractionHand.OFF_HAND, 1) == null,
+                        "toss stays above the original hand");
+                if (elapsed == 2) require(motion.rise() < 0 && motion.rise() == motion.handRise(), "wrist dips with the phone");
+                if (elapsed == (5 + contact) / 2) {
+                    require(motion.rise() > 1 && motion.rise() - motion.handRise() > 1
+                            && Math.abs(motion.tumble()) < 23 && motion.roll() <= 5, "phone opens a visible gap above the hand");
+                    verifyVerticalToss(motion);
                     capture = "turbomobile-trick-toss.png";
                     client.keyboardHandler.keyPress(client.getWindow().handle(), InputConstants.REPEAT,
                             new KeyEvent(InputConstants.KEY_F9, InputConstants.KEY_F9, 0));
                 }
                 if (elapsed == target - 1) clickTrick(PhoneTricks.Trick.TOSS);
+                if (elapsed == contact + 2) {
+                    require(motion.rise() == motion.handRise() && motion.rise() < 0, "wrist follows through on contact");
+                    capture = "turbomobile-trick-catch.png";
+                }
+            }
+            case RAISED_TOSS_READY -> {
+                if (!PhoneHandMode.raised()) return false;
+                startFilm(client, "raised-toss-motion", 24);
+                clickTrick(PhoneTricks.Trick.TOSS);
+                next(Step.RAISED_TOSS);
+            }
+            case RAISED_TOSS -> {
+                var trick = declared(PhoneTricks.class, "current").get(null);
+                if (trick == null) {
+                    if (ticks < 2) return false;
+                    require(PhoneTricks.skill(client, PhoneTricks.Trick.TOSS).equals(tossBefore.completed(true).completed(false))
+                            && PhoneTricks.skill(client, PhoneTricks.Trick.SPIN).equals(spinBefore)
+                            && client.player.getMainHandItem().isEmpty(), "a missed toss drops the same inventory handset");
+                    film = null;
+                    next(Step.TOSS_MISS);
+                    return false;
+                }
+                int elapsed = declared(trick.getClass(), "elapsed").getInt(trick);
+                int contact = declared(trick.getClass(), "contact").getInt(trick);
+                if (elapsed == (5 + contact) / 2) {
+                    var avatar = PhoneTricks.avatarMotion(client, 1);
+                    require(avatar != null && avatar.hand() == InteractionHand.OFF_HAND && avatar.motion().rise() > .8f,
+                            "the raised model tosses above the visible off hand");
+                    capture = "turbomobile-raised-toss.png";
+                }
+                if (elapsed == contact + 4) {
+                    var motion = PhoneTricks.motion(client, true, InteractionHand.OFF_HAND, 1);
+                    require(motion != null && motion.rise() < motion.handRise() - .8f, "missed phone falls below the hand");
+                    capture = "turbomobile-trick-miss.png";
+                }
+            }
+            case TOSS_MISS -> {
+                if (!handsetDropped(client)) return false;
+                client.options.setCameraType(CameraType.FIRST_PERSON);
+                PhoneHandMode.lower();
+                trickHandset.set(DataComponents.CUSTOM_NAME, Component.literal("handset_009"));
+                client.player.getInventory().setItem(Inventory.SLOT_OFFHAND, trickHandset.copy());
+                client.gameMode.handleCreativeModeItemAdd(trickHandset.copy(), 45);
+                clickTrick(PhoneTricks.Trick.SPIN);
+                next(Step.SPIN);
             }
             case SPIN -> {
                 if (ticks == 14) {
@@ -512,24 +582,40 @@ final class TurboMobileFeatureVerification {
                 }
                 if (ticks < 20 || declared(PhoneTricks.class, "current").get(null) != null) return false;
                 require(PhoneTricks.skill(client, PhoneTricks.Trick.SPIN).equals(spinBefore.completed(false))
-                        && PhoneTricks.skill(client, PhoneTricks.Trick.TOSS).equals(tossBefore.completed(true))
+                        && PhoneTricks.skill(client, PhoneTricks.Trick.TOSS).equals(tossBefore.completed(true).completed(false))
                         && client.player.getOffhandItem().isEmpty(), "missed spinner drops the phone and only trains the spinner");
                 next(Step.TRICK_DROP);
             }
             case TRICK_DROP -> {
-                var items = client.level.getEntitiesOfClass(ItemEntity.class, client.player.getBoundingBox().inflate(5),
-                        item -> PhoneHandMode.smartphone(item.getItem()));
-                if (items.isEmpty()) return false;
+                if (!handsetDropped(client)) return false;
+                require(PhoneAccessoryStore.save(accessoryProfile, previousAccessories), "restore fixture accessory profile");
                 var saved = client.gameDirectory.toPath().resolve("config/vaporworks-client")
                         .resolve("phone-tricks-" + client.getUser().getProfileId() + ".json");
                 var skills = com.google.gson.JsonParser.parseString(Files.readString(saved)).getAsJsonObject();
-                require(skills.getAsJsonObject("TOSS").get("xp").getAsInt() == tossBefore.completed(true).xp()
+                require(skills.getAsJsonObject("TOSS").get("xp").getAsInt() == tossBefore.completed(true).completed(false).xp()
                         && skills.getAsJsonObject("SPIN").get("xp").getAsInt() == spinBefore.completed(false).xp(),
                         "independent trick skills persisted to disk");
                 return true;
             }
         }
         return false;
+    }
+
+    private boolean handsetDropped(Minecraft client) {
+        return !client.level.getEntitiesOfClass(ItemEntity.class, client.player.getBoundingBox().inflate(5),
+                item -> ItemStack.matches(item.getItem(), trickHandset)).isEmpty();
+    }
+
+    private static void verifyVerticalToss(PhoneTricks.Motion motion) {
+        var pose = new PoseStack();
+        pose.translate(.54f, -.47f, -.8f);
+        pose.rotate(Axis.ZP.rotationDegrees(-18));
+        pose.scale(.31f, .31f, .31f);
+        var matrix = pose.last().pose();
+        float y = matrix.m31();
+        motion.movePhone(pose, HumanoidArm.RIGHT, .31f, false);
+        require(matrix.m30() == .54f && matrix.m32() == -.8f && Math.abs(matrix.m31() - y - motion.rise() * .31f) < .001f,
+                "the tilted handset's toss moves along the view's vertical axis");
     }
 
     private void launchArcade(String id) throws Exception {
@@ -633,7 +719,7 @@ final class TurboMobileFeatureVerification {
         int fullHeight = editor.height;
         editor.resize(editor.width, Math.min(fullHeight, 260));
         var compact = catalog(editor);
-        require(compact.children().size() == 29, "all designs are available in the catalog");
+        require(compact.children().size() == 35, "all designs are available in the catalog");
         require(compact.maxScrollAmount() > 0 && editor.mouseScrolled(compact.getX() + 6, compact.getY() + 6, 0, -2)
                 && compact.scrollAmount() > 0, "wheel scrolls the clipped accessory catalog");
         compact.setScrollAmount(0);
@@ -667,12 +753,12 @@ final class TurboMobileFeatureVerification {
 
         pressEditor(editor, "Сетка");
         var positions = new float[][] {{-.145f, -.175f}, {.175f, .10f}, {-.24f, -.25f}, {-.133f, .18f}, {.12f, -.17f}};
-        var choices = List.of(PhoneAccessories.Design.VINYL_CAT, PhoneAccessories.Design.FOIL_BOLT,
-                PhoneAccessories.Design.CHARM_STAR, PhoneAccessories.Design.RESIN_PAW, PhoneAccessories.Design.GRIP_FLOWER);
+        var choices = List.of(PhoneAccessories.Design.VINYL_MELON, PhoneAccessories.Design.FOIL_MELON,
+                PhoneAccessories.Design.CHARM_MELON_BLOCK, PhoneAccessories.Design.RESIN_MELON, PhoneAccessories.Design.GRIP_FLOWER);
         int index = 0;
         for (var accessory : choices) {
             chooseAccessory(editor, accessory);
-            if (accessory.style == PhoneAccessories.Style.CHARM) pressEditor(editor, "Синий");
+            if (accessory.style == PhoneAccessories.Style.CHARM) pressEditor(editor, "Мятный");
             var point = positions[index];
             clickViewport(editor, viewport.screenPoint(new Vector3f(point[0], point[1], 0)));
             var saved = PhoneAccessoryStore.local(accessoryProfile);
@@ -698,11 +784,16 @@ final class TurboMobileFeatureVerification {
         pressEditor(editor, "Шнурок короткий");
         var design = PhoneAccessoryStore.local(accessoryProfile);
         require(design.get(2).y() != charm.y() && design.get(2).option() == 2
-                && design.get(2).paint() == PhoneAccessories.Paint.BLUE, "drag and cord length preserve the selected charm color");
+                && design.get(2).paint() == PhoneAccessories.Paint.MINT, "drag and cord length preserve the selected charm color");
         var current = viewport.screenPoint(design.get(2).point());
         var blocked = viewport.screenPoint(design.getFirst().point());
         dragViewport(editor, current, left, blocked.x - current.x, blocked.y - current.y);
         require(PhoneAccessoryStore.local(accessoryProfile).equals(design), "moving an attachment cannot stack it on another");
+        chooseAccessory(editor, PhoneAccessories.Design.CHARM_MELON_SLICE);
+        clickViewport(editor, viewport.screenPoint(new Vector3f(.17f, -.135f, .04f)));
+        design = PhoneAccessoryStore.local(accessoryProfile);
+        require(design.size() == 6 && design.getLast().design() == PhoneAccessories.Design.CHARM_MELON_SLICE,
+                "saved both melon keychains as separate models");
 
         var profile = PhoneAccessoryEditor.class.getDeclaredField("profile");
         profile.setAccessible(true);
@@ -798,7 +889,7 @@ final class TurboMobileFeatureVerification {
     private void setPlayableCharm() {
         var model = PhoneAccessoryModel.load(accessoryProfile, PhoneHandset.local());
         var rim = model.pick(new Vector3f(0, -1, 0), new Vector3f(0, -1, 0));
-        var charm = model.place(PhoneAccessories.Style.CHARM, rim, 2, false);
+        var charm = model.place(PhoneAccessories.Design.CHARM_MELON_BLOCK, rim, 2, PhoneAccessories.Paint.ORIGINAL, false);
         require(charm != null && charm.face() == PhoneAccessories.Face.NEG_Y, "mounted the long charm on the bottom rim");
         var design = new ArrayList<>(PhoneAccessoryStore.local(accessoryProfile));
         design.set(2, charm);
