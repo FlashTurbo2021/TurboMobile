@@ -18,13 +18,14 @@ import java.util.List;
 import java.util.Map;
 
 final class PhoneAccessoryEditor extends Screen {
-    private static final int PANEL = 0xff192331;
-    private static final int TEXT = 0xffeff5ff;
-    private static final int MUTED = 0xffa4b7cf;
-    private static final int ACCENT = 0xff91e3cb;
-    private static final int BORDER = 0xff34465d;
-    private static final int MARGIN = 9;
-    private static final int TOP = 42;
+    private static final int PANEL = 0xff1a222d;
+    private static final int TEXT = 0xffeef3f8;
+    private static final int MUTED = 0xffa7b6c8;
+    private static final int ACCENT = 0xffa4e7d0;
+    private static final int BORDER = 0xff354252;
+    private static final int MARGIN = 10;
+    private static final int TOP = 38;
+    private static final String OCCUPIED = "Это место уже занято";
 
     private final PhoneScreen parent;
     private final PhoneHandset handset;
@@ -33,8 +34,10 @@ final class PhoneAccessoryEditor extends Screen {
     private final List<PhoneAccessories.Placement> placements = new ArrayList<>();
     private final Map<String, PhoneAccessoryModel> models = new HashMap<>();
     private final List<EditorButton> alignment = new ArrayList<>();
+    private final List<PaintButton> palette = new ArrayList<>();
     private PhoneAccessoryModel model;
-    private PhoneAccessories.Style tool;
+    private PhoneAccessories.Design tool;
+    private PhoneAccessories.Paint toolPaint = PhoneAccessories.Paint.ORIGINAL;
     private PhoneAccessories.Placement moving;
     private EditorButton hinge, option, remove, grid;
     private AccessoryCatalog catalog;
@@ -42,7 +45,7 @@ final class PhoneAccessoryEditor extends Screen {
     private int selected = -1;
     private int dragButton = -1;
     private double pressX, pressY;
-    private int railX, canvasWidth, bottom, inspectorY;
+    private int railX, canvasWidth, bottom, inspectorY, paletteY;
     private String profile, status = "";
 
     private PhoneAccessoryEditor(PhoneScreen parent, PhoneHandset handset, String deviceName, boolean unfolded) {
@@ -69,18 +72,18 @@ final class PhoneAccessoryEditor extends Screen {
 
     @Override
     protected void init() {
-        int sidebar = Math.clamp(width / 3, 110, 178);
+        int sidebar = Math.clamp(width * 3 / 10, 122, 202);
         railX = width - MARGIN - sidebar;
-        canvasWidth = railX - 2 * MARGIN;
-        bottom = height - 19;
-        int viewTop = TOP + 27;
-        viewport.bounds(MARGIN + 1, viewTop, canvasWidth - 2, bottom - viewTop - 27);
-        button("Готово", width - MARGIN - 64, 10, 64, 22, this::onClose).emphasis = true;
+        canvasWidth = railX - 2 * MARGIN + 2;
+        bottom = height - 21;
+        int viewTop = TOP + 26;
+        viewport.bounds(MARGIN + 1, viewTop, canvasWidth - 2, bottom - viewTop - 25);
+        button("Готово", width - MARGIN - 64, 8, 64, 21, this::onClose).emphasis = true;
 
         int toolsX = railX + 6, toolsWidth = sidebar - 12;
         int row = bottom - TOP < 150 ? 16 : 20;
-        inspectorY = Math.max(TOP + 55, bottom - 3 * row - 23);
-        int catalogTop = TOP + 19;
+        inspectorY = Math.max(TOP + 50, bottom - 3 * row - 36);
+        int catalogTop = TOP + 21;
         double scroll = catalog == null ? 0 : catalog.scrollAmount();
         catalog = addRenderableWidget(new AccessoryCatalog(toolsX, catalogTop, toolsWidth, inspectorY - catalogTop - 4));
         catalog.setScrollAmount(scroll);
@@ -106,12 +109,23 @@ final class PhoneAccessoryEditor extends Screen {
         grid.setTooltip(Tooltip.create(Component.literal("Привязывать крепления к шагу 1/16")));
         remove = button("Удалить", toolsX + half + 3, ry, toolsWidth - half - 3, row - 3, this::removeSelected);
 
-        int viewX = MARGIN + 5;
-        int tab = Math.min(64, (canvasWidth - 18) / 3);
+        palette.clear();
+        int count = PhoneAccessories.Paint.PALETTE.size();
+        int spacing = (toolsWidth + 1) / count;
+        paletteY = ry + row + 1;
+        for (var paint : PhoneAccessories.Paint.PALETTE) {
+            var swatch = new PaintButton(paint, toolsX + paint.ordinal() * spacing, paletteY + 9, spacing - 1);
+            palette.add(addRenderableWidget(swatch));
+        }
+
+        boolean folding = PhoneHandMode.foldable(handset.model());
+        int tabs = folding ? 3 : 2;
+        int tab = Math.min(76, (canvasWidth - 18) / 3);
+        int viewX = MARGIN + (canvasWidth - (tabs * tab + (tabs - 1) * 3)) / 2;
         button("Экран", viewX, TOP + 5, tab, 17, () -> showSide(true));
         button("Крышка", viewX + tab + 3, TOP + 5, tab, 17, () -> showSide(false));
         hinge = null;
-        if (PhoneHandMode.foldable(handset.model())) {
+        if (folding) {
             hinge = button(foldLabel(), viewX + 2 * (tab + 3), TOP + 5, tab, 17, () -> {
                 unfolded = !unfolded;
                 load();
@@ -153,8 +167,9 @@ final class PhoneAccessoryEditor extends Screen {
         viewport.designChanged(placements);
     }
 
-    private void choose(PhoneAccessories.Style style) {
-        tool = style;
+    private void choose(PhoneAccessories.Design design) {
+        tool = design;
+        toolPaint = PhoneAccessories.Paint.ORIGINAL;
         status = "";
         select(-1);
     }
@@ -170,8 +185,15 @@ final class PhoneAccessoryEditor extends Screen {
         option.active = remove.active = hasSelection;
         var placement = hasSelection ? placements.get(selected) : null;
         option.setMessage(Component.literal(hasSelection ? placement.style().optionLabel(placement.option()) : "Параметры"));
+        var style = hasSelection ? placement.style() : tool == null ? null : tool.style;
+        for (var swatch : palette) swatch.visible = swatch.active = style != null && style.paintable();
         grid.emphasis = snapping;
         if (hinge != null) hinge.setMessage(Component.literal(foldLabel()));
+    }
+
+    private void paint(PhoneAccessories.Paint paint) {
+        if (selected >= 0) replace(placements.get(selected).repaint(paint));
+        else toolPaint = paint;
     }
 
     private void save(List<PhoneAccessories.Placement> next, int selectedAfterSave) {
@@ -197,8 +219,9 @@ final class PhoneAccessoryEditor extends Screen {
     private void align(boolean horizontal, boolean vertical) {
         if (selected < 0 || model == null) return;
         var adjusted = model.align(placements.get(selected), horizontal, vertical);
-        if (adjusted != null) replace(adjusted);
-        else status = "Здесь нет места для крепления";
+        if (adjusted == null) status = "Здесь нет места для крепления";
+        else if (occupied(adjusted, selected)) status = OCCUPIED;
+        else replace(adjusted);
     }
 
     private void removeSelected() {
@@ -208,19 +231,11 @@ final class PhoneAccessoryEditor extends Screen {
         save(next, -1);
     }
 
-    private int findAccessory(double x, double y) {
-        int found = -1;
-        double radius = 8;
-        for (int i = placements.size() - 1; i >= 0; i--) {
-            var entry = placements.get(i);
-            var point = viewport.screenPoint(entry.point());
-            double distance = Math.hypot(point.x - x, point.y - y);
-            if (distance < radius && viewport.visible(entry, point)) {
-                found = i;
-                radius = distance;
-            }
+    private boolean occupied(PhoneAccessories.Placement candidate, int except) {
+        for (int i = 0; i < placements.size(); i++) {
+            if (i != except && candidate.overlaps(placements.get(i))) return true;
         }
-        return found;
+        return false;
     }
 
     @Override
@@ -236,7 +251,7 @@ final class PhoneAccessoryEditor extends Screen {
         dragged = grabbedAnchor = false;
         status = "";
         if (button == InputConstants.MOUSE_BUTTON_LEFT && tool == null) {
-            int hit = findAccessory(pressX, pressY);
+            int hit = viewport.accessoryAt(pressX, pressY, placements);
             grabbedAnchor = hit >= 0;
             select(hit);
         }
@@ -247,8 +262,9 @@ final class PhoneAccessoryEditor extends Screen {
         if (model == null || tool == null) return;
         var hit = viewport.pick(x, y);
         if (hit == null) return;
-        var item = model.place(tool, hit, 0, snapping);
-        if (item == null) status = placementHint(tool, hit);
+        var item = model.place(tool, hit, 0, toolPaint, snapping);
+        if (item == null) status = placementHint(tool.style, hit);
+        else if (occupied(item, -1)) status = OCCUPIED;
         else if (placements.size() == PhoneAccessories.LIMIT) status = "Все семь креплений заняты";
         else {
             var next = new ArrayList<>(placements);
@@ -275,8 +291,8 @@ final class PhoneAccessoryEditor extends Screen {
         else if (grabbedAnchor && selected >= 0 && model != null) {
             var entry = placements.get(selected);
             var hit = viewport.pick(event.x(), event.y());
-            moving = model.place(entry.style(), hit, entry.option(), snapping);
-            status = moving == null ? placementHint(entry.style(), hit) : "";
+            moving = model.place(entry.design(), hit, entry.option(), entry.paint(), snapping);
+            status = moving == null ? placementHint(entry.style(), hit) : occupied(moving, selected) ? OCCUPIED : "";
             viewport.changed();
         } else viewport.orbit(dx, dy);
         return true;
@@ -290,9 +306,10 @@ final class PhoneAccessoryEditor extends Screen {
             var entry = moving;
             moving = null;
             var hit = viewport.pick(event.x(), event.y());
-            var target = model.place(entry.style(), hit, entry.option(), snapping);
-            if (target != null) replace(target);
-            else status = placementHint(entry.style(), hit);
+            var target = model.place(entry.design(), hit, entry.option(), entry.paint(), snapping);
+            if (target == null) status = placementHint(entry.style(), hit);
+            else if (occupied(target, selected)) status = OCCUPIED;
+            else replace(target);
             viewport.changed();
         } else if (!dragged && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             attach(event.x(), event.y());
@@ -316,6 +333,7 @@ final class PhoneAccessoryEditor extends Screen {
         if (event.isEscape() && tool != null) {
             tool = null;
             status = "";
+            syncControls();
             return true;
         }
         return super.keyPressed(event);
@@ -323,43 +341,52 @@ final class PhoneAccessoryEditor extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-        graphics.fill(0, 0, width, height, 0xff101720);
+        graphics.fill(0, 0, width, height, 0xff111820);
         var label = deviceName + (hinge == null ? "" : unfolded ? " · раскрыт" : " · сложен");
-        PhoneTypography.left(graphics, font, title.getString(), MARGIN, 8, 15, width - MARGIN * 3 - 64, TEXT);
-        PhoneTypography.left(graphics, font, label, MARGIN, 27, 8, width - MARGIN * 3 - 64, MUTED);
-        PhoneButton.rounded(graphics, MARGIN, TOP, canvasWidth, bottom - TOP, 7, PANEL);
-        PhoneButton.rounded(graphics, railX, TOP, width - railX - MARGIN, bottom - TOP, 7, PANEL);
-        PhoneTypography.left(graphics, font, "Каталог аксессуаров", railX + 9, TOP + 6, 9,
-                width - railX - MARGIN - 16, TEXT);
+        PhoneTypography.left(graphics, font, title.getString(), MARGIN, 7, 13, width - MARGIN * 3 - 64, TEXT);
+        PhoneTypography.left(graphics, font, label, MARGIN, 24, 8, width - MARGIN * 3 - 64, MUTED);
+        PhoneButton.rounded(graphics, MARGIN, TOP, canvasWidth, bottom - TOP, 6, PANEL);
+        PhoneButton.rounded(graphics, railX, TOP, width - railX - MARGIN, bottom - TOP, 6, PANEL);
+        PhoneTypography.left(graphics, font, "Аксессуары", railX + 9, TOP + 7, 9,
+                width - railX - MARGIN - 38, TEXT);
+        PhoneTypography.centered(graphics, font, placements.size() + "/" + PhoneAccessories.LIMIT,
+                width - MARGIN - 17, TOP + 7, 8, 24, MUTED);
+        graphics.fill(MARGIN + 6, TOP + 24, MARGIN + canvasWidth - 6, TOP + 25, BORDER);
         graphics.fill(railX + 6, inspectorY, width - MARGIN - 6, inspectorY + 1, BORDER);
 
-        var current = selected < 0 ? null : moving != null ? moving : placements.get(selected);
-        String inspector = current == null ? "Крепления" : current.style().label;
+        var current = selected < 0 ? null : placements.get(selected);
+        String inspector = current != null ? current.design().label : tool != null ? tool.label : "Размещение";
         int railWidth = width - railX - MARGIN;
-        PhoneTypography.left(graphics, font, inspector, railX + 8, inspectorY + 5, 8, railWidth - 39, MUTED);
-        PhoneTypography.centered(graphics, font, placements.size() + "/" + PhoneAccessories.LIMIT,
-                width - MARGIN - 18, inspectorY + 5, 8, 23, ACCENT);
+        PhoneTypography.left(graphics, font, inspector, railX + 8, inspectorY + 5, 8, railWidth - 16, MUTED);
+        if (palette.getFirst().visible) {
+            var color = current != null ? current.paint() : toolPaint;
+            PhoneTypography.left(graphics, font, color.label, railX + 8, paletteY, 7, railWidth - 16, MUTED);
+        }
 
         List<PhoneAccessories.Placement> shown = placements;
-        if (moving != null && selected >= 0) {
+        boolean blocked = moving != null && occupied(moving, selected);
+        if (moving != null && selected >= 0 && !blocked) {
             shown = new ArrayList<>(placements);
             shown.set(selected, moving);
         }
-        viewport.draw(graphics, shown);
-        if (current != null) pin(graphics, current);
         var hover = tool != null && dragButton < 0 ? viewport.pick(mouseX, mouseY) : null;
-        if (hover != null && model != null) {
-            var candidate = model.place(tool, hover, 0, snapping);
-            if (candidate != null) pin(graphics, candidate);
-        }
+        var ghost = blocked ? moving : hover == null ? null : model.place(tool, hover, 0, toolPaint, snapping);
         String hint = status;
-        if (hint.isEmpty() && hover != null && hover.onScreen()) hint = "На экран крепить нельзя";
-        if (hint.isEmpty() && tool != null) hint = tool == PhoneAccessories.Style.CHARM
+        if (hover != null) {
+            blocked = ghost != null && (occupied(ghost, -1) || placements.size() == PhoneAccessories.LIMIT);
+            if (ghost == null) hint = placementHint(tool.style, hover);
+            else if (occupied(ghost, -1)) hint = OCCUPIED;
+            else if (blocked) hint = "Все семь креплений заняты";
+            else hint = "ЛКМ · закрепить";
+        }
+        viewport.draw(graphics, shown, ghost, blocked);
+        if (current != null && moving == null) drawSelection(graphics, current);
+        if (hint.isEmpty() && tool != null) hint = tool.style == PhoneAccessories.Style.CHARM
                 ? "Выбери ребро или крышку для шнурка" : "Выбери место на корпусе · Esc отменяет";
         if (!hint.isEmpty()) {
             int pill = Math.min(canvasWidth - 12, font.width(hint) + 10);
             PhoneButton.rounded(graphics, MARGIN + 6, TOP + 32, pill, 17, 4, 0xe8202c3b);
-            PhoneTypography.left(graphics, font, hint, MARGIN + 11, TOP + 37, 8, pill - 10, ACCENT);
+            PhoneTypography.left(graphics, font, hint, MARGIN + 11, TOP + 37, 8, pill - 10, blocked ? 0xffffb3ac : ACCENT);
         }
         PhoneTypography.centered(graphics, font, viewport.zoomPercent() + "%", MARGIN + canvasWidth / 2 - 16,
                 bottom - 17, 7, 31, TEXT);
@@ -368,14 +395,15 @@ final class PhoneAccessoryEditor extends Screen {
         super.extractRenderState(graphics, mouseX, mouseY, delta);
     }
 
-    private void pin(GuiGraphicsExtractor graphics, PhoneAccessories.Placement accessory) {
+    private void drawSelection(GuiGraphicsExtractor graphics, PhoneAccessories.Placement accessory) {
         var point = viewport.screenPoint(accessory.point());
         if (!viewport.visible(accessory, point)) return;
         int x = Math.round(point.x), y = Math.round(point.y);
         if (!viewport.contains(x - 5, y - 5) || !viewport.contains(x + 5, y + 5)) return;
-        PhoneButton.circle(graphics, x - 5, y - 5, 11, 0xff182733);
-        PhoneButton.circle(graphics, x - 3, y - 3, 7, ACCENT);
-        PhoneButton.circle(graphics, x - 1, y - 1, 3, 0xff35595e);
+        graphics.fill(x - 5, y - 5, x - 2, y - 4, ACCENT);
+        graphics.fill(x - 5, y - 5, x - 4, y - 2, ACCENT);
+        graphics.fill(x + 3, y + 4, x + 6, y + 5, ACCENT);
+        graphics.fill(x + 5, y + 2, x + 6, y + 5, ACCENT);
     }
 
     private EditorButton button(String label, int x, int y, int width, int height, Runnable action) {
@@ -388,11 +416,7 @@ final class PhoneAccessoryEditor extends Screen {
             setX(x);
             centerListVertically = false;
             setMessage(Component.literal("Каталог аксессуаров"));
-            addEntry(new Card(PhoneAccessories.Style.STICKER, "Плоский винил"));
-            addEntry(new Card(PhoneAccessories.Style.RESIN, "Объёмная наклейка"));
-            addEntry(new Card(PhoneAccessories.Style.HOLOGRAPHIC, "Фольга с блёстками"));
-            addEntry(new Card(PhoneAccessories.Style.CHARM, "Кристалл на шнурке"));
-            addEntry(new Card(PhoneAccessories.Style.POPSOCKET, "Складной упор"));
+            for (var design : PhoneAccessories.Design.CATALOG) addEntry(new Card(design));
         }
 
         @Override public int getRowLeft() { return getX(); }
@@ -413,43 +437,60 @@ final class PhoneAccessoryEditor extends Screen {
         protected void extractSelection(GuiGraphicsExtractor g, Card card, int color) {}
 
         final class Card extends ObjectSelectionList.Entry<Card> {
-            private final PhoneAccessories.Style style;
-            private final String detail;
+            private final PhoneAccessories.Design design;
 
-            Card(PhoneAccessories.Style style, String detail) {
-                this.style = style;
-                this.detail = detail;
-            }
+            Card(PhoneAccessories.Design design) { this.design = design; }
 
             @Override
-            public Component getNarration() { return Component.literal(style.label + ". " + detail); }
+            public Component getNarration() { return Component.literal(design.label + ". " + design.style.label); }
 
             @Override
             public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
                 if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return false;
-                choose(style);
+                choose(design);
                 return true;
             }
 
             @Override
             public boolean keyPressed(KeyEvent event) {
                 if (!event.isConfirmation()) return false;
-                choose(style);
+                choose(design);
                 return true;
             }
 
             @Override
             public void extractContent(GuiGraphicsExtractor g, int mouseX, int mouseY, boolean hovered, float delta) {
                 int x = getX(), y = getY(), w = getWidth(), h = getHeight() - 3;
-                boolean armed = tool == style;
-                int fill = armed ? 0xff25473f : hovered ? 0xff314056 : 0xff232f42;
-                PhoneButton.rounded(g, x, y, w, h, 5, fill);
-                if (isFocused() || armed) PhoneButton.focusRing(g, x, y, w, h, armed ? ACCENT : MUTED);
-                PhoneButton.rounded(g, x + 3, y + 3, 28, h - 6, 4, 0xff141e2e);
-                viewport.thumbnail(g, style, x + 3, y + (h - 28) / 2, 28);
-                PhoneTypography.left(g, font, style.label, x + 36, y + 7, 8, w - 41, TEXT);
-                PhoneTypography.left(g, font, detail, x + 36, y + 21, 7, w - 41, MUTED);
+                boolean armed = tool == design;
+                int fill = armed ? 0xff293f3b : hovered ? 0xff2e3b4a : 0xff222c39;
+                PhoneButton.rounded(g, x, y, w, h, 4, fill);
+                if (isFocused()) PhoneButton.focusRing(g, x, y, w, h, MUTED);
+                if (armed) g.fill(x + 2, y + 6, x + 4, y + h - 6, ACCENT);
+                PhoneButton.rounded(g, x + 6, y + 3, 28, h - 6, 4, 0xff151e28);
+                viewport.thumbnail(g, design, x + 6, y + (h - 28) / 2, 28);
+                PhoneTypography.left(g, font, design.label, x + 40, y + 7, 8, w - 45, TEXT);
+                PhoneTypography.left(g, font, design.style.label, x + 40, y + 21, 7, w - 45, MUTED);
             }
+        }
+    }
+
+    private final class PaintButton extends Button {
+        private final PhoneAccessories.Paint pigment;
+
+        PaintButton(PhoneAccessories.Paint pigment, int x, int y, int width) {
+            super(x, y, width, 10, Component.literal(pigment.label), button -> paint(pigment), DEFAULT_NARRATION);
+            this.pigment = pigment;
+            setTooltip(Tooltip.create(getMessage()));
+        }
+
+        @Override
+        protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float tick) {
+            var placement = selected < 0 ? null : placements.get(selected);
+            var design = placement == null ? tool : placement.design();
+            if (design == null) return;
+            boolean picked = pigment == (placement == null ? toolPaint : placement.paint());
+            PhoneButton.rounded(g, getX(), getY(), getWidth(), getHeight(), 2, pigment.tint(design.color));
+            if (picked || isHoveredOrFocused()) PhoneButton.focusRing(g, getX(), getY(), getWidth(), getHeight(), TEXT);
         }
     }
 

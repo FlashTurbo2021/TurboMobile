@@ -20,6 +20,8 @@ final class PhoneAccessoryPreview {
     private static final Identifier IMAGE = Identifier.fromNamespaceAndPath("vaporworks", "phone_accessory_editor");
     private static final Identifier THUMBNAILS = Identifier.fromNamespaceAndPath("vaporworks", "phone_accessory_thumbnails");
     private static final int THUMB = 64;
+    private static final int ATLAS_COLUMNS = 8;
+    private static final int MAX_EDGE = 1664;
     private static final float PERSPECTIVE = .46f;
     private static final float CHARM_CLEARANCE = .34f;
     private static final Vector3f LIGHT = new Vector3f(-.51f, .58f, 1).normalize();
@@ -29,7 +31,10 @@ final class PhoneAccessoryPreview {
     private final PhoneAccessories.Pendulum pendulum = new PhoneAccessories.Pendulum();
     private PhoneSmoothTexture texture, thumbnails;
     private Raster shell, frame;
+    private int[] backdrop;
     private PhoneAccessoryModel model;
+    private PhoneAccessories.Placement ghost;
+    private boolean ghostBlocked;
     private Vector3f center = new Vector3f();
     private float fit = 1, zoom = 1, panX, panY;
     private int x, y, width, height;
@@ -48,7 +53,9 @@ final class PhoneAccessoryPreview {
         this.y = y;
         this.width = Math.max(1, width);
         this.height = Math.max(1, height);
-        float resolution = Math.min(3, 680f / Math.max(this.width, this.height));
+        float guiScale = Minecraft.getInstance().getWindow().getGuiScale();
+        float resolution = Math.min(guiScale * 1.15f, MAX_EDGE / (float) Math.max(this.width, this.height));
+        resolution = Math.min(resolution, (float) Math.sqrt(1_350_000.0 / (this.width * (double) this.height)));
         int w = Math.max(1, Math.round(this.width * resolution));
         int h = Math.max(1, Math.round(this.height * resolution));
         if (frame == null || w != frame.width || h != frame.height) {
@@ -58,6 +65,7 @@ final class PhoneAccessoryPreview {
             }
             shell = new Raster(w, h);
             frame = new Raster(w, h);
+            backdrop = null;
             reframe();
             cameraChanged();
         }
@@ -118,6 +126,7 @@ final class PhoneAccessoryPreview {
 
     void grid(boolean grid) {
         this.grid = grid;
+        backdrop = null;
         cameraChanged();
     }
 
@@ -140,10 +149,55 @@ final class PhoneAccessoryPreview {
 
     PhoneAccessoryModel.Hit pick(double mx, double my) {
         if (model == null || !contains(mx, my)) return null;
+        var ray = ray(mx, my);
+        return model.pick(ray.origin, ray.direction);
+    }
+
+    private record Ray(Vector3f origin, Vector3f direction) {}
+
+    private Ray ray(double mx, double my) {
         var plane = new Vector3f((pixelX(mx) - frame.width / 2f - panX) / (fit * zoom),
                 (originY() + panY - pixelY(my)) / (fit * zoom), 0);
-        var ray = new Vector3f(-plane.x * PERSPECTIVE, -plane.y * PERSPECTIVE, 1);
-        return model.pick(view.transformTranspose(plane).add(center), view.transformTranspose(ray));
+        var direction = new Vector3f(-plane.x * PERSPECTIVE, -plane.y * PERSPECTIVE, 1);
+        return new Ray(view.transformTranspose(plane).add(center), view.transformTranspose(direction));
+    }
+
+    int accessoryAt(double mx, double my, List<PhoneAccessories.Placement> placements) {
+        if (model == null || !contains(mx, my)) return -1;
+        var ray = ray(mx, my);
+        var surface = model.pick(ray.origin, ray.direction);
+        float depth = surface == null ? Float.NEGATIVE_INFINITY : surface.depth();
+        int selected = -1;
+        var camera = scene();
+        var eye = camera.direction(0, 0, 1);
+        var down = camera.direction(0, -1, 0);
+        for (int i = 0; i < placements.size(); i++) {
+            var geometry = PhoneAccessories.geometry(List.of(placements.get(i)), pendulum.swing, pendulum.sway,
+                    pendulum.lift, eye, down, physicsAt);
+            for (var part : geometry) {
+                var normal = part.normal();
+                float facing = normal.dot(ray.direction);
+                if (!Float.isFinite(facing) || facing <= .0001f) continue;
+                float distance = (normal.dot(part.a()) - normal.dot(ray.origin)) / facing;
+                if (distance > depth && part.contains(ray.origin.fma(distance, ray.direction, new Vector3f()), normal)) {
+                    depth = distance;
+                    selected = i;
+                }
+            }
+        }
+        if (selected >= 0) return selected;
+        // Make small cord anchors easy to grab even at the lowest zoom.
+        double closest = 5;
+        for (int i = 0; i < placements.size(); i++) {
+            var entry = placements.get(i);
+            var position = screenPoint(entry.point());
+            double distance = Math.hypot(position.x - mx, position.y - my);
+            if (distance < closest && visible(entry, position)) {
+                closest = distance;
+                selected = i;
+            }
+        }
+        return selected;
     }
 
     Vector3f screenPoint(Vector3f point) {
@@ -162,13 +216,20 @@ final class PhoneAccessoryPreview {
         return new Scene(view, center, frame.width / 2f + panX, originY() + panY, fit * zoom);
     }
 
-    void draw(GuiGraphicsExtractor graphics, List<PhoneAccessories.Placement> placements) {
+    void draw(GuiGraphicsExtractor graphics, List<PhoneAccessories.Placement> placements,
+              PhoneAccessories.Placement nextGhost, boolean blocked) {
+        if (!java.util.Objects.equals(ghost, nextGhost) || ghostBlocked != blocked) {
+            ghost = nextGhost;
+            ghostBlocked = blocked;
+            dirty = true;
+        }
         long now = System.nanoTime();
         if (dirty || animated && now - physicsAt >= 16_000_000L) {
             pendulum.step(0, 0, (now - physicsAt) / 1_000_000_000f);
             physicsAt = now;
             animated = placements.stream().anyMatch(entry -> entry.style() == PhoneAccessories.Style.CHARM
-                    || entry.style() == PhoneAccessories.Style.HOLOGRAPHIC);
+                    || entry.style() == PhoneAccessories.Style.HOLOGRAPHIC)
+                    || ghost != null && ghost.style() == PhoneAccessories.Style.HOLOGRAPHIC;
             redraw(placements, now);
             dirty = false;
         }
@@ -196,12 +257,17 @@ final class PhoneAccessoryPreview {
         System.arraycopy(shell.pixels, 0, frame.pixels, 0, shell.pixels.length);
         System.arraycopy(shell.depth, 0, frame.depth, 0, shell.depth.length);
         frame.accessories(scene, placements, pendulum, now);
-        frame.copyTo(texture.getPixels(), 0);
+        if (ghost != null) frame.ghost(scene, ghost, ghostBlocked, now);
+        frame.copyTo(texture.getPixels(), 0, 0);
         texture.upload();
     }
 
     private void background() {
         Arrays.fill(shell.depth, 0);
+        if (backdrop != null) {
+            System.arraycopy(backdrop, 0, shell.pixels, 0, backdrop.length);
+            return;
+        }
         int step = Math.max(8, shell.height / 12);
         for (int yy = 0; yy < shell.height; yy++) {
             float dy = 1 - yy * 2f / shell.height;
@@ -219,30 +285,31 @@ final class PhoneAccessoryPreview {
             for (int i = 0; i < shell.width; i++) shell.pixels[middleY * shell.width + i] = 0xff2e465d;
             for (int i = 0; i < shell.height; i++) shell.pixels[i * shell.width + middleX] = 0xff2e465d;
         }
+        backdrop = shell.pixels.clone();
     }
 
-    void thumbnail(GuiGraphicsExtractor graphics, PhoneAccessories.Style style, int x, int y, int size) {
-        int count = PhoneAccessories.Style.values().length;
+    void thumbnail(GuiGraphicsExtractor graphics, PhoneAccessories.Design design, int x, int y, int size) {
+        int rows = Math.ceilDiv(PhoneAccessories.Design.CATALOG.size(), ATLAS_COLUMNS);
         if (thumbnails == null) {
-            var image = new NativeImage(THUMB, THUMB * count, true);
+            var image = new NativeImage(THUMB * ATLAS_COLUMNS, THUMB * rows, true);
             var icon = new Raster(THUMB, THUMB);
-            for (var item : PhoneAccessories.Style.values()) {
+            for (var item : PhoneAccessories.Design.CATALOG) {
                 Arrays.fill(icon.pixels, 0);
                 Arrays.fill(icon.depth, 0);
-                boolean charm = item == PhoneAccessories.Style.CHARM;
+                boolean charm = item.style == PhoneAccessories.Style.CHARM;
                 var angle = new Matrix3f().rotateX(charm ? -.04f : -.39f).rotateY(charm ? .17f : .45f);
                 var center = charm ? new Vector3f(0, -.143f, .04f) : new Vector3f(0, 0, .020f);
                 var scene = new Scene(angle, center, THUMB / 2f, THUMB / 2f, charm ? 163 : 263);
-                var entry = new PhoneAccessories.Placement(item, PhoneAccessories.Face.POS_Z, 128, 128, 128,
-                        item == PhoneAccessories.Style.POPSOCKET ? 1 : 0);
+                var entry = PhoneAccessories.Placement.at(item, PhoneAccessories.Face.POS_Z, new Vector3f(),
+                        item.style == PhoneAccessories.Style.POPSOCKET ? 1 : 0, PhoneAccessories.Paint.ORIGINAL);
                 icon.accessories(scene, List.of(entry), new PhoneAccessories.Pendulum(), 1_100_000_000L);
-                icon.copyTo(image, item.ordinal() * THUMB);
+                icon.copyTo(image, item.ordinal() % ATLAS_COLUMNS * THUMB, item.ordinal() / ATLAS_COLUMNS * THUMB);
             }
             thumbnails = new PhoneSmoothTexture("Phone accessory thumbnails", image);
             Minecraft.getInstance().getTextureManager().register(THUMBNAILS, thumbnails);
         }
-        graphics.blit(RenderPipelines.GUI_TEXTURED, THUMBNAILS, x, y, 0, style.ordinal() * THUMB,
-                size, size, THUMB, THUMB, THUMB, THUMB * count);
+        graphics.blit(RenderPipelines.GUI_TEXTURED, THUMBNAILS, x, y, design.ordinal() % ATLAS_COLUMNS * THUMB,
+                design.ordinal() / ATLAS_COLUMNS * THUMB, size, size, THUMB, THUMB, THUMB * ATLAS_COLUMNS, THUMB * rows);
     }
 
     private record Vertex(float x, float y, float q) {}
@@ -302,6 +369,19 @@ final class PhoneAccessoryPreview {
             finish(transparent);
         }
 
+        void ghost(Scene scene, PhoneAccessories.Placement ghost, boolean blocked, long now) {
+            var transparent = new ArrayList<Projected>();
+            var mesh = PhoneAccessories.geometry(List.of(ghost), 0, 0, 0,
+                    scene.direction(0, 0, 1), scene.direction(0, -1, 0), now);
+            for (var part : mesh) {
+                int alpha = (part.color() >>> 24) * (blocked ? 114 : 207) / 255;
+                int rgb = blocked ? 0x00ff786f : part.color() & 0x00ffffff;
+                paint(scene, new PhoneAccessories.Quad(part.a(), part.b(), part.c(), part.d(), alpha << 24 | rgb),
+                        null, null, transparent);
+            }
+            finish(transparent);
+        }
+
         private void rasterize(Projected quad) {
             triangle(quad, quad.a, quad.b, quad.c, 1, 2);
             triangle(quad, quad.a, quad.c, quad.d, 2, 3);
@@ -343,9 +423,9 @@ final class PhoneAccessoryPreview {
             }
         }
 
-        void copyTo(NativeImage image, int offsetY) {
+        void copyTo(NativeImage image, int offsetX, int offsetY) {
             for (int y = 0; y < height; y++) {
-                for (int x = 0; x < width; x++) image.setPixel(x, y + offsetY, pixels[y * width + x]);
+                for (int x = 0; x < width; x++) image.setPixel(x + offsetX, y + offsetY, pixels[y * width + x]);
             }
         }
     }

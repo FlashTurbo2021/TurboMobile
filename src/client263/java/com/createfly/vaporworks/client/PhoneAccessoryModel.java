@@ -8,6 +8,7 @@ import net.minecraft.client.model.geom.builders.UVPair;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.util.ARGB;
 import net.minecraft.world.item.ItemDisplayContext;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
@@ -23,14 +24,21 @@ final class PhoneAccessoryModel {
 
     record Sprite(int width, int height, int[] pixels) {
         int sample(float u, float v) {
-            int x = Math.clamp((int)(u * width), 0, width - 1);
-            int y = Math.clamp((int)(v * height), 0, height - 1);
-            return pixels[y * width + x];
+            float x = Math.clamp(u * width - .5f, 0, width - 1);
+            float y = Math.clamp(v * height - .5f, 0, height - 1);
+            int x0 = (int) x, y0 = (int) y;
+            int x1 = Math.min(x0 + 1, width - 1), y1 = Math.min(y0 + 1, height - 1);
+            int a = pixels[y0 * width + x0], b = pixels[y0 * width + x1];
+            int c = pixels[y1 * width + x0], d = pixels[y1 * width + x1];
+            if (a == b && a == c && a == d) return a;
+            int top = ARGB.srgbLerp(x - x0, a, b);
+            int bottom = ARGB.srgbLerp(x - x0, c, d);
+            return ARGB.srgbLerp(y - y0, top, bottom);
         }
     }
 
     record Surface(PhoneAccessories.Quad quad, PhoneAccessories.Face face, Material material,
-                   Sprite sprite, Vector2f[] uv, Vector3f right, Vector3f up) {}
+                   Sprite sprite, Vector2f[] uv, Vector3f normal) {}
     record Hit(Surface surface, Vector3f point, float depth) {
         boolean onScreen() { return surface.face == PhoneAccessories.Face.NEG_Z || surface.material == Material.GLASS; }
     }
@@ -64,9 +72,8 @@ final class PhoneAccessoryModel {
             int tintIndex = face.materialInfo().tintIndex();
             int tint = tintIndex >= 0 && tintIndex < tints.size() ? tints.getInt(tintIndex) : -1;
             var quad = new PhoneAccessories.Quad(centered(face, 0), centered(face, 1), centered(face, 2), centered(face, 3), tint);
-            var right = quad.b().sub(quad.a(), new Vector3f());
-            var up = quad.d().sub(quad.a(), new Vector3f());
-            if (right.lengthSquared() < 1e-10f || up.lengthSquared() < 1e-10f) continue;
+            var normal = quad.normal();
+            if (!normal.isFinite()) continue;
             for (var point : List.of(quad.a(), quad.b(), quad.c(), quad.d())) {
                 lower.min(point);
                 upper.max(point);
@@ -89,7 +96,7 @@ final class PhoneAccessoryModel {
             }
             var material = sprite.contents().name().getPath().endsWith("/call_screen") || mi && tintIndex == 2
                     ? Material.GLASS : tintIndex == 0 || !mi && tintIndex == 1 ? Material.CASE : Material.HARDWARE;
-            surfaces.add(new Surface(quad, side, material, pixels, uv, right, up));
+            surfaces.add(new Surface(quad, side, material, pixels, uv, normal));
         }
         if (surfaces.isEmpty()) throw new IllegalStateException("Handset model has no faces");
         return new PhoneAccessoryModel(surfaces, lower, upper, open ? PhoneFold.of(handset.model()) : null);
@@ -122,18 +129,14 @@ final class PhoneAccessoryModel {
     Hit pick(Vector3f origin, Vector3f towardsViewer) {
         Hit visible = null;
         for (var surface : surfaces) {
-            var normal = surface.face.normal();
+            var normal = surface.normal;
             float facing = normal.dot(towardsViewer);
             if (facing <= .0001f) continue;
             var quad = surface.quad;
             float distance = (normal.dot(quad.a()) - normal.dot(origin)) / facing;
             if (visible != null && visible.depth >= distance) continue;
             var point = origin.fma(distance, towardsViewer, new Vector3f());
-            var right = surface.right;
-            var up = surface.up;
-            var delta = point.sub(quad.a(), new Vector3f());
-            float x = right.dot(delta), y = up.dot(delta);
-            if (x >= 0 && x <= right.lengthSquared() && y >= 0 && y <= up.lengthSquared()) {
+            if (quad.contains(point, normal)) {
                 visible = new Hit(surface, point, distance);
             }
         }
@@ -141,6 +144,12 @@ final class PhoneAccessoryModel {
     }
 
     PhoneAccessories.Placement place(PhoneAccessories.Style style, Hit hit, int option, boolean snap) {
+        return place(PhoneAccessories.Design.of(style, 0), hit, option, PhoneAccessories.Paint.ORIGINAL, snap);
+    }
+
+    PhoneAccessories.Placement place(PhoneAccessories.Design design, Hit hit, int option,
+                                    PhoneAccessories.Paint paint, boolean snap) {
+        var style = design.style;
         if (!allowed(style, hit)) return null;
         if (snap) {
             var normal = hit.surface.face.normal();
@@ -152,7 +161,7 @@ final class PhoneAccessoryModel {
             Hit snapped = pick(onGrid, normal);
             if (allowed(style, snapped) && Math.abs(snapped.depth) < .024f) hit = snapped;
         }
-        return PhoneAccessories.Placement.at(style, hit.surface.face, hit.point, option);
+        return PhoneAccessories.Placement.at(design, hit.surface.face, hit.point, option, paint);
     }
 
     PhoneAccessories.Placement align(PhoneAccessories.Placement entry, boolean horizontal, boolean vertical) {
@@ -170,7 +179,7 @@ final class PhoneAccessoryModel {
         var delta = middle.sub(point);
         if (horizontal) point.fma(delta.dot(right), right);
         if (vertical) point.fma(delta.dot(up), up);
-        return place(entry.style(), pick(point, normal), entry.option(), false);
+        return place(entry.design(), pick(point, normal), entry.option(), entry.paint(), false);
     }
 
     private boolean allowed(PhoneAccessories.Style style, Hit hit) {

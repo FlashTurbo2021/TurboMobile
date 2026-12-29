@@ -4,7 +4,9 @@ import com.createfly.vaporworks.client.PhoneCallView;
 import com.createfly.vaporworks.client.PhoneWallMount;
 import com.createfly.vaporworks.clientonly.CallHandsetVisual;
 import com.createfly.vaporworks.clientonly.HandsetAvatarState;
+import com.createfly.vaporworks.clientonly.PhoneAccessoryRender;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
@@ -36,11 +38,29 @@ abstract class HandsetItemLayerMixin extends ItemInHandLayer<AvatarRenderState, 
             ci.cancel();
             return;
         }
-        if (!handset.vaporworks$hasHandset()) return;
+        var trick = handset.vaporworks$trick();
+        var motion = trick != null && trick.hand().asArm(state.mainArm) == arm ? trick.motion() : null;
+        if (!handset.vaporworks$hasHandset()) {
+            if (motion != null) {
+                var model = PhoneCallView.itemHandset(stack);
+                if (model != null) {
+                    pose.pushPose();
+                    getParentModel().translateToHand(state, arm, pose);
+                    var accessories = PhoneAccessoryRender.handset(Minecraft.getInstance().player, model, false);
+                    CallHandsetVisual.submitInHand(pose, collector, light, arm, model, 0, false, accessories, motion,
+                            state.skin.body().texturePath());
+                    pose.popPose();
+                    ci.cancel();
+                }
+            }
+            return;
+        }
         if (arm == state.mainArm.getOpposite() && HandsetAvatarState.holdsPhone(state)) {
             pose.pushPose();
             getParentModel().translateToHand(state, arm, pose);
-            CallHandsetVisual.submitInHand(pose, collector, light, arm, handset.vaporworks$handsetModel(), handset.vaporworks$popUp(), handset.vaporworks$unfolded(), handset.vaporworks$accessories());
+            CallHandsetVisual.submitInHand(pose, collector, light, arm, handset.vaporworks$handsetModel(),
+                    handset.vaporworks$popUp(), handset.vaporworks$unfolded(), handset.vaporworks$accessories(), motion,
+                    state.skin.body().texturePath());
             pose.popPose();
             ci.cancel();
         } else if (PhoneCallView.isPhoneItem(stack)) {

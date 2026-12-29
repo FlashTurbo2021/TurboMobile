@@ -34,7 +34,7 @@ public final class PhoneMenuVerification implements ClientModInitializer {
             "home", "callmode", "market", "doom", "loot", "solitaire", "durak", "four",
             "navigator", "navstation", "navroute", "telegram", "vpn", "discs", "musicedit",
             "discwrite", "callstandard", "numbers", "organization", "foxcalls", "updates",
-            "changelog", "relaysettings", "settings", "firmware", "appearance", "widgets",
+            "changelog", "relaysettings", "settings", "tricks", "firmware", "appearance", "widgets",
             "accent", "strapcolor", "security", "facepreview", "pinsetup", "wallpapers",
             "groupcreate", "groupinfo", "sounds", "music", "boomboxskins", "boombox", "elytra",
             "style", "casino", "contactrequests", "max", "contacts", "phone", "gallery", "attach",
@@ -54,7 +54,7 @@ public final class PhoneMenuVerification implements ClientModInitializer {
                 if (done) return;
                 try {
                     if (peers.tick(client)) finish(client, "PASS: two clients, signed MAX relay, mounted camera, "
-                            + "flashlight, five accessory styles and independent Tab badge preferences\n");
+                            + "flashlight, five accessory styles with variants and colors, and independent Tab badge preferences\n");
                 } catch (Throwable error) {
                     error.printStackTrace();
                     finish(client, "FAIL: " + error + "\n");

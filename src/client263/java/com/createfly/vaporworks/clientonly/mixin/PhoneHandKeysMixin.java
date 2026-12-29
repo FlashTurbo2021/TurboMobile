@@ -1,6 +1,7 @@
 package com.createfly.vaporworks.clientonly.mixin;
 
 import com.createfly.vaporworks.client.PhoneHandMode;
+import com.createfly.vaporworks.client.PhoneTricks;
 import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.input.KeyEvent;
 import org.spongepowered.asm.mixin.Mixin;
@@ -12,6 +13,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class PhoneHandKeysMixin {
     @Inject(method = "keyPress", at = @At("HEAD"), cancellable = true)
     private void vaporworks$handsetKeys(long window, int action, KeyEvent event, CallbackInfo callback) {
-        if (PhoneHandMode.key(action, event)) callback.cancel();
+        if (PhoneHandMode.key(action, event) || PhoneTricks.ignoresRepeat(action, event)) callback.cancel();
     }
 }

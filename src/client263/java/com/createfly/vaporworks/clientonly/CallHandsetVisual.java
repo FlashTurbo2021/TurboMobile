@@ -6,12 +6,14 @@ import com.createfly.vaporworks.client.PhoneCallView;
 import com.createfly.vaporworks.client.PhoneHandDisplay;
 import com.createfly.vaporworks.client.PhoneHandMode;
 import com.createfly.vaporworks.client.PhoneHandset;
+import com.createfly.vaporworks.client.PhoneTricks;
 import com.createfly.vaporworks.client.PhoneWorldPhoto;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -19,11 +21,16 @@ import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+
+import java.util.EnumSet;
 
 /** The case and live display sit in the same first-person pose as the off-hand arm. */
 public final class CallHandsetVisual {
@@ -36,6 +43,8 @@ public final class CallHandsetVisual {
     private static final String DUO = "handset_008";
     private static final Popup LOCAL_POPUP = new Popup();
     private static final Popup PEER_POPUP = new Popup();
+    private static final ModelPart.Cube LEFT_FINGER = fingerCube(36, 60);
+    private static final ModelPart.Cube RIGHT_FINGER = fingerCube(44, 28);
 
     private record Screen(float left, float bottom, float right, float top, float depth, float corner) {
         float aspect() { return (right - left) / (top - bottom); }
@@ -319,7 +328,8 @@ public final class CallHandsetVisual {
     }
 
     public static void submitInHand(PoseStack pose, SubmitNodeCollector out, int light, HumanoidArm arm,
-                                        PhoneHandset handset, float extension, boolean unfolded, PhoneAccessoryRender.Visual accessories) {
+                                    PhoneHandset handset, float extension, boolean unfolded,
+                                    PhoneAccessoryRender.Visual accessories, PhoneTricks.Motion motion, Identifier skin) {
         float side = arm == HumanoidArm.LEFT ? 1 : -1;
         pose.translate(side * .025f, .52f, -.10f);
         pose.rotate(Axis.XP.rotationDegrees(66));
@@ -327,6 +337,11 @@ public final class CallHandsetVisual {
         pose.rotate(Axis.ZP.rotationDegrees(180));
         pose.scale(.23f, .23f, .23f);
         pose.translate(0, .52f, 0);
+        if (motion != null) {
+            pose.translate(0, -.26f * motion.grip(), 0);
+            submitGripFingers(pose, out, light, skin, arm, handset, unfolded, motion.grip());
+            motion.movePhone(pose, arm);
+        }
         shell(pose, out, light, handset == null ? PhoneHandset.DEFAULT : handset, extension, unfolded, accessories);
     }
 
@@ -520,15 +535,50 @@ public final class CallHandsetVisual {
     }
 
     public static void positionArm(PoseStack pose, HumanoidArm arm, PhoneHandset handset, boolean unfolded,
-                                   float scale) {
+                                   float scale, float grip) {
         var face = screen(handset.model(), unfolded);
         float side = arm == HumanoidArm.LEFT ? 1 : -1;
         float edge = (8 - (arm == HumanoidArm.LEFT ? face.right : face.left)) * MODEL_SCALE / 16;
-        pose.translate(edge + side * .025f, (face.bottom - 8) * MODEL_SCALE / 16 + .07f, -.24f);
+        float bottom = (face.bottom - 8) * MODEL_SCALE / 16 + .07f;
+        pose.translate(Mth.lerp(grip, edge + side * .025f, -side * .26f), Mth.lerp(grip, bottom, -.29f), -.24f);
         pose.scale(1 / scale, 1 / scale, 1 / scale);
         pose.rotate(new Quaternionf().rotationTo(0, 1, 0, side * .24f, .43f, -.35f));
         pose.scale(.46f, .46f, .46f);
         pose.translate(-side * 6 / 16f, -12 / 16f, 0);
+    }
+
+    public static void submitGripFingers(PoseStack pose, SubmitNodeCollector out, int light, Identifier skin,
+                                         HumanoidArm arm, PhoneHandset handset, boolean unfolded, float grip) {
+        if (grip <= 0) return;
+        float side = arm == HumanoidArm.LEFT ? 1 : -1;
+        float glass = (8 - screen(handset.model(), unfolded).depth) * MODEL_SCALE / 16;
+        float loosen = (1 - grip) * .16f;
+        var type = RenderTypes.entityCutout(skin);
+        var cube = arm == HumanoidArm.LEFT ? LEFT_FINGER : RIGHT_FINGER;
+        // The finger tips hold either side of the screen's spin axis.
+        var knuckle = new Vector3f(-side * .20f, -.14f, glass + .084f);
+        finger(pose, out, type, cube, light, new Vector3f(-side * .34f, -.37f, -.10f), knuckle, .115f * grip);
+        finger(pose, out, type, cube, light, knuckle, new Vector3f(0, -.016f, glass + .038f + loosen), .092f * grip);
+        var index = new Vector3f(-side * .12f, -.15f, -.19f);
+        finger(pose, out, type, cube, light, new Vector3f(-side * .27f, -.33f, -.24f), index, .108f * grip);
+        finger(pose, out, type, cube, light, index, new Vector3f(0, -.015f, -.145f - loosen), .085f * grip);
+    }
+
+    private static ModelPart.Cube fingerCube(int u, int v) {
+        return new ModelPart.Cube(u, v, -.5f, 0, -.5f, 1, 1, 1, 0, 0, 0, false, 64, 64,
+                EnumSet.allOf(Direction.class));
+    }
+
+    private static void finger(PoseStack pose, SubmitNodeCollector out, RenderType type,
+                               ModelPart.Cube cube, int light, Vector3f start, Vector3f end, float width) {
+        var direction = end.sub(start, new Vector3f());
+        float length = direction.length();
+        pose.pushPose();
+        pose.translate(start.x, start.y, start.z);
+        pose.rotate(new Quaternionf().rotationTo(0, 1, 0, direction.x / length, direction.y / length, direction.z / length));
+        pose.scale(width * 16, (length + width * .24f) * 16, width * 16);
+        out.submitCustomGeometry(pose, type, (p, consumer) -> cube.compile(p, consumer, light, OverlayTexture.NO_OVERLAY, -1));
+        pose.popPose();
     }
 
     private static void caption(PoseStack pose, SubmitNodeCollector out, String text, float y, float scale) {

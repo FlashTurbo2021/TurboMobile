@@ -1,11 +1,13 @@
 package com.createfly.vaporworks.clientonly.mixin;
 
 import com.createfly.vaporworks.client.PhoneCallView;
+import com.createfly.vaporworks.client.PhoneTricks;
 import com.createfly.vaporworks.client.PhoneWallMount;
 import com.createfly.vaporworks.clientonly.PhoneAccessoryRender;
 import com.createfly.vaporworks.clientonly.HandsetAvatarState;
 import com.createfly.vaporworks.clientonly.ClientSmoke;
 import com.createfly.vaporworks.clientonly.CallHandsetVisual;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.world.entity.Avatar;
@@ -33,5 +35,7 @@ abstract class HandsetAvatarMixin {
         boolean drawing = ClientSmoke.drawing(uuid);
         phone.vaporworks$setDraw(drawing ? ClientSmoke.hand(uuid) : null,
                 drawing ? ClientSmoke.ticks(uuid) + delta : 0);
+        var mc = Minecraft.getInstance();
+        phone.vaporworks$setTrick(avatar == mc.player ? PhoneTricks.avatarMotion(mc, delta) : null);
     }
 }

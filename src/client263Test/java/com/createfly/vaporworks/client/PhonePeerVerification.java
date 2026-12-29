@@ -34,11 +34,16 @@ final class PhonePeerVerification {
     private static final BlockPos WALL = new BlockPos(0, 72, 0);
     private static final Vec3 DISPLAY = Vec3.atCenterOf(WALL).add(0, 0, -.56);
     private static final List<PhoneAccessories.Placement> DESIGN = List.of(
-            new PhoneAccessories.Placement(PhoneAccessories.Style.STICKER, PhoneAccessories.Face.POS_X, 182, 149, 128),
-            new PhoneAccessories.Placement(PhoneAccessories.Style.HOLOGRAPHIC, PhoneAccessories.Face.POS_Z, 152, 94, 137, 3),
-            new PhoneAccessories.Placement(PhoneAccessories.Style.CHARM, PhoneAccessories.Face.NEG_X, 80, 110, 128, 2),
-            new PhoneAccessories.Placement(PhoneAccessories.Style.RESIN, PhoneAccessories.Face.POS_Z, 120, 159, 137),
-            new PhoneAccessories.Placement(PhoneAccessories.Style.POPSOCKET, PhoneAccessories.Face.POS_Z, 128, 128, 137, 1));
+            placement(PhoneAccessories.Design.VINYL_CAT, PhoneAccessories.Face.POS_X, 182, 149, 128, 0, PhoneAccessories.Paint.ORIGINAL),
+            placement(PhoneAccessories.Design.FOIL_BOLT, PhoneAccessories.Face.POS_Z, 152, 94, 137, 3, PhoneAccessories.Paint.ORIGINAL),
+            placement(PhoneAccessories.Design.CHARM_STAR, PhoneAccessories.Face.NEG_X, 80, 110, 128, 2, PhoneAccessories.Paint.GOLD),
+            placement(PhoneAccessories.Design.RESIN_PAW, PhoneAccessories.Face.POS_Z, 120, 159, 137, 0, PhoneAccessories.Paint.ORIGINAL),
+            placement(PhoneAccessories.Design.GRIP_FLOWER, PhoneAccessories.Face.POS_Z, 128, 128, 137, 1, PhoneAccessories.Paint.BLUE));
+
+    private static PhoneAccessories.Placement placement(PhoneAccessories.Design design, PhoneAccessories.Face face,
+                                                         int x, int y, int z, int option, PhoneAccessories.Paint paint) {
+        return new PhoneAccessories.Placement(design.style, face, x, y, z, option, design.variant, paint);
+    }
     private final String server;
     private final long deadline = System.nanoTime() + 100_000_000_000L;
     private long mountedAt, removedAt;

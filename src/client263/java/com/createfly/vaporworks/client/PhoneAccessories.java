@@ -9,6 +9,8 @@ import java.util.List;
 /** Model-space placements shared by the editor, renderer and relay codec. */
 public final class PhoneAccessories {
     public static final int LIMIT = 7;
+    private static final int DESIGN_BITS = 4;
+    private static final int DESIGN_MASK = (1 << DESIGN_BITS) - 1;
 
     public enum Style {
         STICKER("Стикер 2D", 8), HOLOGRAPHIC("Холо", 8), CHARM("Брелок", 3), RESIN("Смола 3D", 8),
@@ -26,6 +28,8 @@ public final class PhoneAccessories {
             return face != Face.NEG_Z && (this != POPSOCKET || face == Face.POS_Z);
         }
 
+        boolean paintable() { return this == CHARM || this == POPSOCKET; }
+
         String optionLabel(int option) {
             return switch (this) {
                 case CHARM -> switch (option) {
@@ -37,6 +41,81 @@ public final class PhoneAccessories {
                 default -> "Поворот " + option * 45 + "°";
             };
         }
+    }
+
+    public enum Design {
+        VINYL(Style.STICKER, 0, "Искра", Motif.ORIGINAL, 0xffe87859),
+        RESIN_DOME(Style.RESIN, 0, "Мятная капля", Motif.ORIGINAL, 0xff88e2d9),
+        FOIL(Style.HOLOGRAPHIC, 0, "Радужный ромб", Motif.ORIGINAL, 0xffab8ef4),
+        CRYSTAL(Style.CHARM, 0, "Кристалл", Motif.ORIGINAL, 0xff37cda3),
+        DISK(Style.POPSOCKET, 0, "Диск", Motif.ORIGINAL, 0xffa0b7ec),
+        VINYL_HEART(Style.STICKER, 1, "Персиковое сердце", Motif.HEART, 0xffef7b83),
+        VINYL_LIGHTNING(Style.STICKER, 2, "Молния", Motif.BOLT, 0xffffc757),
+        VINYL_CAT(Style.STICKER, 3, "Котёнок", Motif.CAT, 0xffe7a36f),
+        VINYL_MUSHROOM(Style.STICKER, 4, "Грибочек", Motif.MUSHROOM, 0xfff1796d),
+        VINYL_PLANET(Style.STICKER, 5, "Орбита", Motif.PLANET, 0xff9f90ef),
+        VINYL_PAW(Style.STICKER, 6, "Лапка", Motif.PAW, 0xff6ba5e9),
+        VINYL_FLOWER(Style.STICKER, 7, "Ромашка", Motif.FLOWER, 0xffebefff),
+        RESIN_HEART(Style.RESIN, 1, "Малиновое сердце", Motif.HEART, 0xffee6994),
+        RESIN_FLOWER(Style.RESIN, 2, "Мятный цветок", Motif.FLOWER, 0xff62dbc7),
+        RESIN_STAR(Style.RESIN, 3, "Медовая звезда", Motif.STAR, 0xffffc474),
+        RESIN_PAW(Style.RESIN, 4, "Пухлая лапка", Motif.PAW, 0xffa494ed),
+        FOIL_STAR(Style.HOLOGRAPHIC, 1, "Комета", Motif.STAR, 0xff82cbed),
+        FOIL_BOLT(Style.HOLOGRAPHIC, 2, "Грозовая фольга", Motif.BOLT, 0xff8ce5a2),
+        FOIL_HEART(Style.HOLOGRAPHIC, 3, "Ледяное сердце", Motif.HEART, 0xff9fa6f3),
+        FOIL_PLANET(Style.HOLOGRAPHIC, 4, "Сатурн", Motif.PLANET, 0xffdca1ef),
+        CHARM_STAR(Style.CHARM, 1, "Звёздочка", Motif.STAR, 0xffffca59),
+        CHARM_HEART(Style.CHARM, 2, "Сердечко", Motif.HEART, 0xfff27caa),
+        CHARM_TILE(Style.CHARM, 3, "Кубик", Motif.TILE, 0xff7c9fef),
+        CHARM_CAT(Style.CHARM, 4, "Котик", Motif.CAT, 0xffffaf69),
+        CHARM_PLANET(Style.CHARM, 5, "Планета", Motif.PLANET, 0xffad8cf1),
+        GRIP_FLOWER(Style.POPSOCKET, 1, "Цветок", Motif.FLOWER, 0xffdf8dc6),
+        GRIP_HEART(Style.POPSOCKET, 2, "Сердце", Motif.HEART, 0xfff08291),
+        GRIP_TILE(Style.POPSOCKET, 3, "Плитка", Motif.TILE, 0xff84d7c9),
+        GRIP_STAR(Style.POPSOCKET, 4, "Звезда", Motif.STAR, 0xffffbc67);
+
+        static final List<Design> CATALOG = List.of(values());
+        private static final Design[][] BY_STYLE = new Design[Style.values().length][DESIGN_MASK + 1];
+
+        static {
+            for (var design : CATALOG) BY_STYLE[design.style.ordinal()][design.variant] = design;
+        }
+
+        final Style style;
+        final int variant;
+        final String label;
+        final Motif motif;
+        final int color;
+
+        Design(Style style, int variant, String label, Motif motif, int color) {
+            this.style = style;
+            this.variant = variant;
+            this.label = label;
+            this.motif = motif;
+            this.color = color;
+        }
+
+        static Design of(Style style, int variant) {
+            return variant >= 0 && variant <= DESIGN_MASK ? BY_STYLE[style.ordinal()][variant] : null;
+        }
+    }
+
+    public enum Paint {
+        ORIGINAL("Цвет модели", 0), PEARL("Жемчужный", 0xffe1e9f4), GRAPHITE("Графит", 0xff626b80),
+        CORAL("Коралловый", 0xffef655b), PEACH("Персиковый", 0xffffa565), GOLD("Золотой", 0xffffcc5f),
+        LIME("Лаймовый", 0xffaada70), MINT("Мятный", 0xff58d6ae), AQUA("Бирюзовый", 0xff47cbdf),
+        BLUE("Синий", 0xff6694fa), LILAC("Сиреневый", 0xffa381ee), PINK("Розовый", 0xffed81b1);
+
+        static final List<Paint> PALETTE = List.of(values());
+        final String label;
+        final int color;
+
+        Paint(String label, int color) {
+            this.label = label;
+            this.color = color;
+        }
+
+        int tint(int fallback) { return this == ORIGINAL ? fallback : color; }
     }
 
     static List<Placement> onBody(List<Placement> placements) {
@@ -63,12 +142,17 @@ public final class PhoneAccessories {
         }
     }
 
-    public record Placement(Style style, Face face, int x, int y, int z, int option) {
+    public record Placement(Style style, Face face, int x, int y, int z, int option, int variant, Paint paint) {
         public Placement {
             if (style == null || face == null || !valid(x) || !valid(y) || !valid(z)
-                    || option < 0 || option >= style.options) {
+                    || option < 0 || option >= style.options || Design.of(style, variant) == null
+                    || paint == null || (!style.paintable() && paint != Paint.ORIGINAL)) {
                 throw new IllegalArgumentException("Invalid phone accessory position");
             }
+        }
+
+        public Placement(Style style, Face face, int x, int y, int z, int option) {
+            this(style, face, x, y, z, option, 0, Paint.ORIGINAL);
         }
 
         public Placement(Style style, Face face, int x, int y, int z) {
@@ -80,11 +164,48 @@ public final class PhoneAccessories {
         }
 
         static Placement at(Style style, Face face, Vector3f point, int option) {
-            return new Placement(style, face, encodeCoordinate(point.x), encodeCoordinate(point.y), encodeCoordinate(point.z), option);
+            return at(Design.of(style, 0), face, point, option, Paint.ORIGINAL);
+        }
+
+        static Placement at(Design design, Face face, Vector3f point, int option, Paint paint) {
+            return new Placement(design.style, face, encodeCoordinate(point.x), encodeCoordinate(point.y),
+                    encodeCoordinate(point.z), option, design.variant, paint);
         }
 
         Placement nextOption() {
-            return new Placement(style, face, x, y, z, (option + 1) % style.options);
+            return new Placement(style, face, x, y, z, (option + 1) % style.options, variant, paint);
+        }
+
+        Placement repaint(Paint color) { return new Placement(style, face, x, y, z, option, variant, color); }
+
+        Design design() { return Design.of(style, variant); }
+
+        float footprint() {
+            return switch (style) {
+                case CHARM -> .023f;
+                case POPSOCKET -> variant == 0 ? .096f : .106f;
+                case RESIN -> .077f;
+                case STICKER, HOLOGRAPHIC -> design().motif == Motif.PLANET ? .082f : .073f;
+            };
+        }
+
+        boolean overlaps(Placement other) {
+            var delta = point().sub(other.point());
+            var normal = face.normal();
+            if (face == other.face) {
+                float depth = normal.dot(delta);
+                if (Math.abs(depth) > .114f) return false;
+                delta.fma(-depth, normal);
+                float radius = footprint() + other.footprint();
+                return delta.lengthSquared() < radius * radius;
+            }
+            var adjacent = other.face.normal();
+            if (normal.dot(adjacent) != 0) return false;
+            // Adjacent faces can only overlap along their shared edge.
+            float firstReach = footprint() * footprint() - (float) Math.pow(adjacent.dot(delta), 2);
+            float secondReach = other.footprint() * other.footprint() - (float) Math.pow(normal.dot(delta), 2);
+            return firstReach > 0 && secondReach > 0
+                    && Math.abs(normal.cross(adjacent).dot(delta)) < Math.sqrt(firstReach) + Math.sqrt(secondReach);
         }
 
         public Vector3f point() {
@@ -103,30 +224,49 @@ public final class PhoneAccessories {
     public static String encode(List<Placement> placements) {
         if (placements.size() > LIMIT) throw new IllegalArgumentException("Too many phone accessories");
         byte[] bytes = new byte[placements.size() * 4];
+        byte[] decor = new byte[placements.size()];
+        boolean customized = false;
         int i = 0;
         for (var entry : placements) {
+            int appearance = (entry.variant << DESIGN_BITS) | entry.paint.ordinal();
+            decor[i / 4] = (byte) appearance;
+            customized |= appearance != 0;
             // The original style and face occupy five bits. Old records have option zero.
             bytes[i++] = (byte)((entry.option << 5) | (entry.style.ordinal() * Face.values().length + entry.face.ordinal()));
             bytes[i++] = (byte)entry.x;
             bytes[i++] = (byte)entry.y;
             bytes[i++] = (byte)entry.z;
         }
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        var encoder = Base64.getUrlEncoder().withoutPadding();
+        String base = encoder.encodeToString(bytes);
+        return customized ? base + "." + encoder.encodeToString(decor) : base;
     }
 
     public static List<Placement> decode(String value) {
-        if (value.length() > 38 || !value.matches("[A-Za-z0-9_-]*")) return List.of();
+        if (value.length() > 49 || !value.matches("[A-Za-z0-9_-]{0,38}(\\.[A-Za-z0-9_-]{2,10})?")) return List.of();
         try {
-            byte[] bytes = Base64.getUrlDecoder().decode(value);
+            int split = value.indexOf('.');
+            var decoder = Base64.getUrlDecoder();
+            byte[] bytes = decoder.decode(split < 0 ? value : value.substring(0, split));
             if (bytes.length > LIMIT * 4 || bytes.length % 4 != 0) return List.of();
+            byte[] decor = split < 0 ? new byte[bytes.length / 4] : decoder.decode(value.substring(split + 1));
+            if (decor.length != bytes.length / 4) return List.of();
             var items = new ArrayList<Placement>(bytes.length / 4);
             var faces = Face.values();
             var styles = Style.values();
             for (int i = 0; i < bytes.length; i += 4) {
                 int type = bytes[i] & 31;
                 if (type >= faces.length * styles.length) return List.of();
-                var item = new Placement(styles[type / faces.length], faces[type % faces.length],
-                        bytes[i + 1] & 255, bytes[i + 2] & 255, bytes[i + 3] & 255, (bytes[i] & 255) >>> 5);
+                var style = styles[type / faces.length];
+                int appearance = decor[i / 4] & 255;
+                int variant = appearance >>> DESIGN_BITS;
+                int paint = appearance & DESIGN_MASK;
+                // Future designs still have a valid base model on an older client.
+                if (Design.of(style, variant) == null) variant = 0;
+                var pigment = style.paintable() && paint < Paint.PALETTE.size() ? Paint.PALETTE.get(paint) : Paint.ORIGINAL;
+                var item = new Placement(style, faces[type % faces.length],
+                        bytes[i + 1] & 255, bytes[i + 2] & 255, bytes[i + 3] & 255, (bytes[i] & 255) >>> 5,
+                        variant, pigment);
                 if (item.style.attachesTo(item.face)) items.add(item);
             }
             return List.copyOf(items);
@@ -138,6 +278,49 @@ public final class PhoneAccessories {
     public record Quad(Vector3f a, Vector3f b, Vector3f c, Vector3f d, int color) {
         public Vector3f normal() {
             return b.sub(a, new Vector3f()).cross(c.sub(a, new Vector3f())).normalize();
+        }
+
+        boolean contains(Vector3f point, Vector3f normal) {
+            return insideEdge(a, b, point, normal) && insideEdge(b, c, point, normal)
+                    && insideEdge(c, d, point, normal) && insideEdge(d, a, point, normal);
+        }
+
+        private static boolean insideEdge(Vector3f a, Vector3f b, Vector3f point, Vector3f normal) {
+            float dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+            float x = point.x - a.x, y = point.y - a.y, z = point.z - a.z;
+            return normal.x * (dy * z - dz * y) + normal.y * (dz * x - dx * z)
+                    + normal.z * (dx * y - dy * x) >= -.000001f;
+        }
+    }
+
+    private enum Motif {
+        ORIGINAL(new float[0]),
+        STAR(radial(10, i -> i % 2 == 0 ? 1 : .53)),
+        FLOWER(radial(24, i -> .84 + .16 * Math.cos(i * Math.TAU / 4))),
+        PLANET(radial(16, i -> .82)),
+        PAW(radial(16, i -> .86)),
+        HEART(.74f, 0, .95f, .46f, .65f, .79f, .28f, .81f, 0, .48f, -.28f, .81f,
+                -.65f, .79f, -.95f, .46f, -.74f, 0, 0, -.91f),
+        BOLT(.95f, .28f, .19f, .24f, .64f, .96f, -.25f, .92f, -.91f, -.22f, -.13f, -.23f, -.43f, -.96f),
+        CAT(.95f, -.25f, .86f, .89f, .57f, .94f, .27f, .51f, -.27f, .51f, -.57f, .94f, -.86f, .89f,
+                -.95f, -.25f, -.70f, -.66f, -.35f, -.83f, .35f, -.83f, .70f, -.66f),
+        MUSHROOM(.55f, -.86f, .47f, -.20f, 1, -.12f, .85f, .45f, .50f, .79f,
+                -.50f, .79f, -.85f, .45f, -1, -.12f, -.47f, -.20f, -.55f, -.86f),
+        TILE(.89f, -.67f, .89f, .67f, .67f, .89f, -.67f, .89f, -.89f, .67f, -.89f, -.67f,
+                -.67f, -.89f, .67f, -.89f);
+
+        final float[] outline;
+
+        Motif(float... outline) { this.outline = outline; }
+
+        private static float[] radial(int sides, java.util.function.IntToDoubleFunction radius) {
+            float[] points = new float[sides * 2];
+            for (int i = 0; i < sides; i++) {
+                double angle = Math.PI / 2 + i * Math.TAU / sides;
+                points[i * 2] = (float) (Math.cos(angle) * radius.applyAsDouble(i));
+                points[i * 2 + 1] = (float) (Math.sin(angle) * radius.applyAsDouble(i));
+            }
+            return points;
         }
     }
 
@@ -160,12 +343,19 @@ public final class PhoneAccessories {
             Vector3f up = entry.face.up();
             if (entry.style.options == 8) up.rotateAxis(entry.option * (float)Math.PI / 4, normal.x, normal.y, normal.z);
             Vector3f right = up.cross(normal, new Vector3f());
+            Design design = entry.design();
             switch (entry.style) {
-                case STICKER -> vinyl(quads, anchor, right, up, normal);
-                case HOLOGRAPHIC -> hologram(quads, anchor, right, up, normal, viewer, now);
-                case RESIN -> resin(quads, anchor, right, up, normal, viewer);
-                case CHARM -> charm(quads, anchor, normal, down, swing, sway, lift, entry.option);
-                case POPSOCKET -> popsocket(quads, anchor, right, up, normal, entry.option == 1);
+                case STICKER, HOLOGRAPHIC, RESIN -> {
+                    if (design.motif != Motif.ORIGINAL) decal(quads, anchor, right, up, normal, viewer, design, now);
+                    else switch (entry.style) {
+                        case STICKER -> vinyl(quads, anchor, right, up, normal);
+                        case HOLOGRAPHIC -> hologram(quads, anchor, right, up, normal, viewer, now);
+                        case RESIN -> resin(quads, anchor, right, up, normal, viewer);
+                        default -> throw new IllegalStateException();
+                    }
+                }
+                case CHARM -> charm(quads, anchor, normal, down, swing, sway, lift, entry);
+                case POPSOCKET -> popsocket(quads, anchor, right, up, normal, entry);
             }
         }
         return quads;
@@ -237,6 +427,122 @@ public final class PhoneAccessories {
                 center.fma(-height, up, new Vector3f()), center.fma(width, right, new Vector3f()), color));
     }
 
+    private static void decal(List<Quad> mesh, Vector3f anchor, Vector3f right, Vector3f up, Vector3f normal,
+                              Vector3f viewer, Design design, long now) {
+        float angle = normal.dot(viewer) * .27f + viewer.dot(right) * .18f;
+        float phase = (now % 5_000_000_000L) / 5_000_000_000f;
+        int color = design.color;
+        float height = switch (design.style) {
+            case STICKER -> .002f;
+            case HOLOGRAPHIC -> .011f;
+            default -> .031f;
+        };
+        if (design.style == Style.STICKER) {
+            sculpt(mesh, anchor, right, up, normal, design.motif, .076f, .0006f, .97f, 0xfffff2de, 0xfffff2de);
+            anchor = anchor.fma(.0007f, normal, new Vector3f());
+        } else if (design.style == Style.HOLOGRAPHIC) {
+            color = java.awt.Color.HSBtoRGB(phase + angle + design.variant * .12f, .50f, 1);
+        }
+        float bevel = design.style == Style.RESIN ? .76f : .91f;
+        sculpt(mesh, anchor, right, up, normal, design.motif, .069f, height, bevel, shade(color, 3), color);
+        var face = anchor.fma(height + .0007f, normal, new Vector3f());
+        details(mesh, face, right, up, normal, design.motif, .064f, color);
+        if (design.style == Style.RESIN) {
+            float offset = Math.clamp(viewer.dot(right) * .032f, -.014f, .014f);
+            plate(mesh, face.fma(offset, right, new Vector3f()).fma(.018f, up).fma(.001f, normal),
+                    right, up, .020f, .005f, 0xcaffffff);
+        } else if (design.style == Style.HOLOGRAPHIC) {
+            for (int i = 0; i < 6; i++) {
+                double turn = i * 2.399963;
+                var spot = ring(face, right, up, normal, turn, .012f + i * .003f, .003f);
+                float glow = (float) Math.max(0, Math.sin((phase * 2 + angle) * Math.TAU + turn));
+                int sparkle = (100 + Math.round(155 * glow)) << 24 | 0x00fff7f9;
+                plate(mesh, spot, right, up, .004f + .007f * glow, .0016f, sparkle);
+                plate(mesh, spot.fma(.0001f, normal, new Vector3f()), right, up, .0016f, .004f + .007f * glow, sparkle);
+            }
+        }
+    }
+
+    private static void sculpt(List<Quad> mesh, Vector3f center, Vector3f right, Vector3f up, Vector3f normal,
+                               Motif motif, float size, float height, float bevel, int edge, int color) {
+        var crown = center.fma(height, normal, new Vector3f());
+        float[] points = motif.outline;
+        for (int i = 0; i < points.length; i += 2) {
+            int j = (i + 2) % points.length;
+            var a = center.fma(points[i] * size, right, new Vector3f()).fma(points[i + 1] * size, up);
+            var b = center.fma(points[j] * size, right, new Vector3f()).fma(points[j + 1] * size, up);
+            var c = crown.fma(points[i] * size * bevel, right, new Vector3f()).fma(points[i + 1] * size * bevel, up);
+            var d = crown.fma(points[j] * size * bevel, right, new Vector3f()).fma(points[j + 1] * size * bevel, up);
+            int tone = Math.round((1 + points[i] * .6f - points[i + 1] * .3f) * 2);
+            mesh.add(new Quad(a, b, d, c, shade(edge, tone)));
+            mesh.add(new Quad(c, d, crown, crown, color));
+        }
+    }
+
+    private static void details(List<Quad> mesh, Vector3f face, Vector3f right, Vector3f up, Vector3f normal,
+                                Motif motif, float size, int color) {
+        int light = highlight(color);
+        int ink = 0xff332842;
+        switch (motif) {
+            case CAT -> {
+                for (int side : new int[]{-1, 1}) {
+                    dot(mesh, face, right, up, size, side * .32f, .08f, .075f, ink);
+                    dot(mesh, face, right, up, size, side * .51f, -.11f, .101f, light);
+                    dot(mesh, face, right, up, size, side * .58f, .58f, .12f, light);
+                }
+                dot(mesh, face, right, up, size, 0, -.19f, .10f, ink);
+            }
+            case MUSHROOM -> {
+                dot(mesh, face, right, up, size, -.42f, .24f, .15f, 0xfffff4d6);
+                dot(mesh, face, right, up, size, .26f, .34f, .17f, 0xfffff4d6);
+                dot(mesh, face, right, up, size, 0, -.58f, .23f, 0xffffd4a3);
+            }
+            case PAW -> {
+                dot(mesh, face, right, up, size, 0, -.21f, .31f, light);
+                for (int i = -1; i <= 1; i++) dot(mesh, face, right, up, size, i * .42f, .41f - .11f * Math.abs(i), .16f, light);
+            }
+            case PLANET -> {
+                var tilted = right.lerp(up, .32f, new Vector3f()).normalize();
+                var across = normal.cross(tilted, new Vector3f());
+                for (int i = 0; i < 16; i++) {
+                    double a = i * Math.TAU / 16, b = (i + 1) * Math.TAU / 16;
+                    var p = face.fma((float) Math.cos(a) * size * 1.18f, tilted, new Vector3f())
+                            .fma((float) Math.sin(a) * size * .29f, across);
+                    var q = face.fma((float) Math.cos(b) * size * 1.18f, tilted, new Vector3f())
+                            .fma((float) Math.sin(b) * size * .29f, across);
+                    rod(mesh, p, q, size * .071f, i < 8 ? shade(color, 5) : light);
+                }
+            }
+            case FLOWER -> dot(mesh, face, right, up, size, 0, 0, .31f, 0xffffd978);
+            case TILE -> {
+                dot(mesh, face, right, up, size, -.36f, .36f, .118f, light);
+                dot(mesh, face, right, up, size, 0, 0, .118f, light);
+                dot(mesh, face, right, up, size, .36f, -.36f, .118f, light);
+            }
+            case STAR -> plate(mesh, face, right, up, size * .22f, size * .34f, light);
+            case HEART -> dot(mesh, face, right, up, size, -.42f, .45f, .12f, light);
+            case BOLT -> plate(mesh, face.fma(size * .12f, up, new Vector3f()), right, up, size * .095f, size * .23f, light);
+            default -> {}
+        }
+    }
+
+    private static void dot(List<Quad> mesh, Vector3f center, Vector3f right, Vector3f up, float scale,
+                            float x, float y, float radius, int color) {
+        var point = center.fma(scale * x, right, new Vector3f()).fma(scale * y, up);
+        float size = scale * radius;
+        for (int i = 0; i < 8; i++) {
+            double a = i * Math.TAU / 8, b = (i + 1) * Math.TAU / 8;
+            var p = point.fma((float) Math.cos(a) * size, right, new Vector3f()).fma((float) Math.sin(a) * size, up);
+            var q = point.fma((float) Math.cos(b) * size, right, new Vector3f()).fma((float) Math.sin(b) * size, up);
+            mesh.add(new Quad(p, q, point, point, color));
+        }
+    }
+
+    private static int highlight(int color) {
+        return 0xff000000 | ((255 + (color >> 16 & 255)) / 2) << 16
+                | ((255 + (color >> 8 & 255)) / 2) << 8 | (255 + (color & 255)) / 2;
+    }
+
     public static float charmRadius(Placement placement) {
         // Include the mounting pin, ring and crystal beyond the stretched cord.
         return cordLength(placement.option) + .17f;
@@ -251,13 +557,13 @@ public final class PhoneAccessories {
     }
 
     private static void charm(List<Quad> mesh, Vector3f anchor, Vector3f normal, Vector3f down,
-                              float swing, float sway, float lift, int option) {
+                              float swing, float sway, float lift, Placement placement) {
         Vector3f pin = anchor.fma(.025f, normal, new Vector3f());
         rod(mesh, anchor, pin, .014f, 0xffac9068);
         Vector3f direction = new Vector3f(down).add(swing, 0, sway);
         if (direction.lengthSquared() < .001f) direction.set(down);
         direction.normalize();
-        float length = cordLength(option);
+        float length = cordLength(placement.option);
         if (normal.y > .5f && direction.y < 0) {
             // The top rim guides the string around the back of the handset.
             var edge = new Vector3f(pin.x, pin.y, Math.max(pin.z + .015f, .136f));
@@ -291,24 +597,45 @@ public final class PhoneAccessories {
             rod(mesh, a, b, .006f, 0xffffcd86);
         }
         var gem = end.fma(.079f, direction, new Vector3f());
+        Design design = placement.design();
+        int color = placement.paint.tint(design.color);
         for (int side : new int[]{1, -1}) {
             var outward = front.mul(side, new Vector3f());
             var across = right.mul(side, new Vector3f());
-            roundTier(mesh, gem, across, up, outward, .053f, 0, .035f, .028f, 0xff37cda3, true);
-            var cap = gem.fma(.029f, outward, new Vector3f()).fma(.009f, up);
-            plate(mesh, cap, across, up, .016f, .016f, 0xffa4ffe2);
+            if (design.motif == Motif.ORIGINAL) {
+                roundTier(mesh, gem, across, up, outward, .053f, 0, .035f, .028f, color, true);
+                var cap = gem.fma(.029f, outward, new Vector3f()).fma(.009f, up);
+                plate(mesh, cap, across, up, .016f, .016f, placement.paint == Paint.ORIGINAL ? 0xffa4ffe2 : highlight(color));
+            } else {
+                float depth = design.motif == Motif.TILE ? .038f : .025f;
+                sculpt(mesh, gem, across, up, outward, design.motif, .069f, depth, .83f, shade(color, 3), color);
+                var cap = gem.fma(depth + .001f, outward, new Vector3f());
+                details(mesh, cap, across, up, outward, design.motif, .059f, color);
+            }
         }
     }
 
     private static void popsocket(List<Quad> mesh, Vector3f anchor, Vector3f right, Vector3f up,
-                                  Vector3f normal, boolean open) {
-        float neck = open ? .066f : .014f;
+                                  Vector3f normal, Placement placement) {
+        float neck = placement.option == 1 ? .066f : .014f;
+        Design design = placement.design();
+        int color = placement.paint.tint(design.color);
         roundTier(mesh, anchor, right, up, normal, .096f, 0, .093f, .010f, 0xff252c3b, false);
         roundTier(mesh, anchor, right, up, normal, .084f, .010f, .047f, neck, 0xff434b60, false);
-        roundTier(mesh, anchor, right, up, normal, .047f, neck, .089f, neck + .020f, 0xff6d7fab, false);
-        roundTier(mesh, anchor, right, up, normal, .089f, neck + .020f, .077f, neck + .029f, 0xffa0b7ec, true);
-        plate(mesh, anchor.fma(neck + .030f, normal, new Vector3f()), right, up, .035f, .035f, 0xff51628d);
-        plate(mesh, anchor.fma(neck + .031f, normal, new Vector3f()), right, up, .020f, .020f, 0xffb5cafa);
+        if (design.motif == Motif.ORIGINAL) {
+            boolean standard = placement.paint == Paint.ORIGINAL;
+            roundTier(mesh, anchor, right, up, normal, .047f, neck, .089f, neck + .020f,
+                    standard ? 0xff6d7fab : shade(color, 4), false);
+            roundTier(mesh, anchor, right, up, normal, .089f, neck + .020f, .077f, neck + .029f, color, true);
+            plate(mesh, anchor.fma(neck + .030f, normal, new Vector3f()), right, up, .035f, .035f,
+                    standard ? 0xff51628d : shade(color, 6));
+            plate(mesh, anchor.fma(neck + .031f, normal, new Vector3f()), right, up, .020f, .020f,
+                    standard ? 0xffb5cafa : highlight(color));
+        } else {
+            var cap = anchor.fma(neck, normal, new Vector3f());
+            sculpt(mesh, cap, right, up, normal, design.motif, .104f, .025f, .92f, shade(color, 4), color);
+            details(mesh, cap.fma(.026f, normal, new Vector3f()), right, up, normal, design.motif, .098f, color);
+        }
     }
 
     private static void roundTier(List<Quad> mesh, Vector3f center, Vector3f right, Vector3f up, Vector3f normal,

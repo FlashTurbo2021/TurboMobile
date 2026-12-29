@@ -70,7 +70,9 @@ public final class AccessoriesPresence {
         JsonObject packet = new JsonObject();
         packet.addProperty("op", "puff");
         packet.addProperty("phase", "bind");
-        packet.addProperty("device", PREFIX + wireProfile(chosen) + '/' + code);
+        int split = code.indexOf('.');
+        packet.addProperty("device", PREFIX + wireProfile(chosen) + '/' + (split < 0 ? code : code.substring(0, split)));
+        if (split >= 0) packet.addProperty("decor", code.substring(split + 1));
         return packet;
     }
 
@@ -101,7 +103,10 @@ public final class AccessoriesPresence {
             var key = new Key(uuid, profile);
             if (value.length() == 5) REMOTE.remove(key);
             else {
-                var design = PhoneAccessories.decode(value.substring(5));
+                String base = value.substring(5);
+                var decor = data.get("decor");
+                var design = PhoneAccessories.decode(decor == null ? base : base + '.' + decor.getAsString());
+                if (design.isEmpty() && decor != null) design = PhoneAccessories.decode(base);
                 if (!design.isEmpty()) REMOTE.put(key, new Seen(design, System.nanoTime() + LIFETIME));
             }
             return true;

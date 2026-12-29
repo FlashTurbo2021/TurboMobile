@@ -1,6 +1,7 @@
 package com.createfly.vaporworks.clientonly;
 
 import com.createfly.vaporworks.client.PhoneHandset;
+import com.createfly.vaporworks.client.PhoneTricks;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
@@ -19,6 +20,8 @@ public interface HandsetAvatarState {
     InteractionHand vaporworks$drawHand();
     float vaporworks$drawTicks();
     void vaporworks$setDraw(InteractionHand hand, float ticks);
+    PhoneTricks.AvatarMotion vaporworks$trick();
+    void vaporworks$setTrick(PhoneTricks.AvatarMotion trick);
 
     static boolean holdsPhone(AvatarRenderState state) {
         var phone = (HandsetAvatarState) state;

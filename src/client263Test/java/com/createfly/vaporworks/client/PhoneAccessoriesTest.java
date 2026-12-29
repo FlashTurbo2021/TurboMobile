@@ -37,6 +37,24 @@ public final class PhoneAccessoriesTest {
         require(PhoneAccessories.decode(PhoneAccessories.encode(oldDesign)).equals(List.of(items.getFirst())),
                 "an older local or relayed design loses screen stickers and keeps rear placements");
 
+        for (var design : PhoneAccessories.Design.CATALOG) {
+            var paint = design.style.paintable() ? PhoneAccessories.Paint.PINK : PhoneAccessories.Paint.ORIGINAL;
+            var entry = PhoneAccessories.Placement.at(design, rear, new Vector3f(), 0, paint);
+            String saved = PhoneAccessories.encode(List.of(entry));
+            require(PhoneAccessories.decode(saved).equals(List.of(entry)), "load variant and paint for " + design);
+            require(PhoneAccessories.decode(saved.split("\\.", 2)[0]).getFirst().variant() == 0,
+                    "the base codec still loads each accessory");
+            require(PhoneAccessories.geometry(List.of(entry), 0, 0, new Vector3f(0, 0, 1), 0)
+                    .stream().allMatch(quad -> quad.normal().isFinite()), "finite variant mesh for " + design);
+        }
+        var vinyl = PhoneAccessories.Placement.at(PhoneAccessories.Style.STICKER, rear, new Vector3f());
+        var resinOnVinyl = PhoneAccessories.Placement.at(PhoneAccessories.Style.RESIN, rear, new Vector3f(.09f, 0, .04f));
+        var distant = PhoneAccessories.Placement.at(PhoneAccessories.Style.RESIN, rear, new Vector3f(.30f, 0, 0));
+        var aroundEdge = PhoneAccessories.Placement.at(PhoneAccessories.Style.STICKER, PhoneAccessories.Face.POS_X,
+                new Vector3f(.04f, .01f, -.02f));
+        require(vinyl.overlaps(resinOnVinyl) && resinOnVinyl.overlaps(vinyl)
+                && vinyl.overlaps(aroundEdge) && !vinyl.overlaps(distant), "blocks overlap, including around the corner");
+
         for (var side : sides) {
             for (var style : styles) {
                 var place = new PhoneAccessories.Placement(style, side, 128, 128, 128);

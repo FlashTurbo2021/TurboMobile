@@ -2,6 +2,7 @@ package com.createfly.vaporworks.clientonly.mixin;
 
 import com.createfly.vaporworks.client.PhoneCallView;
 import com.createfly.vaporworks.client.PhoneHandMode;
+import com.createfly.vaporworks.client.PhoneTricks;
 import com.createfly.vaporworks.clientonly.CallHandsetVisual;
 import com.createfly.vaporworks.clientonly.ClientMod;
 import com.createfly.vaporworks.clientonly.ClientSmoke;
@@ -43,14 +44,22 @@ public abstract class HandMixin {
         if (handset != null) {
             float direction = arm == HumanoidArm.LEFT ? -1 : 1;
             float stride = (float) Math.sin(Math.sqrt(swing) * Math.PI);
-            var accessories = PhoneAccessoryRender.handset(Minecraft.getInstance().player, handset, false);
+            var mc = Minecraft.getInstance();
+            var motion = PhoneTricks.motion(mc, false, hand, dt);
+            var accessories = PhoneAccessoryRender.handset(mc.player, handset, false);
             pose.pushPose();
             pose.translate(direction * -.025f * stride, -.27f * equip + .042f * stride, -.035f * stride);
             float scale = CallHandsetVisual.positionHandset(pose, arm, handset, false, true, accessories);
+            float grip = motion == null ? 0 : motion.grip();
+            if (grip > 0) motion.positionGrip(pose, arm);
             pose.pushPose();
-            CallHandsetVisual.positionArm(pose, arm, handset, false, scale);
+            if (motion != null) motion.moveArm(pose);
+            CallHandsetVisual.positionArm(pose, arm, handset, false, scale, grip);
             renderPlayerHand(pose, collector, light, arm, player);
             pose.popPose();
+            CallHandsetVisual.submitGripFingers(pose, collector, light, player.avatarRenderState.skin.body().texturePath(),
+                    arm, handset, false, grip);
+            if (motion != null) motion.movePhone(pose, arm);
             CallHandsetVisual.submitLowered(pose, collector, light, handset, accessories);
             pose.popPose();
             ci.cancel();
@@ -106,11 +115,18 @@ public abstract class HandMixin {
         var handset = PhoneCallView.handset(mc.player);
         boolean unfolded = PhoneHandMode.unfolded();
         var accessories = PhoneAccessoryRender.handset(mc.player, handset, unfolded);
+        var motion = PhoneTricks.motion(mc, true, InteractionHand.OFF_HAND, delta);
         float scale = CallHandsetVisual.positionHandset(pose, arm, handset, unfolded, false, accessories);
+        float grip = motion == null ? 0 : motion.grip();
+        if (grip > 0) motion.positionGrip(pose, arm);
         pose.pushPose();
-        CallHandsetVisual.positionArm(pose, arm, handset, unfolded, scale);
+        if (motion != null) motion.moveArm(pose);
+        CallHandsetVisual.positionArm(pose, arm, handset, unfolded, scale, grip);
         renderPlayerHand(pose, collector, light, arm, player);
         pose.popPose();
+        CallHandsetVisual.submitGripFingers(pose, collector, light, player.avatarRenderState.skin.body().texturePath(),
+                arm, handset, unfolded, grip);
+        if (motion != null) motion.movePhone(pose, arm);
         CallHandsetVisual.submit(pose, collector, light, handset, unfolded, accessories);
         pose.popPose();
     }
