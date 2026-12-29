@@ -39,8 +39,86 @@ public final class PhoneGameTest {
         check(bird.over && bird.score == 0, "Falling ends the run without adding points");
     }
 
+    private static void checkTicTacToe() {
+        var blocking = new TicTacToe(new Random(5));
+        check(!blocking.play(-1) && !blocking.play(9), "Tic-tac-toe rejects cells off the board");
+        check(blocking.play(0) && !blocking.play(0), "Tic-tac-toe rejects an occupied cell");
+        int next = blocking.cell(1) == TicTacToe.EMPTY ? 1 : 3;
+        int third = next == 1 ? 2 : 6;
+        check(blocking.play(next) && blocking.cell(third) == TicTacToe.CIRCLE, "Bot blocks a winning line");
+
+        Random human = new Random(463);
+        Set<Integer> outcomes = new HashSet<>();
+        for (int seed = 0; seed < 100; seed++) {
+            var game = new TicTacToe(new Random(seed));
+            for (int round = 0; round < 5 && !game.finished(); round++) {
+                var open = new ArrayList<Integer>();
+                for (int cell = 0; cell < 9; cell++) if (game.cell(cell) == TicTacToe.EMPTY) open.add(cell);
+                check(game.play(open.get(human.nextInt(open.size()))), "An open cell accepts a mark");
+            }
+            check(game.finished(), "Every game finishes within five player turns");
+            for (int cell = 0; cell < 9; cell++) check(!game.play(cell), "Finished games reject further moves");
+            outcomes.add(game.winner());
+        }
+        check(outcomes.equals(Set.of(TicTacToe.EMPTY, TicTacToe.CROSS, TicTacToe.CIRCLE)),
+                "Local matches can end in player win, bot win, or draw");
+    }
+
+    private static void checkCourier() {
+        var courier = new PhoneGame(PhoneGame.Kind.COURIER, new Random(12));
+        courier.tick();
+        check(courier.courier.progress(true) == 0, "Courier waits for player input");
+        courier.key(263);
+        courier.tick();
+        check(courier.courier.lane() == 0 && courier.courier.progress(true) > 0, "Arrow key starts and steers courier");
+        courier.key(80);
+        double progress = courier.courier.progress(true);
+        courier.tick();
+        check(courier.courier.progress(true) == progress, "Courier pause holds wave position");
+        courier.key(80);
+        for (int wave = 0; wave < 10; wave++) {
+            int safe = courier.courier.parcelLane();
+            check(!courier.courier.blocked(safe), "Parcels always mark a route past debris");
+            courier.courier.steer(safe);
+            int oldScore = courier.score;
+            for (int tick = 0; tick < 50 && courier.score == oldScore; tick++) courier.tick();
+            check(courier.score == oldScore + 3 && !courier.over, "Collecting a parcel scores once without crashing");
+        }
+        for (int lane = 0; lane < 3; lane++) {
+            if (!courier.courier.blocked(lane)) continue;
+            courier.courier.steer(lane);
+            break;
+        }
+        for (int i = 0; i < 50 && !courier.over; i++) courier.tick();
+        check(courier.over && courier.score == 30, "Collision ends the run without adding points");
+    }
+
+    private static void checkPocketPet() {
+        final long created = 100_000;
+        var pet = new PocketPet(created);
+        check(pet.needs(created).food() == 85, "A new pet starts with food");
+        check(pet.care(PocketPet.Care.FEED, created) && pet.needs(created).food() == 100,
+                "Feeding restores food up to the cap");
+        check(!pet.care(PocketPet.Care.PLAY, created + 4_999), "Care actions have a cooldown");
+        check(pet.care(PocketPet.Care.PLAY, created + 5_000), "Pet can play after the cooldown");
+        check(pet.needs(created + 5_000).equals(new PocketPet.Needs(92, 100, 76, 2)),
+                "Playing raises mood and spends food and energy");
+        long later = created + 5_000 + 3_600_000;
+        check(pet.needs(later).equals(new PocketPet.Needs(86, 96, 73, 2)), "Pet needs change while closed");
+        check(pet.care(PocketPet.Care.REST, later) && pet.needs(later).energy() == 100, "Rest renews energy");
+        long muchLater = later + 100 * 3_600_000L;
+        check(pet.needs(muchLater).equals(new PocketPet.Needs(0, 0, 0, 3)),
+                "Absence lowers needs while preserving level and pet");
+        check(!pet.care(PocketPet.Care.PLAY, muchLater) && pet.care(PocketPet.Care.FEED, muchLater),
+                "An exhausted pet can be fed");
+    }
+
     public static void main(String[] args){
+        PhoneTableGamesTest.run();
         checkArcade();
+        checkTicTacToe();
+        checkCourier();
+        checkPocketPet();
         var dino=new PhoneGame(PhoneGame.Kind.DINO,new Random(1));
         for(int i=0;i<30;i++)dino.tick();check(dino.dino.frames==0&&dino.score==0,"Dino waits for input");
         dino.key(32);dino.tick();check(dino.dino.y>0,"Dino jumps");

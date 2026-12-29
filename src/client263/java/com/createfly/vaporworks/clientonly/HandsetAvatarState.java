@@ -10,9 +10,12 @@ public interface HandsetAvatarState {
     PhoneHandset vaporworks$handsetModel();
     float vaporworks$popUp();
     boolean vaporworks$unfolded();
-    void vaporworks$setHandsetModel(PhoneHandset model, float popUp, boolean unfolded);
+    PhoneAccessoryRender.Visual vaporworks$accessories();
+    void vaporworks$setHandsetModel(PhoneHandset model, float popUp, boolean unfolded, PhoneAccessoryRender.Visual accessories);
     boolean vaporworks$hasHandset();
     void vaporworks$setHandset(boolean holding);
+    PhoneHandset vaporworks$mountedHandset();
+    void vaporworks$setMountedHandset(PhoneHandset handset);
     InteractionHand vaporworks$drawHand();
     float vaporworks$drawTicks();
     void vaporworks$setDraw(InteractionHand hand, float ticks);

@@ -2,6 +2,7 @@ package com.createfly.vaporworks.client;
 
 import com.createfly.vaporworks.clientonly.ClientMod;
 import com.mojang.blaze3d.ProjectionType;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -72,6 +73,7 @@ final class CallWorldCamera {
     private ProjectionMatrixBuffer projection;
     private Player source;
     private boolean sourceRear;
+    private float sourceFov = FOV;
     private final int resolutionScale;
     private int frameWidth = CallScene.WIDTH, frameHeight = CallScene.HEIGHT;
     private CallSceneFrame remoteSource;
@@ -87,6 +89,7 @@ final class CallWorldCamera {
     }
     private long nextFrame;
     private boolean failed;
+    private Vec3 mountedPosition, mountedDirection;
 
     CallWorldCamera() { this(1); }
 
@@ -109,6 +112,10 @@ final class CallWorldCamera {
 
     boolean ready(Player subject, boolean rear) {
         return source == subject && sourceRear == rear && target != null && !failed;
+    }
+
+    boolean ready(Player subject, boolean rear, float fov) {
+        return ready(subject, rear) && sourceFov == fov;
     }
 
     boolean hasPicture() { return target != null && (source != null || remoteSource != null); }
@@ -219,23 +226,56 @@ final class CallWorldCamera {
     void capture(Minecraft mc, Player subject) { captureLocal(mc, subject, false); }
 
     void captureLocal(Minecraft mc, Player subject, boolean rear) {
+        captureLocal(mc, subject, rear, FOV);
+    }
+
+    void captureLocal(Minecraft mc, Player subject, boolean rear, float fov) {
         long now = System.nanoTime();
-        if (now < nextFrame && (failed || source == subject && rear == sourceRear)) return;
+        if (now < nextFrame && (failed || ready(subject, rear, fov))) return;
         nextFrame = now + FRAME_INTERVAL;
         try {
             if (target == null) createTarget();
             float delta = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
             CallScene.Lens lens = rear ? rearLens(subject, delta) : selfieLens(mc.level, subject, delta);
             if (subject != mc.player && !rear) lens = smoothNearbyLens(mc.level, subject, lens, delta, now);
+            if (fov != FOV) lens = viewAngle(lens, fov);
             CameraRenderState camera = cameraState(lens);
-            drawWorld(mc, subject, lens, camera, delta, rear);
+            drawWorld(mc, subject, lens, camera, delta, rear, fov);
             source = subject;
             sourceRear = rear;
+            sourceFov = fov;
             remoteSource = null;
             failed = false;
         } catch (RuntimeException error) {
             retry(now, error);
         }
+    }
+
+    private static CallScene.Lens viewAngle(CallScene.Lens lens, float fov) {
+        return new CallScene.Lens(lens.position(), lens.view(), lens.orientation(), lens.range(),
+                (float) Math.tan(Math.toRadians(fov / 2)));
+    }
+
+    RenderTarget captureMounted(Minecraft mc, Vec3 position, Vec3 direction) {
+        long now = System.nanoTime();
+        if (!position.equals(mountedPosition) || !direction.equals(mountedDirection)) {
+            mountedPosition = position;
+            mountedDirection = direction;
+            nextFrame = 0;
+        }
+        if (now >= nextFrame) {
+            nextFrame = now + 66_000_000L;
+            try {
+                if (target == null) createTarget();
+                var lens = lensLookingAt(position, position.add(direction));
+                float delta = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+                drawWorld(mc, mc.player, lens, cameraState(lens), delta, false, FOV);
+                failed = false;
+            } catch (RuntimeException error) {
+                retry(now, error);
+            }
+        }
+        return failed ? null : target;
     }
 
     private CallScene.Lens smoothNearbyLens(ClientLevel level, Player subject, CallScene.Lens desired,
@@ -408,6 +448,7 @@ final class CallWorldCamera {
         projection = null;
         source = null;
         remoteSource = null;
+        mountedPosition = mountedDirection = null;
         failed = false;
         nextFrame = 0;
         nextRemoteFrame = null;
@@ -443,12 +484,13 @@ final class CallWorldCamera {
     }
 
     private void drawWorld(Minecraft mc, Player subject, CallScene.Lens lens,
-                           CameraRenderState camera, float delta, boolean rear) {
+                           CameraRenderState camera, float delta, boolean rear, float fov) {
         var nodes = new SubmitNodeStorage();
         var pose = new PoseStack();
         long now = System.nanoTime();
         if (blockLens == null || blockLevel != mc.level || now >= nextBlocks
                 || blockLens.position().distanceToSqr(lens.position()) > .64
+                || blockLens.halfHeight() != lens.halfHeight()
                 || Math.abs(blockLens.orientation().dot(lens.orientation())) < .996) {
             localBlocks = visibleBlocks(mc.level, lens);
             blockLevel = mc.level;
@@ -479,7 +521,7 @@ final class CallWorldCamera {
             pose.popPose();
         }
         submitEntities(mc, subject, camera, lens, delta, pose, nodes, rear);
-        perspective.setupPerspective(.06f, RANGE + 1, FOV, frameWidth, frameHeight);
+        perspective.setupPerspective(.06f, RANGE + 1, fov, frameWidth, frameHeight);
         var frustum = new Frustum(lens.view(), perspective.getMatrix(new Matrix4f()));
         frustum.prepare(camera.pos.x, camera.pos.y, camera.pos.z);
         weatherState.reset();

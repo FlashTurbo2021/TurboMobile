@@ -117,16 +117,18 @@ public final class CallHandsetVisual {
     }
     private static final float SCREEN_LEFT = -.415f, SCREEN_RIGHT = .415f;
     private static final float SCREEN_BOTTOM = -.754f, SCREEN_TOP = .787f;
-    private static final float HANDSET_X = -.411f, HANDSET_Y = -.083f, HANDSET_Z = -.71f;
-    private static final float GRIP_Y = -.270f;
 
     private CallHandsetVisual() {}
 
     /** Keeps the handset inside narrow game windows while keeping the grip aligned. */
     public static float horizontalAdjustment() {
+        return horizontalAdjustment(PhoneCallView.handset(Minecraft.getInstance().player), PhoneHandMode.unfolded());
+    }
+
+    public static float horizontalAdjustment(PhoneHandset handset, boolean unfolded) {
         var window = Minecraft.getInstance().getWindow();
         float aspect = (float) window.getWidth() / Math.max(1, window.getHeight());
-        float wide = wideOpen(PhoneCallView.handset(Minecraft.getInstance().player).model()) ? .06f : 0;
+        float wide = wideOpen(handset.model(), unfolded) ? .06f : 0;
         return wide + .52f * (1 - Math.min(1, aspect / 1.65f));
     }
 
@@ -134,15 +136,9 @@ public final class CallHandsetVisual {
         var handset = PhoneCallView.handset(Minecraft.getInstance().player);
         boolean unfolded = PhoneHandMode.unfolded();
         pose.pushPose();
-        float side = arm == HumanoidArm.LEFT ? 1 : -1;
-        pose.translate(side * (HANDSET_X + horizontalAdjustment), HANDSET_Y, HANDSET_Z);
-        pose.rotate(Axis.YP.rotationDegrees(side * (handset.model().equals(DUO) && !unfolded ? 23 : 6)));
-        pose.rotate(Axis.XP.rotationDegrees(-4));
-        pose.rotate(Axis.ZP.rotationDegrees(side * -5));
-
-        float size = heldScale(handset.model(), unfolded);
-        pose.scale(size, size, size);
-        shell(pose, out, light, handset, extension(true), unfolded);
+        positionHandset(pose, arm, handset, unfolded, horizontalAdjustment, false);
+        shell(pose, out, light, handset, extension(true), unfolded,
+                PhoneAccessoryRender.handset(Minecraft.getInstance().player, handset, unfolded));
         Screen screen = screen(handset.model(), unfolded);
         screen.position(pose);
         boolean apps = PhoneHandDisplay.active();
@@ -182,19 +178,45 @@ public final class CallHandsetVisual {
         }
         if (handset.model().equals(DUO) && unfolded) {
             foldCrease(pose, out);
-        } else {
+        } else if (!PhoneHandDisplay.hasClockIsland()) {
             frontCamera(pose, out, handset.model());
         }
         pose.popPose();
     }
 
-    private static boolean wideOpen(String model) {
-        return PhoneHandMode.unfolded() && (model.equals(DUO) || model.equals("handset_010"));
+    private static boolean wideOpen(String model, boolean unfolded) {
+        return unfolded && (model.equals(DUO) || model.equals("handset_010"));
     }
 
     private static float heldScale(String model, boolean unfolded) {
         if (model.equals(DUO)) return unfolded ? .29f : .34f;
-        return wideOpen(model) ? .27f : .31f;
+        return wideOpen(model, unfolded) ? .27f : .31f;
+    }
+
+    private static float positionHandset(PoseStack pose, HumanoidArm arm, PhoneHandset handset,
+                                         boolean unfolded, float adjustment, boolean lowered) {
+        float side = arm == HumanoidArm.LEFT ? 1 : -1;
+        pose.translate(side * ((lowered ? -.41f : -.385f) + adjustment), lowered ? -.255f : -.09f, -.76f);
+        pose.rotate(Axis.YP.rotationDegrees(side * (lowered ? 18 : handset.model().equals(DUO) && !unfolded ? 13 : 8)));
+        pose.rotate(Axis.XP.rotationDegrees(lowered ? -14 : -6));
+        pose.rotate(Axis.ZP.rotationDegrees(side * (lowered ? -11 : -6)));
+        float scale = heldScale(handset.model(), unfolded) * (lowered ? .80f : 1);
+        pose.scale(scale, scale, scale);
+        return scale;
+    }
+
+    public static void submitLowered(PoseStack pose, SubmitNodeCollector out, int light, HumanoidArm arm,
+                                     PhoneHandset handset, float adjustment) {
+        pose.pushPose();
+        positionHandset(pose, arm, handset, false, adjustment, true);
+        var face = screen(handset.model(), false);
+        shell(pose, out, light, handset, 0, false,
+                PhoneAccessoryRender.handset(Minecraft.getInstance().player, handset, false));
+        face.position(pose);
+        display(pose, out, SHELL, 0xff101923, face, 0, false);
+        roundedPanel(pose, out, SHELL, 0x7562788c, 0, -.68f, .125f, .010f, .010f, pixelAspect(face), .005f);
+        frontCamera(pose, out, handset.model());
+        pose.popPose();
     }
 
     private static void foldCrease(PoseStack pose, SubmitNodeCollector out) {
@@ -208,21 +230,26 @@ public final class CallHandsetVisual {
 
     private static void display(PoseStack pose, SubmitNodeCollector out, Identifier texture, int color,
                                 Screen screen, float lift, boolean topDown) {
+        display(pose, out, texture, color, screen, lift, topDown, new Viewfinder(0, 0, 1, 1));
+    }
+
+    private static void display(PoseStack pose, SubmitNodeCollector out, Identifier texture, int color,
+                                Screen screen, float lift, boolean topDown, Viewfinder uv) {
         out.submitCustomGeometry(pose, RenderTypes.entityCutout(texture), (p, c) -> {
             float height = SCREEN_TOP - SCREEN_BOTTOM;
             float radius = screen.cornerY();
             float z = FRONT + .002f + lift;
             panel(c, p, 0xf000f0, color, SCREEN_LEFT, SCREEN_BOTTOM + radius, SCREEN_RIGHT, SCREEN_TOP - radius,
-                    z, 0, 1, v(radius / height, topDown), v(1 - radius / height, topDown));
+                    z, uv.u0, uv.u1, uv.v(v(radius / height, topDown)), uv.v(v(1 - radius / height, topDown)));
             for (int i = 0; i < 6; i++) {
                 float low = radius * i / 6, high = radius * (i + 1) / 6;
                 float arc = 1 - (i + .27f) / 6;
                 float inset = screen.cornerX() * (1 - (float)Math.sqrt(1 - arc * arc));
                 float u = inset / (SCREEN_RIGHT - SCREEN_LEFT);
                 panel(c, p, 0xf000f0, color, SCREEN_LEFT + inset, SCREEN_BOTTOM + low, SCREEN_RIGHT - inset, SCREEN_BOTTOM + high,
-                        z, u, 1-u, v(low/height, topDown), v(high/height, topDown));
+                        z, uv.u(u), uv.u(1-u), uv.v(v(low/height, topDown)), uv.v(v(high/height, topDown)));
                 panel(c, p, 0xf000f0, color, SCREEN_LEFT + inset, SCREEN_TOP - high, SCREEN_RIGHT - inset, SCREEN_TOP - low,
-                        z, u, 1-u, v(1-high/height, topDown), v(1-low/height, topDown));
+                        z, uv.u(u), uv.u(1-u), uv.v(v(1-high/height, topDown)), uv.v(v(1-low/height, topDown)));
             }
         });
     }
@@ -273,7 +300,7 @@ public final class CallHandsetVisual {
     }
 
     public static void submitInHand(PoseStack pose, SubmitNodeCollector out, int light, HumanoidArm arm,
-                                        PhoneHandset handset, float extension, boolean unfolded) {
+                                        PhoneHandset handset, float extension, boolean unfolded, PhoneAccessoryRender.Visual accessories) {
         float side = arm == HumanoidArm.LEFT ? 1 : -1;
         pose.translate(side * .025f, .52f, -.10f);
         pose.rotate(Axis.XP.rotationDegrees(66));
@@ -281,16 +308,17 @@ public final class CallHandsetVisual {
         pose.rotate(Axis.ZP.rotationDegrees(180));
         pose.scale(.23f, .23f, .23f);
         pose.translate(0, .52f, 0);
-        shell(pose, out, light, handset == null ? PhoneHandset.DEFAULT : handset, extension, unfolded);
+        shell(pose, out, light, handset == null ? PhoneHandset.DEFAULT : handset, extension, unfolded, accessories);
     }
 
-    private static void shell(PoseStack pose, SubmitNodeCollector out, int light, PhoneHandset handset, float extension, boolean unfolded) {
+    private static void shell(PoseStack pose, SubmitNodeCollector out, int light, PhoneHandset handset, float extension, boolean unfolded, PhoneAccessoryRender.Visual accessories) {
         pose.pushPose();
         pose.scale(MODEL_SCALE, MODEL_SCALE, MODEL_SCALE);
         pose.rotate(Axis.YP.rotationDegrees(180));
         String id = handset.model();
         if (PhoneHandMode.alwaysOpen(id) || unfolded && PhoneHandMode.foldable(id)) id += "_open";
         submitModel(pose, out, light, handset, id);
+        PhoneAccessoryRender.INSTANCE.submit(accessories, pose, out, light, OverlayTexture.NO_OVERLAY, false, 0);
         if (handset.model().equals(PhoneHandset.MI_9T) && extension > .001f) {
             pose.translate(0, extension * .057f, 0);
             submitModel(pose, out, light, handset, "mi_9t_popup");
@@ -306,17 +334,188 @@ public final class CallHandsetVisual {
         state.submit(pose, out, light, OverlayTexture.NO_OVERLAY, 0);
     }
 
+    private static final float WALL_SCALE = .31f;
+
+    public record Viewfinder(float u0, float v0, float u1, float v1) {
+        float u(float position) { return u0 + (u1 - u0) * position; }
+        float v(float position) { return v0 + (v1 - v0) * position; }
+    }
+
+    public enum WallControl {
+        MODE(-.233f, .622f, .137f, .085f), SHUTTER(0, -.553f, .135f, .135f),
+        TIMER(-.272f, -.553f, .110f, .084f), LIGHT(.272f, -.553f, .110f, .084f),
+        REMOVE(.282f, .622f, .087f, .085f);
+
+        private final float x, y, halfWidth, halfHeight;
+
+        WallControl(float x, float y, float halfWidth, float halfHeight) {
+            this.x = x;
+            this.y = y;
+            this.halfWidth = halfWidth;
+            this.halfHeight = halfHeight;
+        }
+
+        private float width(Screen screen) {
+            return this == SHUTTER ? halfWidth * pixelAspect(screen) : halfWidth;
+        }
+    }
+
+    public record WallDisplay(boolean video, boolean recording, int countdown, int timer, boolean light,
+                              String notice, boolean controls, WallControl focus) {}
+
+    public static void submitWall(PoseStack pose, SubmitNodeCollector out, PhoneHandset handset, boolean unfolded,
+                                  WallDisplay display, Viewfinder viewfinder, PhoneAccessoryRender.Visual accessories,
+                                  int light) {
+        var face = screen(handset.model(), unfolded);
+        pose.pushPose();
+        pose.scale(WALL_SCALE, WALL_SCALE, WALL_SCALE);
+        if (display != null) shell(pose, out, light, handset, 0, unfolded, accessories);
+        face.position(pose);
+        if (display == null) {
+            roundedPanel(pose, out, SHELL, 0x395af5e9, 0, .012f, .42f, .786f, .075f, pixelAspect(face), .003f);
+            frameCorners(pose, out, .385f, .72f, 0xff81f4e8);
+        } else {
+            if (viewfinder == null) display(pose, out, SHELL, 0xff101a22, face, 0, false);
+            else display(pose, out, CallScreenTexture.WALL_ID, -1, face, 0, false, viewfinder);
+            wallOverlay(pose, out, face, display);
+        }
+        pose.popPose();
+    }
+
+    private static void wallOverlay(PoseStack pose, SubmitNodeCollector out, Screen face, WallDisplay ui) {
+        float pixel = pixelAspect(face);
+        frameCorners(pose, out, .323f, .39f, 0xaaffffff);
+        if (ui.countdown > 0) {
+            roundedPanel(pose, out, SHELL, 0xb416222a, 0, .05f, .147f * pixel, .147f, .147f, pixel, .004f);
+            wallText(pose, out, face, Integer.toString(ui.countdown), 0, .05f, .024f, .20f, 0xffffffff);
+        }
+        if (!ui.notice.isEmpty()) {
+            roundedPanel(pose, out, SHELL, 0xcc141e25, 0, .408f, .31f, .067f, .032f, pixel, .004f);
+            wallText(pose, out, face, ui.notice, 0, .408f, .012f, .53f, ui.recording ? 0xffff9293 : 0xffffffff);
+        }
+        if (!ui.controls) return;
+        for (var button : WallControl.values()) {
+            float width = button.width(face);
+            boolean focused = ui.focus == button;
+            boolean shutter = button == WallControl.SHUTTER;
+            float radius = shutter ? button.halfHeight : .043f;
+            int background = focused ? 0xd93e6c6d : 0xc018242c;
+            roundedPanel(pose, out, SHELL, background, button.x, button.y, width, button.halfHeight,
+                    radius, pixel, .004f);
+            if (shutter) {
+                roundedPanel(pose, out, SHELL, focused ? 0xff89fae5 : 0xfff0f3f4,
+                        button.x, button.y, .107f * pixel, .107f, .107f, pixel, .005f);
+                if (ui.recording || ui.video) roundedPanel(pose, out, SHELL, 0xffed5261,
+                        button.x, button.y, .074f * pixel, .074f, ui.recording ? .02f : .074f, pixel, .006f);
+            } else {
+                String label = switch (button) {
+                    case MODE -> ui.video ? "ВИДЕО" : "ФОТО";
+                    case TIMER -> ui.timer == 0 ? "0 с" : ui.timer + " с";
+                    case LIGHT -> "Свет";
+                    case REMOVE -> "×";
+                    case SHUTTER -> throw new IllegalStateException("Shutter uses an icon");
+                };
+                int textColor = (button == WallControl.LIGHT && ui.light || button == WallControl.TIMER && ui.timer > 0)
+                        ? 0xff91f6df : 0xfff3f6f7;
+                wallText(pose, out, face, label, button.x, button.y,
+                        button == WallControl.REMOVE ? .020f : .0125f, width * 1.65f, textColor);
+            }
+        }
+    }
+
+    private static void frameCorners(PoseStack pose, SubmitNodeCollector out, float x, float y, int color) {
+        out.submitCustomGeometry(pose, RenderTypes.entityTranslucentEmissive(SHELL), (p, c) -> {
+            for (int side : new int[]{-1, 1}) for (int end : new int[]{-1, 1}) {
+                float xx = side * x, yy = end * y;
+                float dx = -side * .069f, dy = -end * .105f;
+                panel(c, p, 0xf000f0, color, Math.min(xx, xx + dx), yy - .004f,
+                        Math.max(xx, xx + dx), yy + .004f, FRONT + .0035f, .5f, .5f, .5f, .5f);
+                panel(c, p, 0xf000f0, color, xx - .004f, Math.min(yy, yy + dy),
+                        xx + .004f, Math.max(yy, yy + dy), FRONT + .0035f, .5f, .5f, .5f, .5f);
+            }
+        });
+    }
+
+    private static void roundedPanel(PoseStack pose, SubmitNodeCollector out, Identifier texture, int color,
+                                     float x, float y, float halfWidth, float halfHeight, float radius,
+                                     float pixel, float lift) {
+        float r = Math.min(radius, Math.min(halfHeight, halfWidth / pixel));
+        out.submitCustomGeometry(pose, RenderTypes.entityTranslucentEmissive(texture), (p, c) -> {
+            float z = FRONT + lift;
+            if (halfHeight > r) panel(c, p, 0xf000f0, color, x - halfWidth, y - halfHeight + r,
+                    x + halfWidth, y + halfHeight - r, z, .5f, .5f, .5f, .5f);
+            for (int i = 0; i < 10; i++) {
+                float low = r * i / 10, high = r * (i + 1) / 10;
+                float part = (i + .5f) / 10;
+                float width = halfWidth - r * pixel * (1 - (float) Math.sqrt(1 - part * part));
+                panel(c, p, 0xf000f0, color, x - width, y + halfHeight - r + low, x + width,
+                        y + halfHeight - r + high, z, .5f, .5f, .5f, .5f);
+                panel(c, p, 0xf000f0, color, x - width, y - halfHeight + r - high, x + width,
+                        y - halfHeight + r - low, z, .5f, .5f, .5f, .5f);
+            }
+        });
+    }
+
+    private static float pixelAspect(Screen screen) {
+        return (SCREEN_RIGHT - SCREEN_LEFT) / ((SCREEN_TOP - SCREEN_BOTTOM) * screen.aspect());
+    }
+
+    private static void wallText(PoseStack pose, SubmitNodeCollector out, Screen face, String text,
+                                 float x, float y, float scale, float maxWidth, int color) {
+        var font = Minecraft.getInstance().font;
+        var label = Component.literal(text).withStyle(style -> style.withFont(PHONE_FONT));
+        int width = Math.max(1, font.width(label));
+        float pixel = pixelAspect(face);
+        scale = Math.min(scale, maxWidth / (width * pixel));
+        pose.pushPose();
+        pose.translate(x, y + scale * 4, FRONT + .008f);
+        pose.scale(scale * pixel, -scale, scale);
+        out.submitText(pose, -width / 2f, 0, label.getVisualOrderText(), false, Font.DisplayMode.NORMAL,
+                0xf000f0, color, 0, 0);
+        pose.popPose();
+    }
+
+    public static float wallGlassDepth(PhoneHandset handset, boolean unfolded) {
+        var face = screen(handset.model(), unfolded);
+        return ((8 - face.depth) * MODEL_SCALE / 16 + .008f) * WALL_SCALE;
+    }
+
+    public static boolean wallGlass(PhoneHandset handset, boolean unfolded, double x, double y) {
+        var face = screen(handset.model(), unfolded);
+        double left = (8 - face.right) * MODEL_SCALE * WALL_SCALE / 16;
+        double right = (8 - face.left) * MODEL_SCALE * WALL_SCALE / 16;
+        double bottom = (face.bottom - 8) * MODEL_SCALE * WALL_SCALE / 16;
+        double top = (face.top - 8) * MODEL_SCALE * WALL_SCALE / 16;
+        return x >= left && x <= right && y >= bottom && y <= top;
+    }
+
+    public static WallControl wallButton(PhoneHandset handset, boolean unfolded, double x, double y) {
+        var face = screen(handset.model(), unfolded);
+        double screenX = (x / WALL_SCALE * 16 / MODEL_SCALE - 8 + (face.left + face.right) / 2) *
+                (SCREEN_RIGHT - SCREEN_LEFT) / (face.right - face.left);
+        double screenY = (y / WALL_SCALE * 16 / MODEL_SCALE + 8 - face.bottom) *
+                (SCREEN_TOP - SCREEN_BOTTOM) / (face.top - face.bottom) + SCREEN_BOTTOM;
+        for (var button : WallControl.values()) {
+            if (Math.abs(screenX - button.x) <= button.width(face)
+                    && Math.abs(screenY - button.y) <= button.halfHeight) return button;
+        }
+        return null;
+    }
+
     public static void positionArm(PoseStack pose, HumanoidArm arm, float horizontalAdjustment) {
         var handset = PhoneCallView.handset(Minecraft.getInstance().player);
-        boolean unfolded = PhoneHandMode.unfolded();
+        positionArm(pose, arm, handset, PhoneHandMode.unfolded(), horizontalAdjustment, false);
+    }
+
+    public static void positionArm(PoseStack pose, HumanoidArm arm, PhoneHandset handset, boolean unfolded,
+                                   float adjustment, boolean lowered) {
         var face = screen(handset.model(), unfolded);
-        float size = heldScale(handset.model(), unfolded);
-        float edge = (8 - face.right()) * MODEL_SCALE * size / 16;
         float side = arm == HumanoidArm.LEFT ? 1 : -1;
-        // Anchor the wrist at the lower outside corner.
-        pose.translate(side * (HANDSET_X + horizontalAdjustment + edge + .017f),
-                GRIP_Y + (handset.model().equals(DUO) ? .031f : 0), HANDSET_Z + .026f);
-        pose.rotate(new Quaternionf().rotationTo(0, 1, 0, side * .12f, .32f, -.38f));
+        float size = positionHandset(pose, arm, handset, unfolded, adjustment, lowered);
+        float edge = (8 - (arm == HumanoidArm.LEFT ? face.right : face.left)) * MODEL_SCALE / 16;
+        pose.translate(edge + side * .025f, (face.bottom - 8) * MODEL_SCALE / 16 + .07f, -.24f);
+        pose.scale(1 / size, 1 / size, 1 / size);
+        pose.rotate(new Quaternionf().rotationTo(0, 1, 0, side * .24f, .43f, -.35f));
         pose.scale(.46f, .46f, .46f);
         pose.translate(-side * 6 / 16f, -12 / 16f, 0);
     }

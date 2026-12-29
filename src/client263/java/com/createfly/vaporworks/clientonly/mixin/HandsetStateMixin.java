@@ -2,6 +2,7 @@ package com.createfly.vaporworks.clientonly.mixin;
 
 import com.createfly.vaporworks.client.PhoneHandset;
 import com.createfly.vaporworks.clientonly.HandsetAvatarState;
+import com.createfly.vaporworks.clientonly.PhoneAccessoryRender;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.world.InteractionHand;
 import org.spongepowered.asm.mixin.Mixin;
@@ -20,18 +21,24 @@ abstract class HandsetStateMixin implements HandsetAvatarState {
         vaporworks$drawTicks = ticks;
     }
     @Unique private PhoneHandset vaporworks$handsetModel;
+    @Unique private PhoneHandset vaporworks$mountedHandset;
     @Unique private float vaporworks$popUp;
     @Unique private boolean vaporworks$unfolded;
+    @Unique private PhoneAccessoryRender.Visual vaporworks$accessories;
 
     @Override public PhoneHandset vaporworks$handsetModel() { return vaporworks$handsetModel; }
     @Override public float vaporworks$popUp() { return vaporworks$popUp; }
     @Override public boolean vaporworks$unfolded() { return vaporworks$unfolded; }
-    @Override public void vaporworks$setHandsetModel(PhoneHandset model, float popUp, boolean unfolded) {
+    @Override public PhoneAccessoryRender.Visual vaporworks$accessories() { return vaporworks$accessories; }
+    @Override public void vaporworks$setHandsetModel(PhoneHandset model, float popUp, boolean unfolded, PhoneAccessoryRender.Visual accessories) {
         vaporworks$handsetModel = model;
         vaporworks$popUp = popUp;
         vaporworks$unfolded = unfolded;
+        vaporworks$accessories = accessories;
     }
 
     @Override public boolean vaporworks$hasHandset() { return vaporworks$handset; }
     @Override public void vaporworks$setHandset(boolean holding) { vaporworks$handset = holding; }
+    @Override public PhoneHandset vaporworks$mountedHandset() { return vaporworks$mountedHandset; }
+    @Override public void vaporworks$setMountedHandset(PhoneHandset handset) { vaporworks$mountedHandset = handset; }
 }

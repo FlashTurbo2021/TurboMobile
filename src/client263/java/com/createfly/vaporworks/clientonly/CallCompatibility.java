@@ -24,7 +24,7 @@ public final class CallCompatibility {
         result.add("legacy");return result;
     }
     public static String selected(){return engines().contains(preference)?preference:"builtin";}
-    public static String label(String id){return switch(id){case "fox"->"Fox Mobile";case "legacy"->"Simple Voice Call · Legacy";default->"Vaporworks · Simple Voice Chat";};}
+    public static String label(String id){return switch(id){case "fox"->"Fox Mobile";case "legacy"->"Simple Voice Call · Legacy";default->"TurboMobile · Simple Voice Chat";};}
     public static boolean select(String id){
         if(!engines().contains(id)||!VoiceBridgeCalls.idle()||busy()){RelayClient.status="Сначала заверши текущий звонок";return false;}
         try{

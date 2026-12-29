@@ -44,7 +44,7 @@ public final class PhoneCallView {
     }
 
     public static boolean localHolding(Minecraft mc) {
-        return mc.player != null && !mc.player.isSpectator() && mc.player.isAlive()
+        return mc.player != null && !mc.player.isSpectator() && mc.player.isAlive() && !PhoneWallMount.mounted()
                 && (inCall(mc) || PhoneWorldPhoto.active() || PhoneHandMode.raised());
     }
 
@@ -55,7 +55,8 @@ public final class PhoneCallView {
     public static boolean holdingHandset(Player player) {
         Minecraft mc = Minecraft.getInstance();
         if (player == mc.player) return localHolding(mc);
-        return player != null && (HandsetPresence.handset(player) != null
+        return player != null && PhoneWallMount.mountedHandset(player.getUUID()) == null
+                && (HandsetPresence.handset(player) != null
                 || inCall(mc) && player.getUUID().equals(VoiceBridgeCalls.videoPeer()));
     }
 
@@ -75,7 +76,7 @@ public final class PhoneCallView {
 
     public static boolean inHand() {
         Minecraft mc = Minecraft.getInstance();
-        return mc.player != null && !mc.player.isSpectator() && mc.player.isAlive()
+        return mc.player != null && !mc.player.isSpectator() && mc.player.isAlive() && !PhoneWallMount.mounted()
                 && (((inCall(mc) || PhoneHandMode.raised()) && !(mc.gui.screen() instanceof PhoneScreen))
                     || PhoneHandDisplay.active() || PhoneWorldPhoto.active())
                 && mc.options.getCameraType().isFirstPerson()
@@ -166,7 +167,12 @@ public final class PhoneCallView {
     }
 
     public static boolean hideHeldItem(net.minecraft.world.InteractionHand hand, ItemStack stack) {
+        if (PhoneWallMount.hidesLocalItem(stack)) return true;
         return inHand() && (hand == net.minecraft.world.InteractionHand.OFF_HAND || isPhoneItem(stack));
+    }
+
+    public static PhoneHandset itemHandset(ItemStack stack) {
+        return PhoneHandMode.smartphone(stack) ? PhoneHandset.from(stack, true) : null;
     }
 
     public static boolean isPhoneItem(ItemStack stack) {

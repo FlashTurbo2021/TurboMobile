@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "vaporworks",
   "version": "${version}",
-  "name": "VaperWorks",
+  "name": "TurboMobile",
   "description": "Client-only renamed vanilla devices, smoke, hookahs, music and server-scoped MAX messaging.",
   "authors": [
     "Create Fly community"

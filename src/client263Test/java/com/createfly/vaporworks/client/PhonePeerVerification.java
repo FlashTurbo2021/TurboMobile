@@ -1,0 +1,125 @@
+package com.createfly.vaporworks.client;
+
+import com.createfly.vaporworks.clientonly.AccessoriesPresence;
+import com.createfly.vaporworks.clientonly.ModRoster;
+import com.createfly.vaporworks.clientonly.RelayClient;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+
+import java.lang.reflect.Field;
+import java.util.List;
+import java.util.Map;
+
+import static com.createfly.vaporworks.client.PhoneMenuVerification.require;
+
+/** Two clients on a loopback Minecraft server with a real MAX relay. */
+final class PhonePeerVerification {
+    private static final String OWNER = "TurboOwner", VIEWER = "TurboViewer", PHONE = "handset_008";
+    private static final BlockPos WALL = new BlockPos(0, 72, 0);
+    private static final Vec3 DISPLAY = Vec3.atCenterOf(WALL).add(0, 0, -.56);
+    private static final List<PhoneAccessories.Placement> DESIGN = List.of(
+            new PhoneAccessories.Placement(PhoneAccessories.Style.STICKER, PhoneAccessories.Face.POS_X, 182, 149, 128),
+            new PhoneAccessories.Placement(PhoneAccessories.Style.HOLOGRAPHIC, PhoneAccessories.Face.NEG_Z, 152, 94, 114, 3),
+            new PhoneAccessories.Placement(PhoneAccessories.Style.CHARM, PhoneAccessories.Face.NEG_X, 80, 110, 128, 2),
+            new PhoneAccessories.Placement(PhoneAccessories.Style.RESIN, PhoneAccessories.Face.NEG_Z, 120, 139, 114),
+            new PhoneAccessories.Placement(PhoneAccessories.Style.POPSOCKET, PhoneAccessories.Face.POS_Z, 128, 128, 137, 1));
+    private final String server;
+    private final long deadline = System.nanoTime() + 100_000_000_000L;
+    private long mountedAt, removedAt;
+    private boolean connecting, prepared, seen;
+
+    PhonePeerVerification(String server) {
+        this.server = server;
+    }
+
+    boolean tick(Minecraft client) throws Exception {
+        require(System.nanoTime() < deadline, "peer verification timed out (" + RelayClient.status + ", mount "
+                + mountedAt + ", removal " + removedAt + ", seen " + seen + ")");
+        if (!connecting) {
+            if (client.gui.screen() instanceof AccessibilityOnboardingScreen) client.gui.setScreen(new TitleScreen());
+            if (!(client.gui.screen() instanceof TitleScreen)) return false;
+            client.options.pauseOnLostFocus = false;
+            RelayClient.configure(System.getProperty("vaporworks.verify.phoneRelay", "http://127.0.0.1:18789/api"), "");
+            ConnectScreen.startConnecting(new TitleScreen(), client, ServerAddress.parseString(server),
+                    new ServerData("TurboMobile test", server, ServerData.Type.OTHER), false, null);
+            connecting = true;
+            return false;
+        }
+        require(!(client.gui.screen() instanceof DisconnectedScreen), "disconnected from the loopback test server");
+        if (client.gui.screen() != null || client.level == null || client.player == null || client.getConnection() == null
+                || !client.level.getBlockState(WALL).is(Blocks.STONE)
+                || client.player.getEyePosition().distanceToSqr(DISPLAY) > 5) return false;
+        boolean owner = OWNER.equals(client.player.getGameProfile().name());
+        var peer = client.getConnection().getOnlinePlayers().stream()
+                .filter(p -> p.getProfile().name().equals(owner ? VIEWER : OWNER)).findFirst().orElse(null);
+        if (peer == null) return false;
+        client.player.lookAt(EntityAnchorArgument.Anchor.EYES, DISPLAY);
+        if (owner) return ownerTick(client);
+
+        var id = peer.getProfile().id();
+        if (!seen) {
+            if (PhoneWallMount.mountedHandset(id) == null || !ModRoster.visible(id, OWNER)
+                    || !AccessoriesPresence.visible(id, PHONE).equals(DESIGN)
+                    || field(PhoneWallMount.class, "frameUv").get(null) == null
+                    || !((Map<?, ?>) field(PhoneFlashlight.class, "CACHE").get(null)).containsKey(id)) return false;
+            require(!PhoneWallMount.attack(client, true), "viewer cannot use owner's mounted camera");
+            require(ModRoster.toggleShowOthers() && !ModRoster.visible(id, OWNER), "viewer can hide other badges");
+            require(ModRoster.toggleShowOthers() && ModRoster.visible(id, OWNER), "viewer can restore other badges");
+            seen = true;
+            System.out.println("PEER CHECK: live wall viewfinder, flashlight, five accessory styles and the owner's Tab badge");
+        }
+        return PhoneWallMount.mountedHandset(id) == null && !ModRoster.visible(id, OWNER);
+    }
+
+    private boolean ownerTick(Minecraft client) throws Exception {
+        if (mountedAt == 0) {
+            if (!prepared) {
+                var handset = new ItemStack(Items.IRON_INGOT);
+                handset.set(DataComponents.CUSTOM_NAME, Component.literal(PHONE));
+                client.player.getInventory().setItem(0, handset);
+                client.gameMode.handleCreativeModeItemAdd(handset, 36);
+                require(PhoneAccessoryStore.save(PHONE, DESIGN), "saved owner fixture accessories");
+                require(ModRoster.share() || ModRoster.toggleShare(), "enabled the owner's badge");
+                prepared = true;
+            }
+            if (!field(PhoneWallMount.class, "preview").getBoolean(null)) {
+                KeyMapping.click(((KeyMapping) field(PhoneWallMount.class, "placeKey").get(null)).getDefaultKey());
+                return false;
+            }
+            client.hitResult = new BlockHitResult(Vec3.atCenterOf(WALL).add(0, 0, -.5), Direction.NORTH, WALL, false);
+            require(PhoneWallMount.attack(client, true) && PhoneWallMount.mounted(), "owner mounted the handset");
+            PhoneWallMount.toggleLight();
+            mountedAt = System.nanoTime();
+            return false;
+        }
+        if (removedAt == 0) {
+            if (System.nanoTime() - mountedAt < 15_000_000_000L) return false;
+            KeyMapping.click(((KeyMapping) field(PhoneWallMount.class, "removeKey").get(null)).getDefaultKey());
+            require(ModRoster.toggleShare() && !ModRoster.share(), "disabled the owner's badge");
+            removedAt = System.nanoTime();
+        }
+        return !PhoneWallMount.mounted() && System.nanoTime() - removedAt >= 4_000_000_000L;
+    }
+
+    private static Field field(Class<?> owner, String name) throws ReflectiveOperationException {
+        var field = owner.getDeclaredField(name);
+        field.setAccessible(true);
+        return field;
+    }
+}

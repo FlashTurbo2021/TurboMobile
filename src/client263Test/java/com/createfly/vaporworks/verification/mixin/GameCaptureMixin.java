@@ -1,4 +1,6 @@
 package com.createfly.vaporworks.verification.mixin;
+
+import com.createfly.vaporworks.client.PhoneMenuVerification;
 import com.createfly.vaporworks.clientonly.GameVerification;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.DeltaTracker;
@@ -9,5 +11,5 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(GameRenderer.class)
 public class GameCaptureMixin {
     @Inject(method="render",at=@At("RETURN"))
-    private void capture(CallbackInfo ci){GameVerification.captureFrame();com.createfly.vaporworks.clientonly.LaptopVerification.captureFrame();com.createfly.vaporworks.clientonly.BrowserVerification.captureFrame();com.createfly.vaporworks.clientonly.MusicVerification.captureFrame();com.createfly.vaporworks.clientonly.CallVerification.captureFrame();com.createfly.vaporworks.clientonly.PhoneVerification.captureFrame();}
+    private void capture(CallbackInfo ci){GameVerification.captureFrame();com.createfly.vaporworks.clientonly.LaptopVerification.captureFrame();com.createfly.vaporworks.clientonly.BrowserVerification.captureFrame();com.createfly.vaporworks.clientonly.MusicVerification.captureFrame();com.createfly.vaporworks.clientonly.CallVerification.captureFrame();com.createfly.vaporworks.clientonly.PhoneVerification.captureFrame();PhoneMenuVerification.captureFrame();}
 }

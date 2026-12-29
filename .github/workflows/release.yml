@@ -59,4 +59,4 @@ jobs:
         run: |
           notes="$(git for-each-ref --format='%(contents)' "refs/tags/$RELEASE_TAG")"
           gh release create --repo "$GITHUB_REPOSITORY" "$RELEASE_TAG" "$RELEASE_JAR" \
-            --verify-tag --title "VaperWorks ${RELEASE_TAG#v} for Fabric 26.3" --notes "$notes"
+            --verify-tag --title "TurboMobile ${RELEASE_TAG#v} for Fabric 26.3" --notes "$notes"

@@ -37,6 +37,22 @@ public abstract class HandMixin {
             ci.cancel();
             return;
         }
+        var handset = PhoneCallView.itemHandset(stack);
+        if (handset != null) {
+            float direction = arm == HumanoidArm.LEFT ? -1 : 1;
+            float stride = (float) Math.sin(Math.sqrt(swing) * Math.PI);
+            float shift = CallHandsetVisual.horizontalAdjustment(handset, false);
+            pose.pushPose();
+            pose.translate(direction * -.025f * stride, -.42f * equip + .042f * stride, -.035f * stride);
+            pose.pushPose();
+            CallHandsetVisual.positionArm(pose, arm, handset, false, shift, true);
+            renderPlayerHand(pose, collector, light, arm, player);
+            pose.popPose();
+            CallHandsetVisual.submitLowered(pose, collector, light, arm, handset, shift);
+            pose.popPose();
+            ci.cancel();
+            return;
+        }
 
         pose.pushPose();
         if (!ClientSmoke.drawing() || ClientSmoke.hand() != hand) return;

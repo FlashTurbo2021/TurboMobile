@@ -3,6 +3,7 @@ package com.createfly.vaporworks.client;
 import com.createfly.vaporworks.PhoneComms;
 import com.createfly.vaporworks.PhoneData;
 import com.createfly.vaporworks.PhoneGame;
+import com.createfly.vaporworks.clientonly.Distribution;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -13,6 +14,11 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -32,38 +38,67 @@ public final class PhoneMenuVerification implements ClientModInitializer {
             "accent", "strapcolor", "security", "facepreview", "pinsetup", "wallpapers",
             "groupcreate", "groupinfo", "sounds", "music", "boomboxskins", "boombox", "elytra",
             "style", "casino", "contactrequests", "max", "contacts", "phone", "gallery", "attach",
-            "photo", "photoshare", "about");
+            "photo", "photoshare", "about", "clock", "ideas", "pocketpet", "tictactoe", "battleship",
+            "chess", "colorcards", "birdrace", "courierrace", "petroom");
 
     private int ticks;
     private boolean opening, done;
     private int controls, screens, listRows;
+    private TurboMobileFeatureVerification features;
 
     @Override public void onInitializeClient() {
+        String peerServer = System.getProperty("vaporworks.verify.phoneServer", "");
+        if (!peerServer.isEmpty()) {
+            var peers = new PhonePeerVerification(peerServer);
+            ClientTickEvents.END_CLIENT_TICK.register(client -> {
+                if (done) return;
+                try {
+                    if (peers.tick(client)) finish(client, "PASS: two clients, signed MAX relay, mounted camera, "
+                            + "flashlight, five accessory styles and independent Tab badge preferences\n");
+                } catch (Throwable error) {
+                    error.printStackTrace();
+                    finish(client, "FAIL: " + error + "\n");
+                }
+            });
+            return;
+        }
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+    }
+
+    public static void captureFrame() {
+        TurboMobileFeatureVerification.captureFrame();
     }
 
     private void tick(Minecraft client) {
         if (done) return;
         try {
-            if (++ticks > 1200) throw new AssertionError("timed out waiting for fixture world");
+            if (features != null) {
+                if (features.tick(client)) finish(client, "PASS: " + screens + " menu states, " + controls
+                        + " controls in both tab directions, " + listRows + " selectable list rows; " + features.result() + "\n");
+                return;
+            }
+            if (++ticks > 1800) throw new AssertionError("timed out waiting for a test world");
             if (!opening) {
                 if (client.gui.screen() instanceof AccessibilityOnboardingScreen) client.gui.setScreen(new TitleScreen());
                 if (!(client.gui.screen() instanceof TitleScreen)) return;
                 opening = true;
-                client.createWorldOpenFlows().openWorld("Fixture", () -> {});
+                String name = "TurboMobileMenus-" + Long.toUnsignedString(System.nanoTime(), 36);
+                var settings = new LevelSettings(name, GameType.CREATIVE, LevelSettings.DifficultySettings.DEFAULT,
+                        true, WorldDataConfiguration.DEFAULT);
+                client.createWorldOpenFlows().createFreshLevel(name, settings, new WorldOptions(84657, false, false),
+                        WorldPresets::createTestWorldDimensions, client.gui.screen());
                 return;
             }
             if (client.player == null || client.level == null || client.gui.screen() != null) return;
             client.options.pauseOnLostFocus = false;
-            run(client);
-            finish(client, "PASS: " + screens + " menu states, " + controls + " controls in both tab directions, " + listRows + " selectable list rows\n");
+            features = new TurboMobileFeatureVerification(run(client));
         } catch (Throwable error) {
             error.printStackTrace();
             finish(client, "FAIL: " + error + "\n");
         }
     }
 
-    private void run(Minecraft client) throws Exception {
+    private PhoneScreen run(Minecraft client) throws Exception {
         var item = new ItemStack(Items.IRON_INGOT);
         item.set(DataComponents.CUSTOM_NAME, Component.literal("handset_008"));
         client.player.getInventory().setItem(0, item);
@@ -83,6 +118,7 @@ public final class PhoneMenuVerification implements ClientModInitializer {
         client.gui.setScreen(phone);
         field("numberService").set(phone, true);
         for (String menu : MENUS) {
+            if (Distribution.CURSEFORGE && menu.equals("doom")) continue;
             open(phone, menu);
             checkTabCycle(phone, menu);
             checkListRows(phone, menu);
@@ -107,11 +143,13 @@ public final class PhoneMenuVerification implements ClientModInitializer {
         checkTabCycle(phone, "camera");
         key(phone, InputConstants.KEY_ESCAPE);
 
-        method("launchApp", String.class).invoke(phone, "browser");
-        checkTabCycle(phone, "browser toolbar");
-        method("toggleWebMenu").invoke(phone);
-        checkTabCycle(phone, "browser menu");
-        PhoneBrowser.shutdown();
+        if (!Distribution.CURSEFORGE) {
+            method("launchApp", String.class).invoke(phone, "browser");
+            checkTabCycle(phone, "browser toolbar");
+            method("toggleWebMenu").invoke(phone);
+            checkTabCycle(phone, "browser menu");
+            PhoneBrowser.shutdown();
+        }
 
         for (String phase : List.of("incoming", "calling", "active")) {
             field("comms").set(phone, new PhoneComms.State(phase, "a", "Alpha", true, false, 1, ""));
@@ -161,6 +199,19 @@ public final class PhoneMenuVerification implements ClientModInitializer {
         field("lockMode").set(phone, "pin");
         phone.rebuildPhone();
         checkTabCycle(phone, "PIN lock");
+        field("locked").set(phone, false);
+
+        for (String game : List.of("tictactoe", "battleship", "chess", "colorcards", "birdrace", "courierrace")) {
+            open(phone, game);
+            press(phone, "С ботом");
+            if (game.endsWith("race")) {
+                key(phone, InputConstants.KEY_P);
+                require(((PhoneGame) field("game").get(phone)).paused, "pause the timed race");
+                phone.rebuildPhone();
+            }
+            checkTabCycle(phone, game + " with bot");
+        }
+        return phone;
     }
 
     private void checkTabCycle(PhoneScreen phone, String menu) {
@@ -175,7 +226,7 @@ public final class PhoneMenuVerification implements ClientModInitializer {
             var visited = new HashSet<>();
             phone.setFocused(null);
             for (int i = 0; i < expected.size(); i++) {
-                phone.keyPressed(new KeyEvent(InputConstants.KEY_TAB, InputConstants.KEY_TAB, modifiers));
+                phone.keyPressed(new KeyEvent(InputConstants.KEY_TAB, '\t', modifiers));
                 require(visited.add(phone.getFocused()), menu + " repeats a control before visiting all");
             }
             require(visited.equals(expected), menu + " skipped controls");
@@ -201,17 +252,17 @@ public final class PhoneMenuVerification implements ClientModInitializer {
         listRows += visited.size();
     }
 
-    private static void open(PhoneScreen phone, String app) throws Exception {
+    static void open(PhoneScreen phone, String app) throws Exception {
         method("goNow", String.class).invoke(phone, app);
     }
 
-    private static Field field(String name) throws ReflectiveOperationException {
+    static Field field(String name) throws ReflectiveOperationException {
         var field = PhoneScreen.class.getDeclaredField(name);
         field.setAccessible(true);
         return field;
     }
 
-    private static Method method(String name, Class<?>... parameters) throws ReflectiveOperationException {
+    static Method method(String name, Class<?>... parameters) throws ReflectiveOperationException {
         var method = PhoneScreen.class.getDeclaredMethod(name, parameters);
         method.setAccessible(true);
         return method;
@@ -223,8 +274,19 @@ public final class PhoneMenuVerification implements ClientModInitializer {
 
     private static void enter(PhoneScreen phone) {key(phone, InputConstants.KEY_RETURN);}
 
-    private static void require(boolean passed, String label) {
+    static void require(boolean passed, String label) {
         if (!passed) throw new AssertionError(label);
+    }
+
+    static void press(PhoneScreen phone, String label) {
+        for (var child : phone.children()) {
+            if (child instanceof AbstractWidget button && button.isActive() && button.getMessage().getString().equals(label)) {
+                phone.setFocused(button);
+                enter(phone);
+                return;
+            }
+        }
+        throw new AssertionError("missing button " + label);
     }
 
     private void finish(Minecraft client, String outcome) {

@@ -100,6 +100,40 @@ final class PhoneGamesView {
         centered(g,game.birdStarted?"Пробел · взмах":"Пробел · начать",left+118,y+h+12,theme.muted());
     }
 
+    private static void courier(GuiGraphicsExtractor g, PhoneGame game, int left, int top, PhoneTheme theme) {
+        int centerX = left + 118, y = by(top), horizon = y + 36, finish = y + 198;
+        var courier = game.courier;
+        PhoneButton.rounded(g, left + 18, y, 200, 216, 12, 0xff181830);
+        PhoneButton.circle(g, centerX - 18, y + 9, 36, 0xffc15999);
+        for (int line = horizon; line <= finish; line++) {
+            double depth = (line - horizon) / (double)(finish - horizon);
+            int spacing = (int)(15 + 44 * depth);
+            int halfWidth = spacing * 3 / 2;
+            g.fill(centerX - halfWidth, line, centerX + halfWidth, line + 1, 0xff25234c);
+            for (int border = -3; border <= 3; border += 2) {
+                int xx = centerX + border * spacing / 2;
+                g.fill(xx, line, xx + 2, line + 1, Math.abs(border) == 3 ? 0xff9f5eaa : 0xff4b446d);
+            }
+        }
+        double depth = courier.progress(game.paused);
+        int size = 8 + (int)(26 * depth), spacing = 15 + (int)(44 * depth);
+        int objectY = horizon + (int)((finish - horizon - 13) * depth);
+        for (int lane = 0; lane < 3; lane++) {
+            int x = centerX + (lane - 1) * spacing;
+            if (courier.blocked(lane)) {
+                PhoneButton.rounded(g, x - size / 2, objectY - size / 2, size, size, 4, 0xffb93c68);
+                g.fill(x - size / 3, objectY - size / 4, x + size / 3, objectY - size / 4 + 2, 0xffff7791);
+            } else if (lane == courier.parcelLane()) {
+                PhoneButton.circle(g, x - size / 3, objectY - size / 3, size * 2 / 3, 0xff60efbd);
+            }
+        }
+        int playerX = centerX + (courier.lane() - 1) * 55;
+        PhoneButton.rounded(g, playerX - 18, finish - 7, 36, 13, 5, 0xff6ebcf4);
+        PhoneButton.rounded(g, playerX - 7, finish - 12, 14, 8, 3, 0xffe6f4ff);
+        centered(g, courier.started() ? "Собирай посылки · избегай обломков" : "Пробел или щелчок · начать",
+                centerX, y + 224, theme.muted());
+    }
+
     static int blockColor(int value){return switch(value){case 1->0xff5bd39c;case 2->0xff6e9dff;default->0xffffb35d;};}
     private static int highlight(int color,double amount){int r=(color>>16)&255,g=(color>>8)&255,b=color&255;return 0xff000000|((int)(r+(255-r)*amount)<<16)|((int)(g+(255-g)*amount)<<8)|(int)(b+(255-b)*amount);}
     static int cell(PhoneGame game){return Math.min(200/game.width,216/game.height);}
@@ -110,8 +144,9 @@ final class PhoneGamesView {
         int c=cell(game),x=bx(game,left),y=by(top);
         if(game.kind==PhoneGame.Kind.DINO){dino(g,game,left,top,record,theme);dialog(g,game,left,top);return;}
         if(game.kind==PhoneGame.Kind.SUDOKU){text(g,"Судоку",left+18,top+77,0xff45b9f5);text(g,game.score+" / 81 клеток",left+128,top+77,0xff8998ad);}else{text(g,"Счёт "+game.score,left+18,top+77,0xff45b9f5);text(g,"Рекорд "+record,left+128,top+77,0xff8998ad);}
-        if(game.kind==PhoneGame.Kind.BIRD||game.kind==PhoneGame.Kind.MATCH||game.kind==PhoneGame.Kind.BUBBLES){
+        if(game.kind==PhoneGame.Kind.BIRD||game.kind==PhoneGame.Kind.MATCH||game.kind==PhoneGame.Kind.BUBBLES||game.kind==PhoneGame.Kind.COURIER){
             if(game.kind==PhoneGame.Kind.BIRD)bird(g,game,left,top,theme);
+            else if(game.kind==PhoneGame.Kind.COURIER)courier(g,game,left,top,theme);
             else arcade(g,game,left,top,theme);
             dialog(g,game,left,top);
             return;

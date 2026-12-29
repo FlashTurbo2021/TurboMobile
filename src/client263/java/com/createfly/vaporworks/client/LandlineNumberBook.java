@@ -26,7 +26,7 @@ final class LandlineNumberBook implements LandlineControls.NumberBook {
 
     @Override
     public String provider() {
-        return fox() ? "Номер Fox Mobile" : "Номер VaperWorks";
+        return fox() ? "Номер Fox Mobile" : "Номер TurboMobile";
     }
 
     @Override

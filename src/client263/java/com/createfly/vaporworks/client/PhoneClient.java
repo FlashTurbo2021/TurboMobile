@@ -76,6 +76,7 @@ public final class PhoneClient {
 
     private static String scope(){var mc=Minecraft.getInstance();String server=mc.getCurrentServer()==null?"singleplayer:"+(mc.getSingleplayerServer()==null?"local":mc.getSingleplayerServer().getWorldData().getLevelName()):RelayClient.normalizeRoom(mc.getCurrentServer().ip);return server+"|"+(mc.player==null?"":mc.player.getUUID());}
     private static String hash(String s){try{return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(s.getBytes(java.nio.charset.StandardCharsets.UTF_8))).substring(0,24);}catch(Exception e){throw new IllegalStateException(e);}}
+    static Path accessoriesPath(){return RelayClient.DIR.resolve("phone-accessories-"+hash(scope())+".json");}
     static Path themePath(){return RelayClient.DIR.resolve("phone-"+hash(scope())+"-"+device()+".json");}
     static void write(Path path,String value)throws java.io.IOException{Files.createDirectories(path.getParent());Path tmp=Files.createTempFile(path.getParent(),"phone-",".tmp");try{Files.writeString(tmp,value);try{Files.move(tmp,path,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);}catch(AtomicMoveNotSupportedException e){Files.move(tmp,path,StandardCopyOption.REPLACE_EXISTING);}}finally{Files.deleteIfExists(tmp);}}
     private static Ledger ledger(){Path path=RelayClient.DIR.resolve("phone-account-"+hash(scope())+".json");if(!path.equals(ledgerPath)){ledgerPath=path;ledger=null;try{if(Files.exists(path))ledger=PhoneData.JSON.fromJson(Files.readString(path),Ledger.class);}catch(Exception ignored){}if(ledger==null)ledger=new Ledger();}return ledger;}
@@ -150,7 +151,7 @@ public final class PhoneClient {
         pendingContactNotices.keySet().retainAll(active);
         contactNotices.retainAll(active);
     }
-    public static void relayUpdated(){contactNotifications();var mc=Minecraft.getInstance();if(mc.player!=null&&mc.gui.screen() instanceof PhoneScreen screen){screen.refresh();screen.refreshGroup();screen.refreshNumberDirectory();acceptOnlineCards(screen);screen.acceptFour(RelayClient.view.has("four")?RelayClient.view.getAsJsonObject("four"):new JsonObject());}}
+    public static void relayUpdated(){contactNotifications();var mc=Minecraft.getInstance();if(mc.player!=null&&mc.gui.screen() instanceof PhoneScreen screen){screen.refresh();screen.refreshGroup();screen.refreshNumberDirectory();acceptOnlineCards(screen);screen.acceptFour(RelayClient.view.has("four")?RelayClient.view.getAsJsonObject("four"):new JsonObject());screen.acceptTableGames();}}
     private static void acceptOnlineCards(PhoneScreen screen){
         if(!onlineCards||!RelayClient.view.has("durak"))return;
         try{var state=RelayClient.view.getAsJsonObject("durak").deepCopy();
@@ -177,6 +178,11 @@ public final class PhoneClient {
     private static long nextRing;
     private static net.minecraft.client.resources.sounds.SimpleSoundInstance ringing;
     public static void tickCalls(Minecraft mc){
+        if (PhoneClock.INSTANCE.tick() && mc.player != null) {
+            mc.gui.hud.setOverlayMessage(net.minecraft.network.chat.Component.literal("Таймер завершён"), false);
+            if (mc.gui.screen() instanceof PhoneScreen phone) phone.timerEnded();
+            preview(false, ledger().notification);
+        }
         if(mc.player!=null&&mc.gui.screen() instanceof PhoneScreen screen)tick(screen);
         VoiceBridgeCalls.tick(mc);
         PhoneCallView.tick(mc);

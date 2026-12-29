@@ -69,7 +69,7 @@ public final class VoiceBridgeCalls {
         if(target.startsWith("svc:")&&!CallCompatibility.legacy()){
             String uuid=target.substring(4),account="";
             for(var value:RelayClient.list("users")){var user=value.getAsJsonObject();if(user.has("uuid")&&uuid.equals(user.get("uuid").getAsString())){account=user.get("account").getAsString();break;}}
-            if(account.isEmpty()){RelayClient.status="Для этого игрока выбери Fox Mobile или Legacy; VaperWorks использует сервис MAX";return;}
+            if(account.isEmpty()){RelayClient.status="Для этого игрока выбери Fox Mobile или Legacy; TurboMobile использует сервис MAX";return;}
             target=account;
         }
         // MAX accounts use signed relay signalling regardless of optional phone mods.

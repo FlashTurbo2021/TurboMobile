@@ -48,6 +48,10 @@ public final class PhoneHandDisplay {
         return screen != null && screen == frameOwner ? target : null;
     }
 
+    public static boolean hasClockIsland() {
+        return frame() != null && frameOwner.showClockIsland();
+    }
+
     public static float aspect() {
         var phone = (PhoneScreen) Minecraft.getInstance().gui.screen();
         return (float) Math.max(1, phone.handWidth()) / Math.max(1, phone.handHeight());
@@ -55,8 +59,10 @@ public final class PhoneHandDisplay {
 
     public static void render() {
         var mc = Minecraft.getInstance();
+        var current = mc.gui.screen() instanceof PhoneScreen phone ? phone : null;
+        boolean snapshot = current != null && current.screenCaptureRequested();
         boolean app = active();
-        if ((!app && !launcherActive()) || !PhoneCallView.inHand()) {
+        if (!snapshot && ((!app && !launcherActive()) || !PhoneCallView.inHand())) {
             positioned = false;
             frameOwner = null;
             if (target != null) {
@@ -65,14 +71,20 @@ public final class PhoneHandDisplay {
             }
             return;
         }
-        var phone = app ? (PhoneScreen) mc.gui.screen() : PhoneHandMode.launcher();
-        float aspect = com.createfly.vaporworks.clientonly.CallHandsetVisual.displayAspect(
-                PhoneCallView.handset(mc.player).model(), PhoneHandMode.unfolded());
-        int width = app ? phone.handWidth() : Math.max(236, Math.round(440 * aspect));
-        int height = app ? phone.handHeight() : Math.round(width / aspect);
+        var phone = app || snapshot ? current : PhoneHandMode.launcher();
+        int width, height;
+        if (app || snapshot) {
+            width = phone.handWidth();
+            height = phone.handHeight();
+        } else {
+            float aspect = com.createfly.vaporworks.clientonly.CallHandsetVisual.displayAspect(
+                    PhoneCallView.handset(mc.player).model(), PhoneHandMode.unfolded());
+            width = Math.max(236, Math.round(440 * aspect));
+            height = Math.round(width / aspect);
+        }
         if (width <= 0 || height <= 0) return;
         long now = System.nanoTime();
-        if (frameOwner == phone && target != null && target.width == width && target.height == height && now < nextFrame) return;
+        if (!snapshot && frameOwner == phone && target != null && target.width == width && target.height == height && now < nextFrame) return;
         nextFrame = now + 33_333_333;
         if (renderer == null) {
             renderer = new GuiRenderer(GUI, mc.gameRenderer.featureRenderDispatcher(), List.of(
@@ -90,7 +102,7 @@ public final class PhoneHandDisplay {
             @Override public int guiWidth() { return WINDOW.width; }
             @Override public int guiHeight() { return WINDOW.height; }
         };
-        if (app) phone.extractHandDisplay(graphics);
+        if (app || snapshot) phone.extractHandDisplay(graphics);
         else phone.extractHandLauncher(graphics, width, height);
         var oldProjection = RenderSystem.getProjectionMatrixBuffer();
         var oldType = RenderSystem.getProjectionType();
@@ -100,6 +112,7 @@ public final class PhoneHandDisplay {
             drawing = true;
             renderer.render();
             frameOwner = phone;
+            if (snapshot) phone.readScreenCapture(target);
         } finally {
             drawing = false;
             RenderSystem.setProjectionMatrix(oldProjection, oldType);

@@ -1,6 +1,7 @@
 package com.createfly.vaporworks.clientonly.mixin;
 
 import com.createfly.vaporworks.client.PhoneCallView;
+import com.createfly.vaporworks.client.PhoneWallMount;
 import com.createfly.vaporworks.clientonly.CallHandsetVisual;
 import com.createfly.vaporworks.clientonly.HandsetAvatarState;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -31,11 +32,15 @@ abstract class HandsetItemLayerMixin extends ItemInHandLayer<AvatarRenderState, 
     private void vaporworks$holdPhone(AvatarRenderState state, ItemStackRenderState itemState, ItemStack stack,
             HumanoidArm arm, PoseStack pose, SubmitNodeCollector collector, int light, CallbackInfo ci) {
         var handset = (HandsetAvatarState) state;
+        if (PhoneWallMount.hidesItem(handset.vaporworks$mountedHandset(), stack)) {
+            ci.cancel();
+            return;
+        }
         if (!handset.vaporworks$hasHandset()) return;
         if (arm == state.mainArm.getOpposite() && HandsetAvatarState.holdsPhone(state)) {
             pose.pushPose();
             getParentModel().translateToHand(state, arm, pose);
-            CallHandsetVisual.submitInHand(pose, collector, light, arm, handset.vaporworks$handsetModel(), handset.vaporworks$popUp(), handset.vaporworks$unfolded());
+            CallHandsetVisual.submitInHand(pose, collector, light, arm, handset.vaporworks$handsetModel(), handset.vaporworks$popUp(), handset.vaporworks$unfolded(), handset.vaporworks$accessories());
             pose.popPose();
             ci.cancel();
         } else if (PhoneCallView.isPhoneItem(stack)) {

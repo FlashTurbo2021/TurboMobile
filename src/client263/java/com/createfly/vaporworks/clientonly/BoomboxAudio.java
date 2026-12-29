@@ -8,7 +8,7 @@ import java.util.concurrent.*;
 /** Local files -> 48kHz mono PCM. Voice Chat carries frames as the player's positional audio. */
 public final class BoomboxAudio {
     private static final AudioFormat FORMAT=new AudioFormat(48000,16,1,true,false);
-    private static final ExecutorService DECODER=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"Vaporworks music");t.setDaemon(true);return t;});
+    private static final ExecutorService DECODER=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"TurboMobile music");t.setDaemon(true);return t;});
     private static volatile short[] samples;
     private static volatile Clip clip;
     private static volatile boolean playing;
@@ -23,7 +23,7 @@ public final class BoomboxAudio {
     private static int repeat;
     private static long lastSave;
     private static Path state(){return RelayClient.DIR.resolve("music-player.properties");}
-    static {Runtime.getRuntime().addShutdownHook(new Thread(BoomboxAudio::saveState,"VaperWorks music state"));}
+    static {Runtime.getRuntime().addShutdownHook(new Thread(BoomboxAudio::saveState,"TurboMobile music state"));}
     public static synchronized String repeatLabel(){return switch(repeat){case 1->"Повтор трека";case 2->"Список по кругу";default->"Без повтора";};}
     public static synchronized void cycleRepeat(){repeat=(repeat+1)%3;saveState();}
     private static synchronized void saveState(){

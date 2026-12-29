@@ -1,6 +1,8 @@
 package com.createfly.vaporworks.clientonly.mixin;
 
 import com.createfly.vaporworks.client.PhoneCallView;
+import com.createfly.vaporworks.client.PhoneWallMount;
+import com.createfly.vaporworks.clientonly.PhoneAccessoryRender;
 import com.createfly.vaporworks.clientonly.HandsetAvatarState;
 import com.createfly.vaporworks.clientonly.ClientSmoke;
 import com.createfly.vaporworks.clientonly.CallHandsetVisual;
@@ -21,10 +23,13 @@ abstract class HandsetAvatarMixin {
         boolean holding = avatar instanceof Player p && PhoneCallView.holdingHandset(p);
         phone.vaporworks$setHandset(holding);
         if (holding && avatar instanceof Player player) {
-            phone.vaporworks$setHandsetModel(PhoneCallView.handset(player),
-                    CallHandsetVisual.extensionFor(player), CallHandsetVisual.unfoldedFor(player));
+            var model = PhoneCallView.handset(player);
+            boolean unfolded = CallHandsetVisual.unfoldedFor(player);
+            phone.vaporworks$setHandsetModel(model, CallHandsetVisual.extensionFor(player), unfolded,
+                    PhoneAccessoryRender.handset(player, model, unfolded));
         }
         var uuid = avatar.getUUID();
+        phone.vaporworks$setMountedHandset(PhoneWallMount.mountedHandset(uuid));
         boolean drawing = ClientSmoke.drawing(uuid);
         phone.vaporworks$setDraw(drawing ? ClientSmoke.hand(uuid) : null,
                 drawing ? ClientSmoke.ticks(uuid) + delta : 0);

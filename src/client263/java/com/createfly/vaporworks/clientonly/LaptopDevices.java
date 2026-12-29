@@ -14,8 +14,8 @@ public final class LaptopDevices {
             this(id,label,brand,skin,color,tablet,android,model,false);
         }
     }
-    public static final Profile LAPTOP=new Profile("laptop","Ноутбук","Vaporworks","samsung",0x0067c0,false,false,"laptop");
-    public static final Profile OLD=new Profile("old_laptop","Старый ноутбук","Vaporworks","samsung",0x0067c0,false,false,"old_laptop");
+    public static final Profile LAPTOP=new Profile("laptop","Ноутбук","TurboMobile","samsung",0x0067c0,false,false,"laptop");
+    public static final Profile OLD=new Profile("old_laptop","Старый ноутбук","TurboMobile","samsung",0x0067c0,false,false,"old_laptop");
     private static final Map<String,Profile> ALIASES=new LinkedHashMap<>();
     private static final List<Profile> PROFILES=new ArrayList<>();
     static {

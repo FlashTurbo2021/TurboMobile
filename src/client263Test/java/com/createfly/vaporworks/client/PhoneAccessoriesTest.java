@@ -1,0 +1,96 @@
+package com.createfly.vaporworks.client;
+
+import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public final class PhoneAccessoriesTest {
+    public static void main(String[] args) {
+        run();
+        System.out.println("Phone accessories: placement codec, geometry and pendulum passed");
+    }
+
+    public static void run() {
+        var items = new ArrayList<PhoneAccessories.Placement>();
+        var styles = PhoneAccessories.Style.values();
+        var sides = PhoneAccessories.Face.values();
+        for (int i = 0; i < PhoneAccessories.LIMIT; i++) {
+            var style = styles[i % styles.length];
+            items.add(PhoneAccessories.Placement.at(style, sides[i % sides.length],
+                    new Vector3f(i * .05f, -.3f, .067f), (i + 1) % style.options));
+        }
+        String encoded = PhoneAccessories.encode(items);
+        require(("vw/a1/002b/" + encoded).length() <= 50, "fits existing relay visual event");
+        require(PhoneAccessories.decode(encoded).equals(items), "all placements survive transport");
+        for (String invalid : List.of("+/..", "A", "A".repeat(39), "_wAAAA")) {
+            require(PhoneAccessories.decode(invalid).isEmpty(), "reject malformed placement");
+        }
+        require(PhoneAccessories.decode("BYCAgA").equals(List.of(new PhoneAccessories.Placement(
+                PhoneAccessories.Style.STICKER, PhoneAccessories.Face.POS_Z, 128, 128, 128))), "reads the original codec");
+
+        for (var side : sides) {
+            for (var style : styles) {
+                var place = new PhoneAccessories.Placement(style, side, 128, 128, 128);
+                var mesh = PhoneAccessories.geometry(List.of(place), .3f, -.2f, new Vector3f(0, 0, 1), 0);
+                require(mesh.isEmpty() != style.attachesTo(side), "physical attachments stay on supported faces");
+                for (var part : mesh) {
+                    require(part.normal().isFinite() && part.normal().lengthSquared() > .99f, "each quad has a finite normal");
+                }
+            }
+        }
+        var holo = List.of(new PhoneAccessories.Placement(PhoneAccessories.Style.HOLOGRAPHIC,
+                PhoneAccessories.Face.POS_Z, 128, 128, 128));
+        var viewer = new Vector3f(0, 0, 1);
+        require(PhoneAccessories.geometry(holo, 0, 0, viewer, 0).getFirst().color()
+                != PhoneAccessories.geometry(holo, 0, 0, new Vector3f(1, 0, 0), 0).getFirst().color(), "hologram varies with angle");
+        var hologram = PhoneAccessories.geometry(holo, 0, 0, viewer, 0);
+        var shimmer = PhoneAccessories.geometry(holo, 0, 0, viewer, 1_250_000_000L);
+        require(hologram.getLast().color() >>> 24 != shimmer.getLast().color() >>> 24,
+                "holographic flecks flicker independently of the phone's motion");
+
+        var resin = List.of(new PhoneAccessories.Placement(PhoneAccessories.Style.RESIN,
+                PhoneAccessories.Face.POS_Z, 128, 128, 128));
+        var dome = PhoneAccessories.geometry(resin, 0, 0, viewer, 0);
+        require(dome.stream().anyMatch(quad -> quad.c().z > .04f)
+                && dome.stream().anyMatch(quad -> quad.color() >>> 24 < 255), "resin has a raised dome and a glossy highlight");
+        var flat = List.of(new PhoneAccessories.Placement(PhoneAccessories.Style.STICKER,
+                PhoneAccessories.Face.POS_Z, 128, 128, 128));
+        require(PhoneAccessories.geometry(flat, 0, 0, viewer, 0).stream().allMatch(quad -> quad.c().z < .007f),
+                "2D vinyl stays flush with the surface");
+
+        var charm = new PhoneAccessories.Placement(PhoneAccessories.Style.CHARM, PhoneAccessories.Face.POS_Z, 128, 128, 128, 1);
+        var shortCord = PhoneAccessories.geometry(List.of(charm), 0, 0, viewer, 0);
+        var longCord = PhoneAccessories.geometry(List.of(charm.nextOption()), 0, 0, viewer, 0);
+        require(lowest(longCord) < lowest(shortCord) - .11f, "the longer cord lowers the 3D charm");
+        var turned = PhoneAccessories.geometry(List.of(charm), 0, 0, viewer, new Vector3f(1, 0, 0), 0);
+        require(turned.getLast().c().x > .12f, "gravity still pulls the cord down when the viewport turns");
+        var swinging = PhoneAccessories.geometry(List.of(charm), .4f, .3f, viewer, 0);
+        require(!swinging.getLast().c().equals(shortCord.getLast().c()), "the cord and charm change with the pendulum");
+
+        var grip = new PhoneAccessories.Placement(PhoneAccessories.Style.POPSOCKET, PhoneAccessories.Face.POS_Z, 128, 128, 128);
+        require(highestDepth(PhoneAccessories.geometry(List.of(grip.nextOption()), 0, 0, viewer, 0))
+                        > highestDepth(PhoneAccessories.geometry(List.of(grip), 0, 0, viewer, 0)) + .05f,
+                "opening the popsocket extends the neck");
+
+        var pendulum = new PhoneAccessories.Pendulum();
+        pendulum.step(12, -9, .05f);
+        require(pendulum.swing > 0 && pendulum.sway < 0, "pendulum responds to motion on both axes");
+        for (int i = 0; i < 150; i++) pendulum.step(0, 0, .02f);
+        require(Math.abs(pendulum.swing) < .001f && Math.abs(pendulum.sway) < .001f, "pendulum settles");
+    }
+
+    private static double lowest(List<PhoneAccessories.Quad> mesh) {
+        return mesh.stream().mapToDouble(quad -> quad.c().y).min().orElseThrow();
+    }
+
+    private static double highestDepth(List<PhoneAccessories.Quad> mesh) {
+        return mesh.stream().mapToDouble(quad -> quad.c().z).max().orElseThrow();
+    }
+
+    private static void require(boolean passed, String label) {
+        if (!passed) throw new AssertionError(label);
+    }
+
+    private PhoneAccessoriesTest() {}
+}

@@ -46,7 +46,7 @@ public abstract class AnvilMixin extends AbstractContainerScreen<AnvilMenu> {
         int columns=Math.max(3,Math.min(6,(width-x-4)/24)),w=columns*24;
         vaporworks$anchorX=x;vaporworks$anchorY=y;
         int rows=height>=330?4:2,gridHeight=rows*24,controls=y+46+gridHeight;
-        vaporworks$toggle=addRenderableWidget(Button.builder(Component.literal("VaperWorks >"),b->{vaporworks$open=!vaporworks$open;vaporworks$refresh();}).bounds(x,y,w,18).build());
+        vaporworks$toggle=addRenderableWidget(Button.builder(Component.literal("TurboMobile >"),b->{vaporworks$open=!vaporworks$open;vaporworks$refresh();}).bounds(x,y,w,18).build());
         vaporworks$search=addRenderableWidget(new EditBox(font,x,y+22,w,18,Component.literal("Поиск предмета")));
         vaporworks$search.setHint(Component.literal("Предметы: поиск"));
         for(int i=0;i<columns*rows;i++){
@@ -91,7 +91,7 @@ public abstract class AnvilMixin extends AbstractContainerScreen<AnvilMenu> {
     }
     @Unique private void vaporworks$refresh(){
         if(vaporworks$apply==null)return;var m=vaporworks$selected();
-        vaporworks$toggle.setMessage(Component.literal(vaporworks$open?"VaperWorks <":"VaperWorks >"));
+        vaporworks$toggle.setMessage(Component.literal(vaporworks$open?"TurboMobile <":"TurboMobile >"));
         for(var widget:vaporworks$panelWidgets)widget.visible=vaporworks$open;
         if(!vaporworks$open){vaporworks$search.setFocused(false);return;}
         int pages=Math.max(1,(vaporworks$models.size()+vaporworks$cells.size()-1)/vaporworks$cells.size());

@@ -87,8 +87,10 @@ record CallSceneFigureVisual(boolean handset, boolean invisible, Direction bed, 
             if (handset && model instanceof Player player) {
                 var phone = (HandsetAvatarState) avatar;
                 phone.vaporworks$setHandset(true);
-                phone.vaporworks$setHandsetModel(PhoneCallView.handset(player),
-                        CallHandsetVisual.extensionFor(player), CallHandsetVisual.unfoldedFor(player));
+                var handset = PhoneCallView.handset(player);
+                boolean unfolded = CallHandsetVisual.unfoldedFor(player);
+                phone.vaporworks$setHandsetModel(handset, CallHandsetVisual.extensionFor(player), unfolded,
+                        com.createfly.vaporworks.clientonly.PhoneAccessoryRender.handset(player, handset, unfolded));
             }
             if (flight != null || CallWorldCamera.gliding(model)) {
                 avatar.isFallFlying = true;

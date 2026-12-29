@@ -21,7 +21,7 @@ final class PhoneEffectSlider extends AbstractSliderButton {
         if(!visible||!active||!isMouseOver(x,y)||vertical==0)return false;
         setValue(value+vertical*.05);return true;
     }
-    @Override protected void updateMessage(){setMessage(Component.literal((vaporfx?"Эффекты VaperWorks · ":"Экранные эффекты · ")+Math.round(value*100)+"%"));}
+    @Override protected void updateMessage(){setMessage(Component.literal((vaporfx?"Эффекты TurboMobile · ":"Экранные эффекты · ")+Math.round(value*100)+"%"));}
     @Override protected void applyValue(){
         if(vaporfx){com.createfly.vaporworks.clientonly.VisualEffectSettings.set(value);return;}
         var mc=Minecraft.getInstance();mc.options.screenEffectScale().set(Math.round(value*100)/100d);mc.options.save();

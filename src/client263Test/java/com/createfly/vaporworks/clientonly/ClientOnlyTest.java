@@ -20,6 +20,8 @@ public final class ClientOnlyTest {
         UpdateFeedTest.run();
         PhotoMessagesTest.run();
         HoseCurveTest.run();
+        com.createfly.vaporworks.client.PhoneAccessoriesTest.run();
+        com.createfly.vaporworks.client.PhoneClockTest.run();
         for(String shape:List.of("cloud","ring","heart","spiral")){
             var points=SmokeShape.points(shape);check(points.size()==64,"Bounded smoke geometry");
             for(var point:points)check(Double.isFinite(point.x())&&Double.isFinite(point.y())&&Double.isFinite(point.z())&&Math.abs(point.x())<=1.2&&Math.abs(point.y())<=1.2&&Math.abs(point.z())<=1.2,"Finite bounded smoke point");

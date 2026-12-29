@@ -30,6 +30,7 @@ final class PhoneTheme {
     int homePages=1;
     int layoutRevision,widgetGridRevision;
     java.util.Set<String> installed=new java.util.LinkedHashSet<>();
+    com.createfly.vaporworks.PocketPet pocketPet;
     java.util.Map<String,Integer> records=new java.util.HashMap<>();int wallpaper=0;String customWallpaper="";
     String ownerName="";
     private transient String lastSaved="";

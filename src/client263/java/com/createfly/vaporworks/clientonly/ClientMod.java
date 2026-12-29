@@ -26,6 +26,7 @@ public final class ClientMod implements ClientModInitializer {
             });
         RelayClient.init();
         com.createfly.vaporworks.client.PhoneCallView.registerKey();
+        com.createfly.vaporworks.client.PhoneWallMount.register();
         ClientTickEvents.END_CLIENT_TICK.register(mc->{RelayClient.tick(mc);com.createfly.vaporworks.client.PhoneClient.tickCalls(mc);HookahMarkers.tick(mc);HookahHoses.tick(mc);ClientSmoke.tick(mc);ClientVisualToken.tick(mc);BoomboxAudio.tick(mc);BoomboxCarry.tick(mc);if(mc.level==null)BoomboxAudio.stopIfLoaded();});
         ClientLifecycleEvents.CLIENT_STOPPING.register(mc->{com.createfly.vaporworks.client.PhoneClient.shutdown();RelayClient.close();BoomboxAudio.stop();});
         ItemTooltipCallback.EVENT.register((stack,context,flag,lines)->{
@@ -46,7 +47,7 @@ public final class ClientMod implements ClientModInitializer {
                     lines.add(Component.literal("Экранные эффекты выключены: включи их в настройках доступности Minecraft"));
             }
         });
-        LOG.info("Vaporworks client-only: {} models, no server registries or custom Minecraft packets",Catalog.MODELS.size());
+        LOG.info("TurboMobile client-only: {} models, no server registries or custom Minecraft packets",Catalog.MODELS.size());
     }
     public static Catalog.Device device(ItemStack stack){
         Component name=stack.get(DataComponents.CUSTOM_NAME);var device=name==null?null:Catalog.parse(name.getString());return device==null||Catalog.external(device.model())||!Catalog.acceptsBase(device.model(),net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString())?null:device;

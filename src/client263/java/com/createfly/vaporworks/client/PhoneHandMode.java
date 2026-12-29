@@ -51,6 +51,10 @@ public final class PhoneHandMode {
         }
         while (bind.consumeClick()) {
             if (mc.gui.screen() != null || mc.player == null || mc.player.isSpectator() || !mc.player.isAlive()) continue;
+            if (PhoneWallMount.mounted() && !calling()) {
+                mc.gui.hud.setOverlayMessage(Component.literal("Телефон на стене · Y снять"), false);
+                continue;
+            }
             if (raised) {
                 lower();
                 continue;
@@ -84,7 +88,7 @@ public final class PhoneHandMode {
         page = Math.min(page, launcher.handPages() - 1);
     }
 
-    private static void lower() {
+    static void lower() {
         raised = false;
         launcher = null;
         launcherApps = List.of();
