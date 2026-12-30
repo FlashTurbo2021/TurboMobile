@@ -22,7 +22,7 @@ final class PhoneArcadeInput {
     }
 
     static boolean supports(PhoneGame game) {
-        return game.kind == PhoneGame.Kind.COURIER || game.kind == PhoneGame.Kind.BIRD || game.kind == PhoneGame.Kind.MARBLES;
+        return game.kind == PhoneGame.Kind.COURIER || game.kind == PhoneGame.Kind.BIRD || game.kind == PhoneGame.Kind.ORB_BURST;
     }
 
     boolean press(PhoneGame session, Bounds field, int pointerButton, double x, double y, boolean orbitMode) {
@@ -36,6 +36,7 @@ final class PhoneArcadeInput {
         swiped = false;
         orbit = orbitMode;
         if (session.kind == PhoneGame.Kind.BIRD) session.key(32);
+        if (session.orbBurst != null && !orbit) PhoneOrbBurstView.aim(session.orbBurst, field, x, y);
         return true;
     }
 
@@ -49,9 +50,9 @@ final class PhoneArcadeInput {
                 else game.courier.slide();
                 swiped = true;
             }
-            if (game.marbles != null) {
-                if (orbit) game.marbles.orbit((x - lastX) * .022, (y - lastY) * .009);
-                else game.marbles.tilt(dx / 41, dy / 41);
+            if (game.orbBurst != null) {
+                if (orbit) game.orbBurst.orbit((x - lastX) * .011, (y - lastY) * .007);
+                else PhoneOrbBurstView.aim(game.orbBurst, bounds, x, y);
             }
         }
         lastX = x;
@@ -65,12 +66,14 @@ final class PhoneArcadeInput {
             if (!game.courier.started()) game.courier.start();
             else game.courier.steer(Math.clamp((int) ((x - bounds.x()) * 3 / bounds.width()), 0, 2));
         }
+        if (game.orbBurst != null && !orbit && !game.paused && !game.over && bounds.contains(x, y)) {
+            game.orbBurst.fire();
+        }
         cancel();
         return true;
     }
 
     void cancel() {
-        if (game != null && game.marbles != null && !orbit) game.marbles.tilt(0, 0);
         game = null;
     }
 }

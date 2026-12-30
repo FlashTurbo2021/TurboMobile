@@ -3,38 +3,37 @@ package com.createfly.vaporworks.client;
 import com.createfly.vaporworks.PhoneArcadeRace;
 import com.createfly.vaporworks.PhoneCourier;
 import com.createfly.vaporworks.PhoneGame;
-import com.createfly.vaporworks.PhoneMarbles;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /** Scenes and onscreen cues for the pointer-controlled arcade games. */
 final class PhoneArcadeView {
     private static final PhoneArcadeScene CITY = new PhoneArcadeScene("courier");
-    private static final PhoneArcadeScene TRAY = new PhoneArcadeScene("marbles");
     private static final int LIGHT = 0xfff3f5ff;
     private static final int[] BUILDINGS = {0xffdd856d, 0xff7283b0, 0xff5b9c9b, 0xffcf90a0, 0xffe6b983};
-    private static final int[] BALLS = {0xfff29956, 0xff5bc4ff, 0xffc88aff};
-    private static final int[] STRIPES = {0xffffe8b3, 0xffb7fff2, 0xffffc5ef};
     private static final double WAVE_SPACING = 10;
 
     static void draw(GuiGraphicsExtractor graphics, PhoneGame game, PhoneArcadeInput.Bounds bounds, int record,
                      PhoneArcadeRace race, boolean orbit) {
         switch (game.kind) {
             case COURIER -> courier(graphics, bounds, game);
-            case MARBLES -> marbles(graphics, bounds, game);
+            case ORB_BURST -> PhoneOrbBurstView.draw(graphics, bounds, game.orbBurst, game.paused || game.over);
             case BIRD -> bird(graphics, bounds, game);
             default -> throw new IllegalArgumentException("No pointer arcade scene for " + game.kind);
         }
         int x = bounds.x(), y = bounds.y(), w = bounds.width(), h = bounds.height();
         int chipWidth = 82;
-        chip(graphics, x + 7, y + 7, chipWidth, game.marbles != null ? "Доставлено " + game.score + "/3" : "Счёт " + game.score);
-        if (game.marbles == null) {
+        if (game.orbBurst != null) {
+            chip(graphics, x + 7, y + 7, Math.min(116, w - chipWidth - 20), "Волна " + game.orbBurst.wave() + " · " + game.score);
+            chip(graphics, x + w - chipWidth - 7, y + 7, chipWidth, "Шары " + game.orbBurst.ammo());
+        } else {
+            chip(graphics, x + 7, y + 7, chipWidth, "Счёт " + game.score);
             String label = race == null ? "Рекорд " + Math.max(game.score, record) : race.secondsLeft() + " с";
             chip(graphics, x + w - chipWidth - 7, y + 7, chipWidth, label);
         }
         String controls = switch (game.kind) {
             case COURIER -> game.courier.started() ? "← полоса →     ↑ прыжок     ↓ подкат" : "Коснись трассы, чтобы начать";
-            case MARBLES -> orbit ? "Проведи, чтобы повернуть лабиринт" : "Наклони поле и закати шары в лунку";
+            case ORB_BURST -> orbit ? "Проведи, чтобы повернуть поле" : "Наведи и отпусти, чтобы запустить шар";
             case BIRD -> game.birdStarted ? "Касание · взмах" : "Коснись экрана для взлёта";
             default -> "";
         };
@@ -178,44 +177,6 @@ final class PhoneArcadeView {
             CITY.box(x+side*.17,ankle-.043,footZ+.06,.23,.13,.35,0xfffcf2d9);
             CITY.box(x+side*.36,lift+shoulder+.015,torsoZ-footZ*.49,.14,.33,.19,0xffffb46c);
         }
-    }
-
-    private static void marbles(GuiGraphicsExtractor g, PhoneArcadeInput.Bounds bounds, PhoneGame game) {
-        var marbles = game.marbles;
-        double pitch = marbles.viewPitch();
-        TRAY.start(0,(float) (Math.sin(pitch)*7.5),(float) (-Math.cos(pitch)*7.5),pitch,0xff51476b,0xff283a51,0xff29384a);
-        TRAY.sun(218,294,212,0xff52647c);
-        TRAY.board(marbles.yaw(),marbles.tiltX(),marbles.tiltZ());
-        double w = PhoneMarbles.HALF_WIDTH, h = PhoneMarbles.HALF_DEPTH;
-        TRAY.box(0,-.35,0,2*w+.42,.32,2*h+.44,0xff26364e);
-        TRAY.box(0,-.15,0,2*w+.28,.15,2*h+.32,0xff445c6f);
-        for (int row = 0; row < 8; row++) for (int col = 0; col < 7; col++) {
-            TRAY.ground(col*2*w/7-w,.003,row*2*h/8-h,(col+1)*2*w/7-w,(row+1)*2*h/8-h,
-                    ((row+col)&1)==0?0xff4f777e:0xff4b717a);
-        }
-        for (int side : new int[]{-1,1}) {
-            TRAY.box(w*side,.0,0,.19,.32,2*h+.17,0xff8e699a);
-            TRAY.box(0,.0,h*side,2*w+.17,.32,.19,0xff8e699a);
-            TRAY.box(w*side,.325,0,.07,.025,2*h+.09,0xffcf9ab7);
-            TRAY.box(0,.325,h*side,2*w+.09,.025,.07,0xffcf9ab7);
-        }
-        double gx = PhoneMarbles.GOAL_X, gz = PhoneMarbles.GOAL_Z;
-        TRAY.cylinder(gx,.005,gz,.50,.032,0xff253b5a);
-        TRAY.ring(gx,.039,gz,.48,.56,0xff81efd2);
-        TRAY.ring(gx,.040,gz,.21,.23,0xff5f968f);
-        for (var peg : marbles.pegs()) {
-            TRAY.cylinder(peg.x(),0,peg.z(),peg.radius(),.26,0xffcb896d);
-            TRAY.cylinder(peg.x(),.259,peg.z(),peg.radius()*.86,.075,0xffffc192);
-            TRAY.ring(peg.x(),.336,peg.z(),peg.radius()*.51,peg.radius()*.60,0xff946883);
-        }
-        double fraction = marbles.fraction(game.paused || game.over);
-        for (var ball : marbles.marbles()) {
-            if (ball.home()) continue;
-            double x = ball.x(fraction), z = ball.z(fraction);
-            TRAY.cylinder(x,.006,z,PhoneMarbles.RADIUS*1.04,.002,0xff385963);
-            TRAY.sphere(x,PhoneMarbles.RADIUS+.012,z,PhoneMarbles.RADIUS,ball.roll(),BALLS[ball.color()],STRIPES[ball.color()]);
-        }
-        TRAY.draw(g,bounds);
     }
 
     private static void bird(GuiGraphicsExtractor g, PhoneArcadeInput.Bounds b, PhoneGame game) {

@@ -4,13 +4,13 @@ import java.util.*;
 
 /** Pure local game rules. No network, economy, or world state. */
 public final class PhoneGame {
-    public enum Kind { BLOCK, TETRIS, SNAKE, MINES, MERGE, SUDOKU, DINO, BIRD, MARBLES, COURIER }
+    public enum Kind { BLOCK, TETRIS, SNAKE, MINES, MERGE, SUDOKU, DINO, BIRD, ORB_BURST, COURIER }
     public static final String[] IDS={"blockblast","tetris","snake","mines","2048","sudoku","dino","bird","bubbles","courier"};
-    public static final String[] TITLES={"Блоки","Тетрис","Змейка","Сапёр","2048","Судоку","Динозаврик","Полёт стрижа","Лабиринт 3D","Неоновый курьер"};
+    public static final String[] TITLES={"Блоки","Тетрис","Змейка","Сапёр","2048","Судоку","Динозаврик","Полёт стрижа","Шаровой залп","Неоновый курьер"};
     public final Kind kind;
     public final PhoneDino dino;
     public final PhoneCourier courier;
-    public final PhoneMarbles marbles;
+    public final PhoneOrbBurst orbBurst;
     public final int width,height;
     public final int[][] board;
     public final boolean[][] opened,flags;
@@ -53,10 +53,10 @@ public final class PhoneGame {
     public PhoneGame(Kind kind,Random random){
         this.kind=kind;this.random=random;dino=kind==Kind.DINO?new PhoneDino(random):null;
         courier=kind==Kind.COURIER?new PhoneCourier(random):null;
-        marbles=kind==Kind.MARBLES?new PhoneMarbles(random):null;
+        orbBurst = kind == Kind.ORB_BURST ? new PhoneOrbBurst(random) : null;
         if (kind == Kind.BIRD) nextGateY = PhoneArcade.nextGap(random);
-        width=switch(kind){case BLOCK->8;case TETRIS->10;case SNAKE->12;case MINES->9;case MERGE->4;case SUDOKU->9;case DINO,BIRD->10;case MARBLES,COURIER->3;};
-        height=switch(kind){case BLOCK->8;case TETRIS,SNAKE->18;case MINES->12;case MERGE->4;case SUDOKU->9;case DINO,BIRD->9;case MARBLES,COURIER->1;};
+        width=switch(kind){case BLOCK->8;case TETRIS->10;case SNAKE->12;case MINES->9;case MERGE->4;case SUDOKU->9;case DINO,BIRD->10;case ORB_BURST,COURIER->3;};
+        height=switch(kind){case BLOCK->8;case TETRIS,SNAKE->18;case MINES->12;case MERGE->4;case SUDOKU->9;case DINO,BIRD->9;case ORB_BURST,COURIER->1;};
         board=new int[height][width];opened=new boolean[height][width];flags=new boolean[height][width];
         if(kind==Kind.MERGE){mergeSpawn();mergeSpawn();}
         if(kind==Kind.SUDOKU)sudokuStart();
@@ -69,7 +69,11 @@ public final class PhoneGame {
         if(kind==Kind.DINO){dino.tick();score=dino.score;over=dino.over;}
         if(kind==Kind.BIRD)PhoneArcade.birdTick(this,random);
         if(kind==Kind.COURIER){courier.tick();score=courier.score();over=courier.crashed();}
-        if(kind==Kind.MARBLES){marbles.tick();score=marbles.score();over=won=marbles.won();}
+        if (orbBurst != null) {
+            orbBurst.tick();
+            score = orbBurst.score();
+            over = orbBurst.over();
+        }
         if(kind==Kind.SNAKE&&clock%4==0)stepSnake();
         if(kind==Kind.TETRIS&&clock%Math.max(3,15-lines/4)==0)drop();
     }
@@ -84,12 +88,10 @@ public final class PhoneGame {
             if(key==264||key==83)courier.slide();
             if(key==32||key==257||key==335){if(courier.started())courier.jump();else courier.start();}
         }
-        if(kind==Kind.MARBLES){
-            if(key==263||key==65)marbles.tilt(-1,0);
-            if(key==262||key==68)marbles.tilt(1,0);
-            if(key==265||key==87)marbles.tilt(0,-1);
-            if(key==264||key==83)marbles.tilt(0,1);
-            if(key==32)marbles.tilt(0,0);
+        if (orbBurst != null) {
+            if (key == 263 || key == 65) orbBurst.steer(-.075);
+            if (key == 262 || key == 68) orbBurst.steer(.075);
+            if (key == 32 || key == 257 || key == 335) orbBurst.fire();
         }
         if(kind==Kind.SUDOKU){if(key>=321&&key<=329)key-=272;if(key==320)key=48;if(key>=49&&key<=57)sudokuEnter(key-48);if(key==48||key==259||key==261)sudokuEnter(0);if(key==263||key==65)sudokuX=Math.max(0,sudokuX-1);if(key==262||key==68)sudokuX=Math.min(8,sudokuX+1);if(key==265||key==87)sudokuY=Math.max(0,sudokuY-1);if(key==264||key==83)sudokuY=Math.min(8,sudokuY+1);}
         if(kind==Kind.MERGE){if(key==263||key==65)mergeMove(0);if(key==262||key==68)mergeMove(1);if(key==265||key==87)mergeMove(2);if(key==264||key==83)mergeMove(3);}

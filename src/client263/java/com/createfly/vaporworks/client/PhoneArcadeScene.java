@@ -49,8 +49,16 @@ final class PhoneArcadeScene {
         }
     }
 
-    void board(double yaw, double tiltX, double tiltZ) {
-        model.rotationY((float) yaw).rotateX((float) tiltZ).rotateZ((float) -tiltX);
+    void rotateBoard(double yaw) { model.rotationY((float) yaw); }
+
+    static Vector3f pointOnBoard(double u, double v, double height, double pitch, double yaw, double distance) {
+        double cos = Math.cos(pitch), sin = Math.sin(pitch);
+        double x = (u - .5) * WIDTH / LEN;
+        double heightInView = (.5 - v) * HEIGHT / LEN;
+        double depth = heightInView * sin + cos;
+        double length = (height - distance * sin) / (heightInView * cos - sin);
+        return new Vector3f((float)(x * length), (float)height, (float)(depth * length - distance * cos))
+                .rotateY((float)-yaw);
     }
 
     void sun(int x, int y, int radius, int color) {

@@ -74,10 +74,10 @@ final class TurboMobileFeatureVerification {
     private float runSwing, airborneLift;
     private ItemStack heldFixture;
     private float foldLift, swingBefore;
-    private double marbleStart;
+    private int orbShots, orbTargets;
 
     private enum Step {
-        START, ARCADE_COURIER, ARCADE_JUMP, ARCADE_SLIDE, ARCADE_ORBIT, ARCADE_TILT, ARCADE_BIRD, ARCADE_PET,
+        START, ARCADE_COURIER, ARCADE_JUMP, ARCADE_SLIDE, ARCADE_ORBIT, ARCADE_AIM, ARCADE_BLAST, ARCADE_BIRD, ARCADE_PET,
         MARKUP_START, MARKUP, SHARED_PHOTO, CAMERA, CAMERA_PHOTO, CAMERA_VIDEO, CAMERA_FILE,
         ACCESSORY_GHOST, ACCESSORY_OVERLAP, ACCESSORIES,
         ACCESSORIES_OPEN, TRACK_READY, WALK, SPRINT, STILL, JUMP, LAND, HANDSET, LOWERED_WALK,
@@ -91,7 +91,8 @@ final class TurboMobileFeatureVerification {
     }
 
     String result() {
-        return "FlashTurbo2021 metadata, solo and friend courier controls, courier tap, lane swipes, jump and slide, marble orbit and tilt, solo swift, "
+        return "FlashTurbo2021 metadata, solo and friend courier controls, courier tap, lane swipes, jump and slide, "
+                + "offline orb arena, orbit, aim and release, chain bursts, solo swift, "
                 + "Tamagotchi shell button; rounded baked shells for all 14 phones, 35 catalog meshes, six melon designs, "
                 + "phone and accessory paint, orbit, pan, zoom, fold, "
                 + "mesh placement preview, alignment, blocked overlap and glass, vanilla melon block and slice quads, "
@@ -182,29 +183,44 @@ final class TurboMobileFeatureVerification {
             }
             case ARCADE_ORBIT -> {
                 if (ticks < 7) return false;
-                var tray = arcade().marbles;
-                double yaw = tray.yaw(), pitch = tray.viewPitch();
-                clickControl("Наклон");
-                arcadeSwipe(32,14);
-                require(tray.yaw() > yaw + .5 && tray.viewPitch() > pitch + .08,
-                        "pointer orbits the 3D tray");
-                clickControl("Вращение");
-                marbleStart = tray.marbles().get(1).x(1);
-                var start = arcadePointer(0,0);
-                phone.mouseClicked(start,false);
-                phone.mouseDragged(arcadePointer(51,0),51,0);
-                next(Step.ARCADE_TILT);
+                var board = arcade().orbBurst;
+                double yaw = board.yaw(), pitch = board.pitch();
+                orbShots = board.ammo();
+                orbTargets = board.targets().size();
+                clickControl("Прицел");
+                arcadeSwipe(56,24);
+                require(board.yaw() > yaw + .30 && board.pitch() > pitch + .08 && !board.flying() && board.ammo() == orbShots,
+                        "pointer orbits the 3D arena without spending a shot");
+                capture = "turbomobile-orb-arena.png";
+                next(Step.ARCADE_AIM);
             }
-            case ARCADE_TILT -> {
-                if (ticks < 10) return false;
-                if (ticks == 10) {
-                    var tray = arcade().marbles;
-                    require(tray.marbles().get(1).x(1) > marbleStart + .05 && tray.tiltX() > .1,
-                            "drag tilts the field and rolls a sphere");
-                    phone.mouseReleased(arcadePointer(51,0));
-                    capture = "turbomobile-marbles.png";
+            case ARCADE_AIM -> {
+                if (capture != null) return false;
+                arcadeSwipe(-56,-24);
+                clickControl("Вращение");
+                var start = arcadePointer(-39,12);
+                var center = arcadePointer(0,0);
+                require(phone.mouseClicked(start,false) && arcade().orbBurst.angle() < -.20, "touch points the launcher");
+                require(phone.mouseDragged(center,center.x() - start.x(),center.y() - start.y()), "drag updates the trajectory");
+                require(Math.abs(arcade().orbBurst.angle()) < .03 && !arcade().orbBurst.flying(), "aim drag waits for release");
+                capture = "turbomobile-orb-aim.png";
+                next(Step.ARCADE_BLAST);
+            }
+            case ARCADE_BLAST -> {
+                var board = arcade().orbBurst;
+                if (board.ammo() == orbShots) {
+                    if (capture != null) return false;
+                    require(phone.mouseReleased(arcadePointer(0,0)) && board.flying() && board.ammo() == orbShots - 1,
+                            "releasing the pointer launches an orb");
                     return false;
                 }
+                if (board.bursts().isEmpty()) return false;
+                require(board.targets().size() <= orbTargets - 3 && arcade().score >= 300, "a direct hit bursts neighboring spheres");
+                if (ticks < 10) {
+                    capture = "turbomobile-orb-burst.png";
+                    return false;
+                }
+                if (capture != null) return false;
                 launchArcade("game_bird");
                 next(Step.ARCADE_BIRD);
             }

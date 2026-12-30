@@ -25,6 +25,7 @@ final class PhoneAppIcons {
             String art = switch (icon) {
                 case "courierrace" -> "courier";
                 case "petroom" -> "pocketpet";
+                case "bubbles" -> "orb_burst";
                 default -> icon;
             };
             boolean mono = PhoneButton.monochromeIcons;

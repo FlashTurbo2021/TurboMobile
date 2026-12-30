@@ -7,34 +7,61 @@ public final class PhoneGameTest {
     private static void checkArcade() {
         check(PhoneGame.IDS.length == PhoneGame.Kind.values().length && PhoneGame.IDS.length == PhoneGame.TITLES.length
                 && !Arrays.asList(PhoneGame.IDS).contains("match3"), "Arcade catalog matches the supported applications");
-        var maze = new PhoneGame(PhoneGame.Kind.MARBLES, new Random(13));
-        var tray = maze.marbles;
-        var ball = tray.marbles().get(1);
-        double start = ball.x(1);
-        maze.tick();
-        check(ball.x(1) == start && tray.score() == 0, "Level tray waits without moving the marbles");
-        tray.orbit(.15, .16); // Face the tray squarely before tilting screen-right.
-        check(Math.abs(tray.yaw()) < 1e-8 && tray.viewPitch() > 1, "Orbit changes both axes");
-        tray.tilt(1,0);
-        for (int i = 0; i < 12; i++) maze.tick();
-        check(ball.x(1) > start + .15 && Math.abs(ball.roll().z()) > .05, "Gravity moves and rolls the marble");
-        for (int i = 0; i < 120; i++) maze.tick();
-        for (var marble : tray.marbles()) check(Math.abs(marble.x(1)) <= PhoneMarbles.HALF_WIDTH - PhoneMarbles.RADIUS,
-                "The walls retain moving marbles");
-        tray.tilt(0,0);
-        for (int i = 0; i < 80; i++) maze.tick();
-        check(Math.abs(tray.tiltX()) < 1e-6, "Releasing the tilt returns to level");
+        var launcher = new PhoneGame(PhoneGame.Kind.ORB_BURST, new Random(13));
+        var board = launcher.orbBurst;
+        int shots = board.ammo(), targets = board.targets().size();
+        launcher.tick();
+        check(!board.flying() && board.ammo() == shots && board.score() == 0, "The arena waits for a release");
+        check(board.guide().size() == 2 && board.guide().getLast().z() < .10, "The guide ends on the first target");
+        launcher.key(32);
+        check(board.flying() && board.ammo() == shots - 1 && !board.fire(), "A launch consumes exactly one shot");
+        launcher.key(80);
+        var waiting = board.projectile(1);
+        launcher.tick();
+        check(board.projectile(1).equals(waiting), "Pausing freezes a launched orb");
+        launcher.key(80);
+        for (int i = 0; i < 12 && board.flying(); i++) launcher.tick();
+        check(!board.flying() && board.targets().size() < targets - 1 && board.bursts().size() == targets - board.targets().size()
+                && launcher.score > 100, "A charged target starts a chain and scores each burst");
+        while (!board.targets().isEmpty() && board.wave() == 1) {
+            var nearest = board.targets().getFirst().position();
+            board.aim(nearest.x(), nearest.z());
+            check(board.fire(), "There is a shot for every remaining target in the first wave");
+            for (int i = 0; i < 24 && board.flying(); i++) launcher.tick();
+        }
+        for (int i = 0; i < PhoneOrbBurst.BURST_TICKS; i++) launcher.tick();
+        check(board.wave() == 2 && board.ammo() > 0 && !board.targets().isEmpty(), "Clearing the board refills the launcher for the next wave");
 
-        var goal = new PhoneMarbles(new Random(5));
-        goal.orbit(.15, 0);
-        goal.tilt(1,0);
-        for (int i = 0; i < 90; i++) goal.tick();
-        goal.tilt(0,1);
-        for (int i = 0; i < 90; i++) goal.tick();
-        goal.tilt(-1,-.28);
-        for (int i = 0; i < 120; i++) goal.tick();
-        check(goal.score() > 0 && goal.score() == goal.marbles().stream().filter(PhoneMarbles.Marble::home).count(),
-                "Rolling a marble to the goal counts it once");
+        var bank = new PhoneOrbBurst(new Random(2));
+        bank.steer(1.05);
+        double wall = PhoneOrbBurst.HALF_WIDTH - PhoneOrbBurst.SHOT_RADIUS;
+        check(bank.guide().size() > 2 && Math.abs(bank.guide().get(1).x() - wall) < 1e-6, "The guide predicts a bank off the rim");
+        bank.fire();
+        boolean rebounded = false;
+        double last = 0, interpolatedEdge = 0;
+        for (int i = 0; i < 24 && bank.flying(); i++) {
+            bank.tick();
+            var moving = bank.projectile(1);
+            if (moving == null) break;
+            check(Math.abs(moving.x()) <= wall + 1e-6, "The live shot stays inside the rim");
+            for (int sample = 0; sample <= 16; sample++) {
+                interpolatedEdge = Math.max(interpolatedEdge, bank.projectile(sample / 16.0).x());
+            }
+            rebounded |= moving.x() < last;
+            last = moving.x();
+        }
+        check(rebounded && !bank.flying(), "The live shot ricochets and finishes");
+        check(interpolatedEdge > wall - .03 && interpolatedEdge <= wall, "The animated shot reaches the rim during a ricochet");
+
+        var miss = new PhoneGame(PhoneGame.Kind.ORB_BURST, new Random(2));
+        miss.orbBurst.steer(.82);
+        int spare = miss.orbBurst.ammo();
+        for (int shot = 0; shot < spare; shot++) {
+            miss.key(32);
+            for (int i = 0; i < 24 && miss.orbBurst.flying(); i++) miss.tick();
+        }
+        check(miss.over && miss.score == 0 && miss.orbBurst.targets().size() == targets && !miss.orbBurst.fire(),
+                "Missing spends an orb. A player out of orbs cannot launch again");
 
         var bird = new PhoneGame(PhoneGame.Kind.BIRD, new Random(14));
         double altitude = bird.birdY;

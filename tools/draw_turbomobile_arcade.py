@@ -140,6 +140,26 @@ def marbles(c, g):
         g.oval((x - d // 2, y - d // 2, x - d // 5, y - d // 5), (0, 0, 0, 0))
 
 
+def orb_burst(c, g):
+    shards = [
+        [(161, 41), (175, 19), (183, 41), (171, 53)],
+        [(192, 68), (215, 54), (229, 71), (204, 83)],
+        [(192, 108), (226, 114), (213, 135), (195, 126)],
+        [(163, 128), (185, 143), (176, 171), (158, 150)],
+        [(126, 62), (111, 40), (136, 34), (143, 57)],
+    ]
+    for i, shard in enumerate(shards):
+        c.polygon(shard, ('#f7cb80', '#fa94b3', '#d2adff')[i % 3])
+        g.polygon(shard, 'white')
+    trail = [(31, 205), (46, 159), (95, 117), (141, 85), (135, 120), (99, 164)]
+    c.polygon(trail, '#32899c')
+    c.line([(40, 206), (86, 155), (146, 98)], '#88ede0', 11)
+    c.gradient('oval', (93, 49, 176, 134), ('#efffff', '#76ead6', '#3288ab'))
+    c.oval((110, 64, 129, 83), '#f9fff1')
+    g.line([(40, 206), (86, 155), (146, 98)], 'white', 18)
+    g.oval((93, 49, 176, 134), 'white')
+
+
 def bird(c, g, sprite):
     c.oval((149, 43, 223, 117), '#ffe0a6')
     c.polygon([(5, 194), (52, 141), (90, 177), (157, 141), (249, 183), (249, 206), (228, 223), (30, 223)], '#73699a')
@@ -241,7 +261,7 @@ def render(folder, author=False):
     tiles = {
         'courier': ('#f2a0a9', '#544378') if author else ('#7d88d0', '#383a77'),
         'pocketpet': ('#9160a7', '#423054') if author else ('#517f9c', '#2c426e'),
-        'bubbles': ('#53628c', '#244463'), 'bird': ('#8899cf', '#d598a1'),
+        'bubbles': ('#53628c', '#244463'), 'orb_burst': ('#41356a', '#172b4e'), 'bird': ('#8899cf', '#d598a1'),
         'tictactoe': ('#5874ab', '#353155'), 'battleship': ('#4586a8', '#224c77'),
         'chess': ('#8f658e', '#4b365f'), 'colorcards': ('#6763aa', '#344673'),
         'four': ('#657cae', '#3c487b'), 'twitch': ('#9759e3', '#5326a2'), 'kick': ('#28353a', '#121a20'),
@@ -258,6 +278,8 @@ def render(folder, author=False):
             bird(c, g, sprite)
         elif name == 'bubbles':
             marbles(c, g)
+        elif name == 'orb_burst':
+            orb_burst(c, g)
         elif name in {'twitch', 'kick'}:
             streaming(c, g, name)
         else:

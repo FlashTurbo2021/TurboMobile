@@ -595,7 +595,7 @@ public final class PhoneScreen extends Screen {
     private static final int[] GAME_COLORS={0xff6d7cf6,0xffb16aee,0xff39b98b,0xffec9c42,0xffd5a548,0xff658fc8,0xff4caa82,0xff33678d,0xff167780,0xff624180};
     private boolean gameOpen(){return app.startsWith("game_")&&game!=null;}
     private final PhoneArcadeInput arcadeInput = new PhoneArcadeInput();
-    private boolean marbleOrbit;
+    private boolean orbOrbit;
     private PhoneArcadeRace race;
     private String raceMatchId = "";
     private int raceScore = -1;
@@ -603,7 +603,7 @@ public final class PhoneScreen extends Screen {
     private void launchGame(int i){
         if (i < 0 || i >= PhoneGame.IDS.length) return;
         arcadeInput.cancel();
-        marbleOrbit = false;
+        orbOrbit = false;
         race=null;
         game=new PhoneGame(PhoneGame.Kind.values()[i]);
         go("game_"+PhoneGame.IDS[i]);
@@ -2343,10 +2343,10 @@ public final class PhoneScreen extends Screen {
                     button("На главный экран",left+pw/2-76,dialogY+96,152,26,()->go("home"));
                     break;
                 }
-                if (game.kind == PhoneGame.Kind.MARBLES) {
-                    button(marbleOrbit ? "Вращение" : "Наклон", x, top+ph-52, (w-6)/2, 29, () -> {
+                if (game.kind == PhoneGame.Kind.ORB_BURST) {
+                    button(orbOrbit ? "Вращение" : "Прицел", x, top+ph-52, (w-6)/2, 29, () -> {
                         arcadeInput.cancel();
-                        marbleOrbit = !marbleOrbit;
+                        orbOrbit = !orbOrbit;
                         rebuildWidgets();
                     });
                     button("Пауза", x+(w+6)/2, top+ph-52, (w-6)/2, 29, () -> {
@@ -2367,8 +2367,8 @@ public final class PhoneScreen extends Screen {
                     case SUDOKU -> "ЛКМ: клетка · цифры 1–9: ввод · 0/Backspace/ПКМ: стереть · стрелки: выбор · P: пауза";
                     case DINO -> "Пробел / ↑ / W / ЛКМ: прыжок · отпусти раньше: короткий прыжок · ↓ / S: присесть · P: пауза";
                     case BIRD -> "Пробел, ↑ или ЛКМ: взмах · P: пауза";
-                    case MARBLES -> "Тяни, чтобы наклонить лабиринт. Кнопка режима переключает на вращение.";
                     case COURIER -> "Коснись трассы для старта. Свайп вбок — полоса, вверх — прыжок, вниз — подкат.";
+                    case ORB_BURST -> "Проведи по полю, чтобы прицелиться. Отпусти, чтобы запустить шар.";
                     case BLOCK -> "Перетащи фигуру снизу на поле мышью · P: пауза";
                 }));
                 button("Пауза",x+102,top+ph-45,102,23,()->{game.paused=true;rebuildWidgets();});
@@ -3235,7 +3235,7 @@ public final class PhoneScreen extends Screen {
         }
         return menuKey(event);
     }
-    @Override public boolean keyReleased(KeyEvent event){if(hardware!=null)hardware.physical(event.key(),false);if(theme.bricked)return true;if(gameOpen()&&game.marbles!=null&&(event.key()>=262&&event.key()<=265||"WASD".indexOf(event.key())>=0))game.marbles.tilt(0,0);if(gameOpen()&&game.kind==PhoneGame.Kind.DINO){if(event.key()==InputConstants.KEY_SPACE||event.key()==InputConstants.KEY_UP||event.key()==InputConstants.KEY_W)game.dino.releaseJump();if(event.key()==InputConstants.KEY_DOWN||event.key()==InputConstants.KEY_S)game.dino.duck(false);}if(webOpen()&&webFocus){browser.key(webKey(event.key()),webMods(event.modifiers()),false);return true;}if(app.equals("doom")&&doom!=null){doom.key(PhoneDoom.scan(event.key()),false);return true;}return super.keyReleased(event);}
+    @Override public boolean keyReleased(KeyEvent event){if(hardware!=null)hardware.physical(event.key(),false);if(theme.bricked)return true;if(gameOpen()&&game.kind==PhoneGame.Kind.DINO){if(event.key()==InputConstants.KEY_SPACE||event.key()==InputConstants.KEY_UP||event.key()==InputConstants.KEY_W)game.dino.releaseJump();if(event.key()==InputConstants.KEY_DOWN||event.key()==InputConstants.KEY_S)game.dino.duck(false);}if(webOpen()&&webFocus){browser.key(webKey(event.key()),webMods(event.modifiers()),false);return true;}if(app.equals("doom")&&doom!=null){doom.key(PhoneDoom.scan(event.key()),false);return true;}return super.keyReleased(event);}
     @Override public void onClose(){closeWorldPhoto();cancelCamera();cancelVoice();stopAudio();webTextFocus(false);if(browser!=null){browser.detach();browser=null;}if(closingAt==0){if(doomMouse)doomCapture(false);if(doom!=null){doom.close();doom=null;}closingHinge=fromHand?0:handsetHinge();closingAt=System.currentTimeMillis();}}
 
     @Override public void tick(){
@@ -3300,7 +3300,7 @@ public final class PhoneScreen extends Screen {
             else { race.tick(); arcadeEnd(); }
             if(gameDialogState!=(game.over?2:game.paused?1:0)){arcadeInput.cancel();blockDragging=false;rebuildWidgets();}
             String id=app.equals("game_dino")?"dino_obstacles":app.substring(5);
-            if(game.marbles==null&&game.score>theme.records.getOrDefault(id,0)){theme.records.put(id,game.score);theme.save();}
+            if(game.score>theme.records.getOrDefault(id,0)){theme.records.put(id,game.score);theme.save();}
         }
 
         if(minecraft.player==null||!minecraft.player.isAlive()||!(laptopFrame!=null?framedLaptopAvailable():PhoneCallView.phoneGui()||PhoneHandMode.raised()&&!PhoneHandMode.findPhone(minecraft).isEmpty()||PhoneClient.isPhone(minecraft.player.getMainHandItem())||PhoneClient.isPhone(minecraft.player.getOffhandItem()))){onClose();return;}
@@ -3742,7 +3742,7 @@ public final class PhoneScreen extends Screen {
                 int record = theme.records.getOrDefault(app.equals("game_dino") ? "dino_obstacles" : app.substring(5), 0);
                 if (game != null && PhoneArcadeInput.supports(game)) {
                     var bounds = PhoneArcadeInput.bounds(left, top, pw, ph);
-                    PhoneArcadeView.draw(g, game, bounds, record, race, marbleOrbit);
+                    PhoneArcadeView.draw(g, game, bounds, record, race, orbOrbit);
                     PhoneGamesView.dialog(g, game, left+(pw-236)/2, top);
                 } else if (game != null) PhoneGamesView.draw(g, game, left+(pw-236)/2, top, record, theme);
             }
@@ -4205,9 +4205,9 @@ public final class PhoneScreen extends Screen {
         if(gameOpen()&&comms.phase().equals("idle")&&!game.over&&!game.paused){
             int gameLeft=left+(pw-236)/2;
             boolean primary = e.button() == InputConstants.MOUSE_BUTTON_LEFT;
-            boolean rotate = game.marbles != null && e.button() == InputConstants.MOUSE_BUTTON_RIGHT;
+            boolean rotate = game.orbBurst != null && e.button() == InputConstants.MOUSE_BUTTON_RIGHT;
             if ((primary || rotate) && arcadeInput.press(game, PhoneArcadeInput.bounds(left, top, pw, ph),
-                    e.button(), xx, yy, marbleOrbit || rotate)) return true;
+                    e.button(), xx, yy, orbOrbit || rotate)) return true;
             if(game.kind==PhoneGame.Kind.DINO&&e.button()==InputConstants.MOUSE_BUTTON_LEFT&&xx>=gameLeft+16&&xx<=gameLeft+220&&yy>=top+110&&yy<top+370){game.key(32);return true;}
             if(game.kind==PhoneGame.Kind.BLOCK&&!game.over&&!game.paused){for(int i=0;i<3;i++)if(xx>=gameLeft+17+i*68&&xx<gameLeft+75+i*68&&yy>=top+337&&yy<top+382&&game.tray[i]!=null){game.selected=i;blockDragging=true;blockX=xx;blockY=yy;return true;}}
             int c=PhoneGamesView.cell(game),bx=PhoneGamesView.bx(game,gameLeft),by=PhoneGamesView.by(top);

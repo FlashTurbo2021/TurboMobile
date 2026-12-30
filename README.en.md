@@ -31,7 +31,8 @@ In 26.3, right-click with a phone in either hand to raise it. Choose an app with
 - **G** previews a mount on the side of a solid block. Press **G** again or click to attach the phone. Aim at the live viewfinder to show the shutter, timer, and light controls. Click the shutter on the glass or press **R** to shoot. **Alt** or **Y** stops recording. Press **Y** when idle to take the phone off the wall.
 - **Ctrl+Shift+S** captures the phone screen. Draw on the screenshot and save it to the gallery or choose a MAX contact to share it. The **Clock** app has a timer and a stopwatch, with a Dynamic Island display on compatible phones.
 - Tap the track to start **Neon Courier**. Swipe sideways to change lanes, up to jump, or down to slide. Run solo or compare scores on the same course with a friend through MAX.
-- **Swift Flight** opens directly into a solo game. Tap to flap. In **Marble Maze 3D**, drag to tilt the tray and roll the marbles. The mode button switches dragging to camera orbit. Right-drag also orbits.
+- **Swift Flight** opens directly into a solo game. Tap to flap.
+- In **Orb Burst**, drag to aim and release to launch. Shots bounce off the side rails, and golden targets burst nearby orbs. Switch modes or right-drag to orbit the 3D board. The game works offline.
 - **Tamagotchi** has three shell buttons for feeding, playing, and resting. Choose the friend option to care for a shared pet. Tic-tac-toe, Battleship, Chess, and Color Cards also support play through MAX.
 - **Ideas** sends suggestions to the author's dashboard. Phone settings control your own Tab badge and other players' badges independently.
 
