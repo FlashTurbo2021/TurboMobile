@@ -15,7 +15,9 @@ import java.util.List;
 public record PhoneHandset(String model, Integer color, Integer caseColor) {
     public static final String MI_9T = "handset_014";
     public static final String MELON = "handset_015";
-    public static final String MODEL_NUMBER_PATTERN = "0(?:0[1-9]|1[0-5])";
+    public static final String NOTHING = "handset_016";
+    public static final int NOTHING_GRAY = 0x73767d;
+    public static final String MODEL_NUMBER_PATTERN = "0(?:0[1-9]|1[0-6])";
     public static final PhoneHandset DEFAULT = new PhoneHandset("handset_002", null, null);
 
     public static PhoneHandset local() {
@@ -37,7 +39,8 @@ public record PhoneHandset(String model, Integer color, Integer caseColor) {
     public ItemStack stack(String modelId) {
         var stack = new ItemStack(Items.IRON_INGOT);
         stack.set(DataComponents.ITEM_MODEL, Identifier.fromNamespaceAndPath("vaporworks", modelId));
-        List<Integer> colors = caseColor != null ? List.of(color != null ? color : 0xffffff, caseColor)
+        int defaultPaint = NOTHING.equals(model) ? NOTHING_GRAY : 0xffffff;
+        List<Integer> colors = caseColor != null ? List.of(color != null ? color : defaultPaint, caseColor)
                 : color != null ? List.of(color) : List.of();
         stack.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(List.of(), List.of(caseColor != null), List.of(), colors));
         return stack;

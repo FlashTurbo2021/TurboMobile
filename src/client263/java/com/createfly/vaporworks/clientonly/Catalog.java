@@ -51,6 +51,7 @@ public final class Catalog {
         if(MODELS.isEmpty()||FLAVORS.isEmpty())throw new IllegalArgumentException("Empty content catalog");
         addHandset(MODELS, lookup, PhoneHandset.MI_9T, "Mi 9T Pro", "Xiaomi Mi 9T Pro");
         addHandset(MODELS, lookup, PhoneHandset.MELON, "Арбузный телефон", "Melon Phone");
+        addHandset(MODELS, lookup, PhoneHandset.NOTHING, "Nothing Phone (2)", "Nothing Phone");
         Catalog.MODELS.clear();Catalog.MODELS.addAll(MODELS);
         Catalog.FLAVORS.clear();Catalog.FLAVORS.addAll(FLAVORS);
         Catalog.lookup.clear();Catalog.lookup.putAll(lookup);externalBases.clear();

@@ -61,7 +61,7 @@ final class HandsetShellGeometry {
                     textures.remove(Direction.UP);
                     if (first.faces().containsKey(Direction.DOWN)) textures.put(Direction.DOWN, first.faces().get(Direction.DOWN));
                     if (last.faces().containsKey(Direction.UP)) textures.put(Direction.UP, last.faces().get(Direction.UP));
-                    for (var face : List.of(Direction.NORTH, Direction.SOUTH)) {
+                    for (var face : HORIZONTAL) {
                         if (outlineTexture(textures.get(face))) textures.put(face, planarFace(group, face));
                     }
                 }

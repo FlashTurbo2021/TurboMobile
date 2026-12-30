@@ -19,7 +19,7 @@ final class PhoneStyle {
    default -> false;
   };
  }
- static int screenRadius(String device){return device.equals(PhoneHandset.MELON)?9:pixel(device)?35:device.equals("handset_013")?28:ios(device)?33:(device.equals("handset_007")||device.equals("handset_011"))?27:device.equals("handset_012")?25:device.equals("handset_006")?24:16;}
+ static int screenRadius(String device){return device.equals(PhoneHandset.MELON)?9:pixel(device)?35:device.equals("handset_013")||device.equals(PhoneHandset.NOTHING)?28:ios(device)?33:(device.equals("handset_007")||device.equals("handset_011"))?27:device.equals("handset_012")?25:device.equals("handset_006")?24:16;}
  static int radius(String device){return pixel(device)?16:ios(device)?10:device.equals("handset_006")?12:14;}
  static int settingsY(String device){return pixel(device)?92:ios(device)?77:device.equals("handset_006")?107:125;}
  static int gridY(String device,int h){return h-(pixel(device)?204:ios(device)?214:246)-2*rowStep(device);}

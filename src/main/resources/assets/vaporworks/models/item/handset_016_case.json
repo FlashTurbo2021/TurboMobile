@@ -1,0 +1,138 @@
+{
+  "textures": {
+    "particle": "vaporworks:item/handset_materials",
+    "rounded_case": "vaporworks:item/handset_materials"
+  },
+  "display": {
+    "gui": {
+      "rotation": [
+        20,
+        145,
+        -8
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.9,
+        0.9,
+        0.9
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        5,
+        0
+      ],
+      "scale": [
+        1.1,
+        1.1,
+        1.1
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        -0.8,
+        0.9,
+        -2.6
+      ],
+      "scale": [
+        0.49426,
+        0.49426,
+        0.49426
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        5,
+        68,
+        0
+      ],
+      "translation": [
+        0,
+        3,
+        1
+      ],
+      "scale": [
+        0.42772,
+        0.42772,
+        0.42772
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0.8,
+        0.9,
+        -2.6
+      ],
+      "scale": [
+        0.49426,
+        0.49426,
+        0.49426
+      ]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [
+        5,
+        68,
+        0
+      ],
+      "translation": [
+        0,
+        3,
+        1
+      ],
+      "scale": [
+        0.42772,
+        0.42772,
+        0.42772
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    }
+  },
+  "elements": [
+    {"name":"Open-back case bumper","from":[4.49482,-0.41669,7.58894],"to":[11.50518,-0.1568,8.40206],"faces":{"east":{"texture":"#rounded_case","uv":[12.14,8.14,15.86,11.86],"tintindex":0},"west":{"texture":"#rounded_case","uv":[12.14,8.14,15.86,11.86],"tintindex":0},"down":{"texture":"#rounded_case","uv":[12.14,8.14,15.86,11.86],"tintindex":0}}},
+    {"name":"Open-back case bumper","from":[4.1866,-0.1568,7.58894],"to":[11.8134,0.10308,8.40206],"faces":{"east":{"texture":"#rounded_case","uv":[12.14,8.14,15.86,11.86],"tintindex":0},"west":{"texture":"#rounded_case","uv":[12.14,8.14,15.86,11.86],"tintindex":0}}},
+    {"name":"Open-back case bumper","from":[4.03441,0.10308,7.58894],"to":[11.96559,0.36296,8.40206],"faces":{"east":{"texture":"#rounded_case","uv":[12.14,8.14,15.86,11.86],"tintindex":0},"west":{"texture":"#rounded_case","uv":[12.14,8.14,15.86,11.86],"tintindex":0}}},
+    {"name":"Open-back case bumper","from":[3.96671,0.36296,7.58894],"to":[12.03329,0.62285,8.40206],"faces":{"east":{"texture":"#rounded_case","uv":[12.14,8.14,15.86,11.86],"tintindex":0},"west":{"texture":"#rounded_case","uv":[12.14,8.14,15.86,11.86],"tintindex":0}}},
+    {"name":"Open-back case bumper","from":[3.95855,0.62285,7.58894],"to":[12.04145,15.37715,8.40206],"faces":{"east":{"texture":"#rounded_case","uv":[12.14,8.14,15.86,11.86],"tintindex":0},"west":{"texture":"#rounded_case","uv":[12.14,8.14,15.86,11.86],"tintindex":0}}},
+    {"name":"Open-back case bumper","from":[3.96671,15.37715,7.58894],"to":[12.03329,15.63704,8.40206],"faces":{"east":{"texture":"#rounded_case","uv":[12.14,8.14,15.86,11.86],"tintindex":0},"west":{"texture":"#rounded_case","uv":[12.14,8.14,15.86,11.86],"tintindex":0}}},
+    {"name":"Open-back case bumper","from":[4.03441,15.63704,7.58894],"to":[11.96559,15.89692,8.40206],"faces":{"east":{"texture":"#rounded_case","uv":[12.14,8.14,15.86,11.86],"tintindex":0},"west":{"texture":"#rounded_case","uv":[12.14,8.14,15.86,11.86],"tintindex":0}}},
+    {"name":"Open-back case bumper","from":[4.1866,15.89692,7.58894],"to":[11.8134,16.1568,8.40206],"faces":{"east":{"texture":"#rounded_case","uv":[12.14,8.14,15.86,11.86],"tintindex":0},"west":{"texture":"#rounded_case","uv":[12.14,8.14,15.86,11.86],"tintindex":0}}},
+    {"name":"Open-back case bumper","from":[4.49482,16.1568,7.58894],"to":[11.50518,16.41669,8.40206],"faces":{"east":{"texture":"#rounded_case","uv":[12.14,8.14,15.86,11.86],"tintindex":0},"west":{"texture":"#rounded_case","uv":[12.14,8.14,15.86,11.86],"tintindex":0},"up":{"texture":"#rounded_case","uv":[12.14,8.14,15.86,11.86],"tintindex":0}}}
+  ]
+}

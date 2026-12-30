@@ -87,7 +87,7 @@ final class TurboMobileFeatureVerification {
     private boolean openEditorCaptured;
 
     private static final List<String> HANDSET_GALLERY = List.of("001", "002", "003", "005", "006", "007",
-            "008", "008_open", "009", "009_open", "010", "010_open", "011", "012", "013", "014", "015");
+            "008", "008_open", "009", "009_open", "010", "010_open", "011", "012", "013", "014", "016", "015");
 
     private enum Step {
         START, LAUNCHER_GRID, LAUNCHER_CLOSE_GRID, LAUNCHER_DOCK, LAUNCHER_CLOSE_DOCK,
@@ -100,8 +100,9 @@ final class TurboMobileFeatureVerification {
         PREVIEW, MOUNTED, WALL_SHUTTER, WALL_CAPTURE, WALL_ARM, WALL_VIDEO, WALL_STOP, WALL_FILE, WALL_REMOVED,
         TOSS, RAISED_TOSS_READY, RAISED_TOSS, TOSS_MISS, SPIN, TRICK_DROP, SPIN_HELD, SPIN_RELEASE,
         FLIP_OPEN, FLIP_CLOSED, FLIP_REOPEN, PROP_INSPECT, PROP_RELEASE, PROP_TOSS, PROP_MISS, PROP_DROP,
-        F5_MI, F5_PRO, PRO_EDITOR, HANDSET_GALLERY, MELON_HELD, MELON_MENU, MELON_F5, F5_RETURN,
-        FLASHLIGHT_OFF, FLASHLIGHT_ON, FLASHLIGHT_FLOOR_OFF, FLASHLIGHT_FLOOR_ON, FLASHLIGHT_COMPARE
+        F5_MI, F5_PRO, PRO_EDITOR, HANDSET_GALLERY, MELON_EDGE, MELON_HELD, MELON_MENU, MELON_F5, F5_RETURN,
+        FLASHLIGHT_OFF, FLASHLIGHT_ON, FLASHLIGHT_FLOOR_OFF, FLASHLIGHT_FLOOR_ON, FLASHLIGHT_COMPARE,
+        NOTHING_NIGHT, NOTHING_NIGHT_CHECK
     }
 
     TurboMobileFeatureVerification(PhoneScreen phone) {
@@ -114,8 +115,9 @@ final class TurboMobileFeatureVerification {
                 + "solo and friend courier controls, courier tap, lane swipes, jump, slide and a roof landing, "
                 + "offline orb arena, orbit, aim and release, chain bursts, solo swift, "
                 + "Tamagotchi shell button; separate Pro and Max shells, registered displays, "
-                + "F5 sizes for all 15 phones and 207 props, moving hinges and the covered outer screens, "
-                + "Melon Phone with vanilla block textures, case bumper, live screen and square launcher, "
+                + "F5 sizes for all 16 phones and 207 props, moving hinges and the covered outer screens, "
+                + "Melon Phone with vanilla block textures and proportional edge UVs, case bumper, live screen and square launcher, "
+                + "Nothing Phone rear light guides at night and with its bumper, "
                 + PhoneAccessories.Design.CATALOG.size() + " catalog meshes, six melon designs, "
                 + "phone and accessory paint, orbit, pan, zoom, fold, "
                 + "mesh placement preview, alignment, blocked overlap and glass, vanilla melon block and slice quads, "
@@ -1003,8 +1005,21 @@ final class TurboMobileFeatureVerification {
                 var viewport = (PhoneAccessoryPreview) declared(PhoneAccessoryEditor.class, "viewport").get(editor);
                 if (viewport.folding()) return false;
                 capture = "turbomobile-handset-" + profile + ".png";
-                if (++shownHandset == HANDSET_GALLERY.size()) next(Step.MELON_HELD);
+                if (++shownHandset == HANDSET_GALLERY.size()) next(Step.MELON_EDGE);
                 else ticks = 0;
+            }
+            case MELON_EDGE -> {
+                if (capture != null) return false;
+                if (ticks == 1) {
+                    var viewport = (PhoneAccessoryPreview) declared(PhoneAccessoryEditor.class, "viewport")
+                            .get(client.gui.screen());
+                    viewport.side(false);
+                    viewport.orbit(-49, 6);
+                    viewport.zoom(.45);
+                }
+                if (ticks < 6) return false;
+                capture = "turbomobile-melon-edge.png";
+                next(Step.MELON_HELD);
             }
             case MELON_HELD -> {
                 if (capture != null) return false;
@@ -1109,6 +1124,48 @@ final class TurboMobileFeatureVerification {
                 require(skills.getAsJsonObject("TOSS").get("xp").getAsInt() == tossBefore.completed(true).completed(false).xp()
                         && skills.getAsJsonObject("SPIN").get("xp").getAsInt() == spinBefore.completed(false).xp(),
                         "independent trick skills persisted to disk");
+                next(Step.NOTHING_NIGHT);
+            }
+            case NOTHING_NIGHT -> {
+                var location = new Vec3(track.getX() + .5, track.getY() + 2.55, track.getZ() - 2.9);
+                if (ticks == 1) {
+                    equipInspectionStack(client, ItemStack.EMPTY);
+                    if (!client.gui.hud.isHidden()) client.gui.hud.toggle();
+                    var server = client.getSingleplayerServer();
+                    server.execute(() -> {
+                        var commands = server.getCommands();
+                        var sender = server.createCommandSourceStack().withSuppressedOutput();
+                        commands.performPrefixedCommand(sender, "time set midnight");
+                        String command = "summon minecraft:item_display %s %s %s ".formatted(location.x, location.y, location.z)
+                                + "{item:{id:\"minecraft:iron_ingot\",count:1,components:{\"minecraft:item_model\":\"vaporworks:handset_016\"}},"
+                                + "transformation:{scale:[2.45f,2.45f,2.45f],translation:[0f,0f,0f],"
+                                + "left_rotation:[0f,.9914f,0f,.1305f],right_rotation:[0f,0f,0f,1f]}}";
+                        commands.performPrefixedCommand(sender, command);
+                    });
+                }
+                look(client, location);
+                if (ticks < 22) return false;
+                capture = "turbomobile-nothing-night.png";
+                next(Step.NOTHING_NIGHT_CHECK);
+            }
+            case NOTHING_NIGHT_CHECK -> {
+                if (ticks < 6 || capture != null) return false;
+                var path = client.gameDirectory.toPath().resolve("verification-frames/screenshots/turbomobile-nothing-night.png");
+                if (!Files.isRegularFile(path)) return false;
+                var shot = ImageIO.read(path.toFile());
+                if (shot == null) return false;
+                int glass = shot.getRGB(shot.getWidth() / 2, shot.getHeight() * 47 / 100);
+                require((glass >> 16 & 255) < 80 && (glass >> 8 & 255) < 80,
+                        "the glass between the light guides stays dark at midnight");
+                int bright = 0;
+                for (int y = shot.getHeight() * 3 / 10; y < shot.getHeight() * 7 / 10; y++) {
+                    for (int x = shot.getWidth() * 2 / 5; x < shot.getWidth() * 3 / 5; x++) {
+                        int color = shot.getRGB(x, y);
+                        if ((color >> 16 & 255) >= 155 && (color >> 8 & 255) >= 155 && (color & 255) >= 155) bright++;
+                    }
+                }
+                require(bright > shot.getWidth() * shot.getHeight() / 1200,
+                        "the rendered light guides stay bright at midnight (" + bright + " pixels)");
                 return true;
             }
         }
@@ -1311,7 +1368,7 @@ final class TurboMobileFeatureVerification {
                 "18 Pro and Pro Max resolve separate chassis");
         var mi = new PhoneHandset(PhoneHandset.MI_9T, null, null).stack(PhoneHandset.MI_9T);
         double limit = verifyHandheldSize(client, mi, .48) * 1.045;
-        for (int id = 1; id <= 15; id++) {
+        for (int id = 1; id <= 16; id++) {
             String model = "handset_%03d".formatted(id);
             var shell = handsetShell(model, false, false);
             require(shell.surfaces().stream().map(PhoneAccessoryModel.Surface::normal)
@@ -1335,6 +1392,7 @@ final class TurboMobileFeatureVerification {
             }
         }
         verifyMelonShell();
+        verifyNothingShell();
     }
 
     private static void verifyMelonShell() {
@@ -1348,6 +1406,15 @@ final class TurboMobileFeatureVerification {
             require(hit != null && hit.surface().sprite().pixelArt() && vanilla.stream().anyMatch(face ->
                             Arrays.equals(face.sprite().pixels(), hit.surface().sprite().pixels())),
                     "the rear, side and top use the vanilla pixel texture");
+            if (direction.z == 0) {
+                var face = hit.surface();
+                var quad = face.quad();
+                var uv = face.uv();
+                float across = uv[0].distance(uv[1]) / quad.a().distance(quad.b());
+                float along = uv[0].distance(uv[3]) / quad.a().distance(quad.d());
+                require(Math.max(across, along) / Math.min(across, along) < 1.24f,
+                        "the rind has proportional texels along " + direction + " (" + across + ", " + along + ")");
+            }
         }
         var rear = cased.pick(new Vector3f(), new Vector3f(0, 0, 1));
         require(rear != null && rear.surface().sprite().pixelArt() && hasTint(cased, 0x7b91cf),
@@ -1356,6 +1423,25 @@ final class TurboMobileFeatureVerification {
                         && cased.place(PhoneAccessories.Style.STICKER,
                                 cased.pick(new Vector3f(), new Vector3f(0, 0, -1)), 0, false) == null,
                 "the melon back accepts accessories and its screen blocks placement");
+    }
+
+    private static void verifyNothingShell() {
+        for (boolean cased : List.of(false, true)) {
+            var shell = handsetShell(PhoneHandset.NOTHING, false, cased);
+            require(hasTint(shell, PhoneHandset.NOTHING_GRAY) && (!cased || hasTint(shell, 0x7b91cf)),
+                    "the graphite Nothing finish shows through the open-back case");
+            var glyph = shell.surfaces().stream().filter(face -> face.lightEmission() == 15).toList();
+            require(glyph.size() == 1 && glyph.getFirst().face() == PhoneAccessories.Face.POS_Z,
+                    "the Nothing rear light guides use a separate full-bright surface with or without a case");
+            var pixels = glyph.getFirst().sprite().pixels();
+            require(Arrays.stream(pixels).anyMatch(p -> (p >>> 24) == 0)
+                            && Arrays.stream(pixels).anyMatch(p -> p == 0xfff2fbff),
+                    "the Glyph texture leaves the rear components visible");
+            var rear = shell.pick(new Vector3f(), new Vector3f(0, 0, 1));
+            require(rear != null && rear.surface().lightEmission() == 0
+                            && shell.place(PhoneAccessories.Style.STICKER, rear, 0, false) != null,
+                    "the Glyph decal leaves the physical rear glass available for accessories");
+        }
     }
 
     private static PhoneAccessoryModel handsetShell(String model, boolean unfolded, boolean cased) {

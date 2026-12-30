@@ -39,7 +39,7 @@ public final class PhoneClient {
         if(Minecraft.getInstance().player==null)return null;
         var l=ledger();
         Integer saved=l.phoneColors==null?null:l.phoneColors.get(phone);
-        if(saved!=null||PhoneHandset.MELON.equals(phone))return saved;
+        if(saved!=null||PhoneHandset.MELON.equals(phone)||PhoneHandset.NOTHING.equals(phone))return saved;
         if(l.modelColor!=null)return l.modelColor;
         return l.color!=0xffffff?Integer.valueOf(l.color):null;
     }

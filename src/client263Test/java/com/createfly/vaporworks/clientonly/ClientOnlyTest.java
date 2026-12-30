@@ -69,14 +69,17 @@ public final class ClientOnlyTest {
         for(var m:Catalog.MODELS)if(m.kind().equals("hose")||m.kind().equals("vessel")){var name=Catalog.name(m,Catalog.FLAVORS.get(1),80);check(!name.endsWith("W"),"Hookah equipment has no watts in name");check(Catalog.parse(name).watts()==0,"Hookah equipment has no power");if(m.kind().equals("vessel"))check(Catalog.parse(name).flavor().equals(Catalog.FLAVORS.get(1)),"Hookah keeps smoke flavor");}
         Set<String> phones=Set.of("handset_001","handset_002","handset_003","handset_004","handset_005","handset_006",
                 "handset_007","handset_008","handset_009","handset_010","handset_011","handset_012","handset_013","handset_014",
-                "handset_015");
+                "handset_015","handset_016");
         for(var m:Catalog.MODELS)check(m.kind().equals("phone")==phones.contains(m.id()),"Only supported handset variants open the phone: "+m.id());
         check(Catalog.parse("Mi 9T Pro").model().id().equals("handset_014")
                 && Catalog.parse("Xiaomi Mi 9T Pro").model().id().equals("handset_014"), "Mi 9T Pro anvil aliases");
         var melon = Catalog.parse("Арбузный телефон").model();
         check(melon.id().equals("handset_015") && Catalog.parse("Melon Phone").model().equals(melon)
                 && Catalog.acceptsBase(melon, "minecraft:iron_ingot"), "Melon Phone anvil names and carrier");
-        var handset = new com.createfly.vaporworks.client.PhoneHandset(melon.id(), 0xacc87d, 0x4d5423);
+        var nothing = Catalog.parse("Nothing Phone (2)").model();
+        check(nothing.id().equals("handset_016") && Catalog.parse("Nothing Phone").model().equals(nothing)
+                && Catalog.acceptsBase(nothing, "minecraft:iron_ingot"), "Nothing Phone anvil names and carrier");
+        var handset = new com.createfly.vaporworks.client.PhoneHandset(nothing.id(), 0xa2a9bd, 0x4d5423);
         var appearance = new JsonObject();
         appearance.add("handset", handset.encode());
         check(handset.equals(com.createfly.vaporworks.client.PhoneHandset.decode(appearance)), "Call handset appearance round trip");

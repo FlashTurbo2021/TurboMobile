@@ -5,7 +5,7 @@ import json
 import math
 from dataclasses import dataclass
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from finish_device_models import ASSETS, CLIENT, FACES, coords, encode_model, project_uv, rgb, rounded_sections
 
@@ -14,6 +14,10 @@ ATLAS = "vaporworks:item/handset_materials"
 MELON_TEXTURES = {
     "melon_side": "vaporworks:item/handset_melon_side",
     "melon_top": "vaporworks:item/handset_melon_top",
+}
+CUSTOM_TEXTURES = MELON_TEXTURES | {
+    "nothing_back": "vaporworks:item/handset_nothing_back",
+    "nothing_glyph": "vaporworks:item/handset_nothing_glyph",
 }
 TILES = (
     "satin", "polished", "frost", "camera_deck",
@@ -40,6 +44,7 @@ DIMENSIONS = {
     "012": (77.10, 162.70, 8.80, 10.1),    # Honor Magic7 Pro
     "013": (71.50, 146.70, 7.65, 8.1),     # iPhone 13
     "015": (104.0, 114.0, 12.5, 3.8),      # Melon Phone
+    "016": (76.4, 162.1, 8.6, 8.8),        # Nothing Phone (2)
 }
 LEGACY_BOXES = {
     "008": (8.28, 11.60858, 1.65165), "008_open": (15.8304, 11.5922, .91291),
@@ -113,8 +118,118 @@ def atlas():
     return image
 
 
+def nothing_textures():
+    """Lay out the Phone (2) rear plate and its eleven separate light guides."""
+    # Rear proportions checked against LagzDesign's Phone 2 model (CC BY 4.0).
+    # All geometry and textures are generated for TurboMobile.
+    scale = 2
+    width, height = 256 * scale, 544 * scale
+    back = Image.new("RGB", (width, height))
+    panel = ImageDraw.Draw(back)
+
+    def coordinates(values):
+        return tuple(round(value * scale) for value in values)
+
+    def points(path):
+        return [coordinates(point) for point in path]
+
+    def curve(start, control_a, control_b, end):
+        result = []
+        for step in range(25):
+            t = step / 24
+            s = 1 - t
+            result.append(tuple(s ** 3 * a + 3 * s ** 2 * t * b + 3 * s * t ** 2 * c + t ** 3 * d
+                                for a, b, c, d in zip(start, control_a, control_b, end)))
+        return result
+
+    def trace(layer, path, thickness, color):
+        layer.line(points(path), fill=color, width=thickness * scale, joint="curve")
+        radius = thickness / 2
+        for x, y in (path[0], path[-1]):
+            layer.ellipse(coordinates((x - radius, y - radius, x + radius, y + radius)), fill=color)
+
+    def capsule(bounds, radius, fill, outline=None, thickness=1):
+        panel.rounded_rectangle(coordinates(bounds), radius=radius * scale, fill=fill,
+                                outline=outline, width=thickness * scale)
+
+    for y in range(height):
+        sheen = 13 * math.exp(-((y / scale - 116) / 154) ** 2)
+        panel.line((0, y, width, y), fill=rgb(187 + sheen, 188 + sheen, 191 + sheen))
+    capsule((4, 4, 251, 539), 24, None, "#a2a3a6", 2)
+    capsule((7, 7, 248, 536), 22, None, "#dedfe1")
+    panel.polygon(points([(6, 14), (86, 8), (90, 124), (79, 132), (42, 140), (7, 140)]),
+                  fill="#d2d3d5", outline="#999b9f", width=2 * scale)
+    capsule((10, 7, 76, 128), 30, "#b8b9bc", "#888a8d")
+    capsule((14, 11, 72, 124), 27, "#d5d6d8", "#eaebed")
+    panel.polygon(points([(83, 8), (225, 7), (224, 24), (164, 87), (153, 99), (151, 116),
+                          (100, 116), (96, 118), (84, 119)]),
+                  fill="#cccdd0", outline="#939599", width=2 * scale)
+    panel.arc(coordinates((135, 23, 186, 72)), 190, 130, fill="#d7d8da", width=3 * scale)
+    panel.ellipse(coordinates((219, 40, 283, 116)), fill="#b9bbbe", outline="#95989b", width=scale)
+    trace(panel, [(243, 76), (252, 76)], 3, "#a43c45")
+    capsule((172, 87, 190, 110), 9, "#bfc0c2", "#a0a1a5")
+    capsule((178, 92, 182, 104), 2, "#a4a6a9", "#777a7e")
+    capsule((224, 127, 240, 142), 3, "#898d92", "#a1a4a8")
+
+    upper = curve((13, 184), (67, 117), (183, 109), (244, 184))
+    lower = curve((244, 360), (194, 431), (72, 433), (13, 360))
+    coil_outline = points(upper + lower)
+    coil_mask = Image.new("1", back.size)
+    ImageDraw.Draw(coil_mask).polygon(coil_outline, fill=1)
+    coil = Image.new("RGB", back.size, "#aeb0b4")
+    winding = ImageDraw.Draw(coil)
+    for radius in range(115, 32, -1):
+        y_radius = radius * 1.18
+        shade = 171 + radius % 3 * 5 + round((115 - radius) / 8)
+        winding.ellipse(coordinates((128 - radius, 271 - y_radius, 128 + radius, 271 + y_radius)),
+                        outline=rgb(shade, shade + 2, shade + 5), width=1)
+    winding.ellipse(coordinates((93, 237, 163, 305)), fill="#a5a7ab", outline="#87898e", width=2 * scale)
+    winding.arc(coordinates((94, 238, 162, 304)), 4, 92, fill="#c6c7ca", width=scale)
+    back.paste(coil, mask=coil_mask)
+    panel.line(coil_outline + coil_outline[:1], fill="#919296", width=scale, joint="curve")
+    capsule((225, 274, 249, 282), 4, "#bfc1c4", "#8d9094")
+
+    panel.polygon(points([(7, 371), (126, 419), (206, 419), (206, 411), (248, 411), (248, 536), (7, 536)]),
+                  fill="#afb1b4", outline="#86898d", width=2 * scale)
+    capsule((38, 421, 248, 514), 26, "#c8c9cc", "#a6a7ab")
+    panel.polygon(points([(69, 478), (116, 478), (116, 526), (139, 529), (139, 514),
+                          (155, 492), (248, 492), (248, 536), (70, 536)]),
+                  fill="#bcbec2", outline="#8b8e92", width=2 * scale)
+    capsule((171, 491, 216, 498), 3, "#a0a3a7")
+    capsule((184, 518, 201, 546), 7, "#a8abae")
+    ribbon = ([(49, 448), (49, 515)]
+              + curve((49, 515), (48, 529), (40, 532), (23, 532)))
+    trace(panel, ribbon, 32, "#bbbcc0")
+    for offset in range(-10, 12, 3):
+        trace(panel, [(x + offset, y - offset * .25) for x, y in ribbon], 1, "#c3c4c7")
+    for x, y in ((88, 14), (239, 17), (7, 199), (103, 484), (111, 533), (235, 498), (16, 531), (239, 531)):
+        panel.ellipse(coordinates((x - 3.9, y - 3.9, x + 3.9, y + 3.9)), fill="#a5a7aa", outline="#85888c")
+        panel.ellipse(coordinates((x - 2.8, y - 2.8, x + 2.8, y + 2.8)), fill="#515459")
+        panel.line(points([(x - 2, y + 1), (x + 2, y - 1)]), fill="#e1e2e4", width=scale)
+
+    glyph = Image.new("RGBA", back.size)
+    lights = ImageDraw.Draw(glyph)
+    camera_top = ([(13, 75), (13, 41)]
+                  + curve((13, 41), (13, 0), (70, 0), (70, 41)) + [(70, 55)])
+    camera_bottom = ([(70, 70), (70, 94)]
+                     + curve((70, 94), (70, 130), (13, 130), (13, 94)))
+    guides = [
+        (camera_top, 6), (camera_bottom, 6), ([(176, 82), (227, 25)], 7),
+        (curve((12, 184), (26, 167), (41, 154), (66, 141)), 7),
+        (curve((105, 131), (163, 124), (208, 143), (244, 184)), 7),
+        ([(10, 208), (10, 268)], 7), ([(247, 277), (247, 324)], 7),
+        (curve((12, 360), (47, 398), (90, 421), (148, 413)), 7),
+        (curve((188, 402), (214, 391), (232, 377), (244, 360)), 7),
+        ([(128, 450), (128, 509)], 8), ([(128, 525), (128, 530)], 8),
+    ]
+    for path, thickness in guides:
+        trace(panel, path, thickness + 3, "#a6a8ad")
+        trace(lights, path, thickness + 1, "#ddebebff")
+        trace(lights, path, thickness - 1, "#f2fbffff")
+    return back, glyph
+
 def tile_uv(material):
-    if material == "display" or material in MELON_TEXTURES:
+    if material == "display" or material in CUSTOM_TEXTURES:
         return [.125, .125, 15.875, 15.875]
     index = TILES.index(material)
     x, y = 4 * (index % 4), 4 * (index // 4)
@@ -147,13 +262,35 @@ def centered(x, y, width, height):
     return Rect(x - width / 2, y - height / 2, x + width / 2, y + height / 2)
 
 
+def melon_edge_uv(edge, material, rect, low, high, row):
+    if material not in MELON_TEXTURES:
+        return None
+    x, y, xx, yy = row
+    left, top, right, bottom = tile_uv(material)
+    if edge in ("west", "east"):
+        scale = (bottom - top) / (rect.top - rect.bottom)
+        width = (high - low) * scale
+        if edge == "west":
+            right = left + width
+        else:
+            left = right - width
+        return coords((left, top + (rect.top - yy) * scale, right, top + (rect.top - y) * scale))
+    scale = (right - left) / (rect.right - rect.left)
+    half_depth = (high - low) * scale / 2
+    return coords((left + (x - rect.left) * scale, 8 - half_depth,
+                   left + (xx - rect.left) * scale, 8 + half_depth))
+
+
 class Mesh:
     def __init__(self):
         self.parts = []
 
-    def block(self, name, lower, upper, material, tint=None, sides=FACES):
-        self.parts.append({"name": name, "from": coords(lower), "to": coords(upper),
-                           "faces": {side: face(material, tint) for side in sides}})
+    def block(self, name, lower, upper, material, tint=None, sides=FACES, *, light=0):
+        part = {"name": name, "from": coords(lower), "to": coords(upper),
+                "faces": {side: face(material, tint) for side in sides}}
+        if light:
+            part["light_emission"] = light
+        self.parts.append(part)
 
     def plate(self, name, rect, low, high, radius, sides, *, rear=None, front=None, ends=None):
         """Project one continuous texture over the rounded face represented by vanilla cuboids."""
@@ -166,8 +303,11 @@ class Mesh:
                 edges.append("down")
             if i == len(slices) - 1:
                 edges.append("up")
-            faces = {edge: face(*(ends if ends and edge in ("up", "down") else sides), rounded=True)
-                     for edge in edges}
+            faces = {}
+            for edge in edges:
+                material, tint = ends if ends and edge in ("up", "down") else sides
+                uv = melon_edge_uv(edge, material, rect, low, high, (x, y, xx, yy))
+                faces[edge] = face(material, tint, uv, rounded=True)
             for direction, material in (("north", front), ("south", rear)):
                 if material is None:
                     continue
@@ -220,16 +360,53 @@ def iphones(mesh, box, z, max_model):
 def camera_bar(mesh, box, z, profile):
     center = (box.left + box.right) / 2
     if profile == "003":
-        y = box.top - 1.68
-        base = centered(center, y, box.right - box.left - .75, 1.98)
-        mesh.plate("Satin camera bar", base, z - .01, z + .34, .94, ("polished", 0), rear=("satin", 0))
-        aperture = centered(center - .52, y, base.right - base.left - 1.31, 1.43)
-        mesh.plate("Capsule optical window", aperture, z + .338, z + .383, .697,
+        y = box.top - 1.79
+        base = centered(center, y, box.right - box.left - .52, 2.00)
+        metal = ("satin", 0)
+        mesh.plate("Pixel camera bar shadowline", base, z - .015, z + .065, .997,
+                   ("gasket", None), rear=("gasket", None))
+        mesh.plate("Pixel raised aluminium camera bar", base.inset(.025), z + .048, z + .377, .97,
+                   metal, rear=("polished", 0))
+        window = Rect(base.left + .17, y - .788, base.right - 1.18, y + .788)
+        mesh.plate("Camera glass seal", window, z + .370, z + .415, .784,
+                   ("gasket", None), rear=("gasket", None))
+        mesh.plate("Continuous camera cover glass", window.inset(.062), z + .409, z + .447, .72,
                    ("dark_metal", None), rear=("glass", None))
-        for i, offset in enumerate((-1.90, -.55, .82)):
-            mesh.lens(f"Pixel optic {i + 1}", center + offset, y, .49, z + .366, square=i == 2)
-        mesh.disk("Flash", base.right - .72, y, .305, z + .338, .05, ("flash", None))
-        mesh.disk("Rear microphone", base.right - .29, y, .062, z + .339, .012, ("port", None))
+        for name, offset, radius in (("Main", 1.04, .56), ("Ultra-wide", 2.54, .38)):
+            x = window.left + offset
+            mesh.disk(name + " buried lens collar", x, y, radius, z + .442, .012, ("gasket", None))
+            mesh.disk(name + " optics under glass", x, y, radius * .78, z + .452, .013, ("optic", None))
+        prism = centered(window.right - .88, y, .91, .76)
+        mesh.plate("Flush rectangular telephoto prism", prism, z + .443, z + .469, .13,
+                   ("dark_metal", None), rear=("periscope", None))
+        flash_x = base.right - .65
+        mesh.disk("Pixel inset flash rim", flash_x, y + .22, .232, z + .376, .023, metal)
+        mesh.disk("Pixel dual-tone flash", flash_x, y + .22, .162, z + .393, .022, ("flash", None))
+        mesh.disk("Rear microphone", flash_x, y - .30, .047, z + .376, .012, ("port", None))
+        return base
+
+    if profile == "006":
+        x, y = box.left + 2.05, box.top - 2.19
+        base = centered(x, y, 3.47, 3.63)
+        mesh.plate("OnePlus camera deck gasket", base, z - .012, z + .052, .70,
+                   ("gasket", None), rear=("gasket", None))
+        mesh.plate("OnePlus ceramic camera island", base.inset(.025), z + .046, z + .32, .67,
+                   ("satin", 0), rear=("ceramic", 0))
+        for name, cx, cy, radius, prism in (
+                ("Main", x - .78, y + .82, .611, False),
+                ("Ultra-wide", x + .78, y + .82, .552, False),
+                ("Periscope", x - .78, y - .78, .611, True)):
+            mesh.disk(name + " flush outer counterbore", cx, cy, radius + .072, z + .317, .043,
+                      ("coated_ring", None), side=("satin", 0))
+            mesh.disk(name + " dark lens well", cx, cy, radius * .93, z + .354, .031, ("gasket", None))
+            if prism:
+                mesh.plate("Inset periscope prism", centered(cx, cy, .67, .54), z + .382,
+                           z + .416, .104, ("gasket", None), rear=("periscope", None))
+            else:
+                mesh.disk(name + " optical glass", cx, cy, radius * .71, z + .383, .036, ("optic", None))
+        mesh.disk("OnePlus flash collar", x + .80, y - .72, .293, z + .318, .034, ("polished", 0))
+        mesh.disk("OnePlus flash glass", x + .80, y - .72, .223, z + .347, .030, ("flash", None))
+        mesh.disk("OnePlus rear microphone", x + .80, y - 1.22, .046, z + .319, .017, ("port", None))
         return base
 
     if profile in ("008", "008_open"):
@@ -263,19 +440,14 @@ def camera_bar(mesh, box, z, profile):
         mesh.disk("Microphone", x - .63, y - .63, .075, z + .226, .009, ("port", None))
         return base
 
-    x, y = box.left + (2.03 if profile == "006" else 1.41), box.top - 2.32
-    base = centered(x, y, 3.20 if profile == "006" else 1.82, 3.42)
-    mesh.plate("Raised camera island", base, z - .01, z + .217, .64 if profile == "006" else .85,
+    x, y = box.left + 1.41, box.top - 2.32
+    base = centered(x, y, 1.82, 3.42)
+    mesh.plate("Raised camera island", base, z - .01, z + .217, .85,
                ("polished", 0), rear=("camera_deck", 0))
-    mesh.lens("Wide camera", x - (.70 if profile == "006" else 0), y + .80, .619, z + .212)
-    mesh.lens("Ultrawide camera", x - (.70 if profile == "006" else 0), y - .80, .619, z + .212)
-    if profile == "006":
-        mesh.lens("Telephoto camera", x + .76, y + .80, .619, z + .211, square=True)
-        mesh.disk("Flash", x + .76, y - .80, .266, z + .211, .059, ("flash", None))
-    else:
-        mesh.disk("Flash", x + 1.37, y + .76, .25, z + .005, .049, ("flash", None))
-        return Rect(base.left, base.bottom, x + 1.70, base.top)
-    return base
+    mesh.lens("Wide camera", x, y + .80, .619, z + .212)
+    mesh.lens("Ultrawide camera", x, y - .80, .619, z + .212)
+    mesh.disk("Flash", x + 1.37, y + .76, .25, z + .005, .049, ("flash", None))
+    return Rect(base.left, base.bottom, x + 1.70, base.top)
 
 
 def round_camera(mesh, box, z, profile):
@@ -342,6 +514,10 @@ def port_details(mesh, box, front, rear, profile, cased=False):
                 (-1, "Lower volume key", y - 1.52, y - .49))
     elif profile == "003":
         keys = ((1, "Power key", y - .43, y + .47), (1, "Volume rocker", y - 2.93, y - .94))
+    elif profile == "016":
+        keys = ((-1, "Power key", y - 2.31, y - 1.06),
+                (1, "Upper volume key", y - 2.08, y - .97),
+                (1, "Lower volume key", y - 3.48, y - 2.38))
     else:
         keys = ((1, "Volume rocker", y - .65, y + 1.13), (1, "Power key", y - 2.11, y - 1.14))
     for side, name, start, end in keys:
@@ -358,6 +534,11 @@ def port_details(mesh, box, front, rear, profile, cased=False):
         mesh.block("Camera control" if x > 8 else "Mute switch" if profile == "013" else "Action key",
                    (a, y - .52, key_depth - .094), (b, y + .52, key_depth + .094),
                    "gasket" if x > 8 else "polished", None if x > 8 else (1 if cased else 0))
+    if profile == "016" and not cased:
+        for side, x in (("west", box.left), ("east", box.right)):
+            for antenna_y in (box.top - 1.52, box.bottom + 1.62):
+                mesh.block("Antenna break", (x - .003, antenna_y - .04, front + .05),
+                           (x + .003, antenna_y + .04, rear - .151), "dark_metal", sides=(side,))
     x = 8 if not profile.endswith("_open") or profile.startswith("009") else box.right - 2.65
     bottom = box.bottom
     sides = ("down",)
@@ -432,6 +613,32 @@ def melon_hardware(mesh, box, glass, front, rear, radius):
     port_details(mesh, box, front, rear, "015")
 
 
+def nothing_back(mesh, box, rear, radius):
+    glass = box.inset(.091)
+    mesh.plate("Pillowed rear glass over internal components", glass, rear - .173, rear, radius - .092,
+               ("satin", 0), rear=("nothing_back", 0))
+    mesh.block("Emissive Glyph light guides", (glass.left, glass.bottom, rear + .006),
+               (glass.right, glass.top, rear + .012), "nothing_glyph", sides=("south",), light=15)
+
+    def at(u, v):
+        return (glass.left + (glass.right - glass.left) * u / 256,
+                glass.top - (glass.top - glass.bottom) * v / 544)
+
+    for name, v in (("Main", 40), ("Ultra-wide", 94)):
+        x, y = at(42, v)
+        mesh.disk(name + " camera seat", x, y, .786, rear - .002, .116, ("ceramic", 0))
+        mesh.lens(name + " camera", x, y, .672, rear + .110)
+    flash = centered(*at(100, 74), .35, .76)
+    gasket = ("gasket", None)
+    mesh.plate("Dual flash surround", flash, rear - .001, rear + .024,
+               .17, gasket, rear=gasket)
+    mesh.plate("Dual flash glass", flash.inset(.058), rear + .018, rear + .035,
+               .11, gasket, rear=("flash", None))
+    x, y = at(100, 47)
+    mesh.disk("Microphone collar", x, y, .151, rear - .001, .026, ("satin", 0))
+    mesh.disk("Rear microphone", x, y, .052, rear + .022, .007, ("port", None))
+
+
 def hardware(mesh, profile, box, glass, front, rear, radius):
     if profile == "015":
         melon_hardware(mesh, box, glass, front, rear, radius)
@@ -454,8 +661,8 @@ def hardware(mesh, profile, box, glass, front, rear, radius):
         mesh.plate("Closed hinge cap", hinge, front + .083, rear - .072, .22,
                    ("polished", 0), front=("satin", 0), rear=("satin", 0))
     else:
-        # The curved band runs from glass to back in one piece, including the side walls.
-        mesh.plate("Brushed chassis", box, front + min(.048, d * .1), rear - .022, radius, frame,
+        back_inset = .151 if profile == "016" else .022
+        mesh.plate("Brushed chassis", box, front + min(.048, d * .1), rear - back_inset, radius, frame,
                    rear=("satin", 0), front=("gasket", None))
     mesh.plate("Glass surround", box.inset(.055), front + .014, front + .081,
                radius - .056, ("gasket", None), front=("gasket", None))
@@ -479,9 +686,12 @@ def hardware(mesh, profile, box, glass, front, rear, radius):
         if book:
             cover = Rect(8.22, box.bottom + .18, box.right - .17, box.top - .163)
             outer_display(mesh, cover, rear, profile)
+    elif profile == "016":
+        nothing_back(mesh, box, rear, radius)
     elif profile not in ("001", "005"):
         mesh.plate("Frosted back glass", box.inset(.091), rear - .054, rear,
-                   radius - .092, ("satin", 0), rear=("ceramic" if profile in ("011", "013") else "frost", 0))
+                   radius - .092, ("satin", 0), rear=({"003": "polished", "006": "ceramic",
+                                                      "011": "ceramic", "013": "ceramic"}.get(profile, "frost"), 0))
     else:
         inset = Rect(box.left + .14, box.bottom + .125, box.right - .14, box.top - 4.11)
         mesh.plate("Inset frosted rear glass", inset, rear - .043, rear + .008, radius - .13,
@@ -502,7 +712,7 @@ def hardware(mesh, profile, box, glass, front, rear, radius):
             mesh.plate("Cover glass surround", cover, front + .005, front + .036, .55,
                        ("dark_metal", None), front=("glass", None))
             flip_lenses(mesh, box, front + .009, True)
-    else:
+    elif profile != "016":
         optics = camera_bar(mesh, box, rear, profile)
     front_details(mesh, glass, front, profile)
     port_details(mesh, box, front, rear, profile)
@@ -548,7 +758,7 @@ def hand_transforms(display, fit):
         first["scale"] = [round(.52 * fit, 5)] * 3
 
 
-def write_model(path, parts, fit, template=None):
+def write_model(path, parts, fit, template=None, *, melon=False):
     old = json.loads((path if template is None else template).read_bytes())
     display = old["display"]
     hand_transforms(display, fit)
@@ -556,8 +766,8 @@ def write_model(path, parts, fit, template=None):
     textures = {"particle": ATLAS}
     for name in sorted(names):
         material = name.removeprefix("rounded_")
-        textures[name] = "vaporworks:item/call_screen" if material == "display" else MELON_TEXTURES.get(material, ATLAS)
-    if template is not None:
+        textures[name] = "vaporworks:item/call_screen" if material == "display" else CUSTOM_TEXTURES.get(material, ATLAS)
+    if melon:
         display["gui"]["rotation"] = [19, -25, -6]
         textures["particle"] = MELON_TEXTURES["melon_side"]
     model = {"textures": textures, "display": display, "elements": parts}
@@ -582,12 +792,14 @@ def main():
         model = f"handset_{profile}"
         mesh = Mesh()
         aperture = hardware(mesh, profile, box, glass, front, rear, r)
-        template = "handset_002" if melon else model
-        write_model(directory / f"{model}.json", mesh.parts, fit, directory / f"{template}.json" if melon else None)
+        custom = profile in ("015", "016")
+        template = "handset_002"
+        write_model(directory / f"{model}.json", mesh.parts, fit,
+                    directory / f"{template}.json" if custom else None, melon=melon)
         if not profile.endswith("_open"):
             for tint, suffix in enumerate(("_case", "_cased")):
                 case = Mesh()
-                if melon:
+                if custom:
                     case.plate("Open-back case bumper", box.inset(-.141), front + .028, rear - .037,
                                r + .141, ("case", tint))
                 else:
@@ -597,7 +809,7 @@ def main():
                 parts = mesh.parts + case.parts if tint == 1 else case.parts
                 case_fit = fit if tint == 1 else hand_fit(w + .282, h + .282)
                 write_model(directory / f"{model}{suffix}.json", parts, case_fit,
-                            directory / f"{template}{suffix}.json" if melon else None)
+                            directory / f"{template}{suffix}.json" if custom else None, melon=melon)
         calibrations[model] = [*ratios, *coords([rear, front, fit, *glass.xy(), glass_radius])]
 
     phone = CLIENT / "models/item/handset_014.json"
@@ -608,6 +820,9 @@ def main():
     lines = [f"  {json.dumps(key)}: {json.dumps(value)}" for key, value in sorted(calibrations.items())]
     (CLIENT / "phone_mesh_sizes.json").write_text("{\n" + ",\n".join(lines) + "\n}\n")
     atlas().save(ASSETS / "textures/item/handset_materials.png", optimize=True)
+    back, glyph = nothing_textures()
+    back.save(ASSETS / "textures/item/handset_nothing_back.png", optimize=True)
+    glyph.save(ASSETS / "textures/item/handset_nothing_glyph.png", optimize=True)
 
 
 if __name__ == "__main__":

@@ -22,7 +22,7 @@ import java.util.List;
 final class PhoneAccessoryModel {
     private static final float GRID = 1f / 16;
 
-    private enum Material { CASE, GLASS, HARDWARE }
+    private enum Material { CASE, GLASS, HARDWARE, DECAL }
 
     record Sprite(int width, int height, int[] pixels, boolean pixelArt) {
         int sample(float u, float v) {
@@ -41,11 +41,11 @@ final class PhoneAccessoryModel {
     }
 
     record Surface(PhoneAccessories.Quad quad, PhoneAccessories.Face face, Material material,
-                   Sprite sprite, Vector2f[] uv, Vector3f normal) {
+                   Sprite sprite, Vector2f[] uv, Vector3f normal, int lightEmission) {
         boolean glass() { return material == Material.GLASS; }
 
         Surface clipped(PhoneAccessories.Quad quad, Vector2f[] uv) {
-            return new Surface(quad, face, material, sprite, uv, normal);
+            return new Surface(quad, face, material, sprite, uv, normal, lightEmission);
         }
 
         PhoneAccessories.Quad posed(PhoneAccessories.ItemAttachment item, int color) {
@@ -119,9 +119,11 @@ final class PhoneAccessoryModel {
                 uv[i] = new Vector2f((UVPair.unpackU(packed) - sprite.getU0()) / (sprite.getU1() - sprite.getU0()),
                         (UVPair.unpackV(packed) - sprite.getV0()) / (sprite.getV1() - sprite.getV0()));
             }
-            var material = sprite.contents().name().getPath().endsWith("/call_screen") || mi && tintIndex == 2
-                    ? Material.GLASS : tintIndex == 0 || !mi && tintIndex == 1 ? Material.CASE : Material.HARDWARE;
-            surfaces.add(new Surface(quad, side, material, pixels, uv, normal));
+            String texture = sprite.contents().name().getPath();
+            var material = texture.endsWith("/call_screen") || mi && tintIndex == 2
+                    ? Material.GLASS : texture.equals("item/handset_nothing_glyph") ? Material.DECAL
+                    : tintIndex == 0 || !mi && tintIndex == 1 ? Material.CASE : Material.HARDWARE;
+            surfaces.add(new Surface(quad, side, material, pixels, uv, normal, face.materialInfo().lightEmission()));
         }
         return List.copyOf(surfaces);
     }
@@ -157,6 +159,8 @@ final class PhoneAccessoryModel {
     Hit pick(Vector3f origin, Vector3f towardsViewer) {
         Hit visible = null;
         for (var surface : surfaces) {
+            // The Glyph mask is a decal on the rear glass. Attachments use the physical face below it.
+            if (surface.material == Material.DECAL) continue;
             var normal = surface.normal;
             float facing = normal.dot(towardsViewer);
             if (facing <= .0001f) continue;

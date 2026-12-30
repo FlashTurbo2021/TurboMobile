@@ -16,7 +16,7 @@
               {
                 "type": "minecraft:custom_model_data",
                 "index": 0,
-                "default": 12074053
+                "default": 15193529
               },
               {
                 "type": "minecraft:custom_model_data",
@@ -32,7 +32,7 @@
               {
                 "type": "minecraft:custom_model_data",
                 "index": 0,
-                "default": 12074053
+                "default": 15193529
               }
             ]
           }
@@ -50,7 +50,7 @@
           {
             "type": "minecraft:custom_model_data",
             "index": 0,
-            "default": 12074053
+            "default": 15193529
           },
           {
             "type": "minecraft:custom_model_data",
@@ -66,7 +66,7 @@
           {
             "type": "minecraft:custom_model_data",
             "index": 0,
-            "default": 12074053
+            "default": 15193529
           }
         ]
       }

@@ -549,7 +549,7 @@ public final class PhoneScreen extends Screen {
     private static boolean usesRoundedHandset(String d){return PhoneStyle.ios(d);}
     private String deviceName(){if(laptop)return computer.label();return Catalog.MODELS.stream().filter(m->m.id().equals(theme.device)).map(Catalog.Model::label).findFirst().orElse("Телефон");}
     private boolean mi9t() { return !laptop && PhoneHandset.MI_9T.equals(PhoneClient.device()); }
-    private String systemName(){if(mi9t())return PhoneClient.miFirmware().label;return switch(theme.device){case PhoneHandset.MELON->"TurboMobile OS";case "handset_007"->"HyperOS";case "handset_006"->"OxygenOS";case "handset_003"->"Pixel UI";case "handset_013","handset_008","handset_005","handset_004","handset_001"->"iOS";case "handset_011"->"ColorOS";case "handset_012"->"MagicOS";default->"One UI";};}
+    private String systemName(){if(mi9t())return PhoneClient.miFirmware().label;return switch(theme.device){case PhoneHandset.MELON, PhoneHandset.NOTHING->"TurboMobile OS";case "handset_007"->"HyperOS";case "handset_006"->"OxygenOS";case "handset_003"->"Pixel UI";case "handset_013","handset_008","handset_005","handset_004","handset_001"->"iOS";case "handset_011"->"ColorOS";case "handset_012"->"MagicOS";default->"One UI";};}
     private String marketName(){return usesRoundedHandset(theme.device)?"App Store":"Play Маркет";}
     private String appTitle(String id){if(id.equals(PocketPet.APP))return PocketPet.TITLE;if(BoardGameRelay.APPS.contains(id))return BoardGameRelay.title(id);if(id.equals("camera"))return "Камера";if(id.equals(FoxMobileApp.ID))return "Fox Mobile";if(laptop&&id.equals("settings"))return "Параметры";if(laptop&&id.equals("browser"))return "Браузер";if(laptop&&id.equals("market"))return "Приложения";if(id.equals("four"))return "4 в ряд";if(id.equals("solitaire"))return "Косынка";if(id.equals("durak"))return "Дурак";if(id.equals("music"))return "Музыка";if(id.equals("browser"))return switch(PhoneAppIcons.pack(theme.device)){case "ios"->"Safari";case "oneui"->"Samsung Internet";default->"Браузер";};if(id.equals("neftgames"))return "NeftGames";if(id.equals("youtube"))return "YouTube";if(id.equals("tiktok"))return "TikTok";if(id.equals("twitch"))return "Twitch";if(id.equals("kick"))return "Kick";if(id.equals("doom"))return "DOOM";if(id.equals("market"))return marketName();int game=Arrays.asList(PhoneGame.IDS).indexOf(appIcon(id));return game>=0?PhoneGame.TITLES[game]:CORE_TITLES[CORE_IDS.indexOf(id)];}
     private int appColor(String id){if(id.equals(PocketPet.APP))return 0xff297860;if(BoardGameRelay.APPS.contains(id))return id.equals(BoardGameRelay.BATTLESHIP)?0xff25698a:0xff514987;if(id.equals("camera"))return 0xff52647c;if(id.equals(FoxMobileApp.ID))return 0xffec8237;if(id.equals("four"))return 0xff2b5794;if(id.equals("solitaire"))return 0xff268867;if(id.equals("durak"))return 0xffbd6743;if(id.equals("music"))return 0xff409eae;if(id.equals("browser"))return 0xff4285f4;if(id.equals("neftgames"))return 0xffeab63a;if(id.equals("youtube"))return 0xffff0033;if(id.equals("tiktok"))return 0xff15151b;if(id.equals("twitch"))return 0xff7339ce;if(id.equals("kick"))return 0xff1e6b35;if(id.equals("doom"))return 0xffa8492e;int game=Arrays.asList(PhoneGame.IDS).indexOf(appIcon(id));return game>=0?GAME_COLORS[game]:CORE_COLORS[CORE_IDS.indexOf(id)];}
@@ -3216,8 +3216,8 @@ public final class PhoneScreen extends Screen {
     private void renderContacts(GuiGraphicsExtractor g,int fg,int muted){
         var contacts = contactRows();
         if(app.equals("max")){
-            text(g,font.plainSubstrByWidth("Сообщения хранятся на сервисе",pw-36),left+18,viewportTop()+2,muted);
-            text(g,font.plainSubstrByWidth("и доступны администратору",pw-36),left+18,viewportTop()+14,muted);
+            text(g,font.plainSubstrByWidth("Сообщения хранятся в базе MAX",pw-36),left+18,viewportTop()+2,muted);
+            text(g,font.plainSubstrByWidth("Оператор имеет доступ к базе",pw-36),left+18,viewportTop()+14,muted);
             if(!PhoneWebcam.available())text(g,font.plainSubstrByWidth("Для видеосообщений установите Webcam",pw-36),left+18,viewportTop()+28,theme.accent());
         }
         int maxHeader=contactHeaderHeight();
@@ -3787,10 +3787,13 @@ public final class PhoneScreen extends Screen {
             g.blit(RenderPipelines.GUI_TEXTURED, MELON_RIND, left - 6, top - 6,
                     0, 0, pw + 12, ph + 12, 16, 16, 16, 16, 0xff000000 | paint);
             PhoneButton.rounded(g, left - 2, top - 2, pw + 4, ph + 4, 11, 0xff141813);
-        } else if (mi9t()) {
-            int paint = java.util.Objects.requireNonNullElse(PhoneClient.modelColor(), 0x34363b);
-            PhoneButton.rounded(g, left - 5, top - 5, pw + 10, ph + 10, 28, 0xff000000 | paint);
-            PhoneButton.rounded(g, left - 3, top - 3, pw + 6, ph + 6, 26, 0xff101218);
+        } else if (mi9t() || PhoneHandset.NOTHING.equals(theme.device)) {
+            var handset = PhoneHandset.local();
+            int paint = mi9t() ? Objects.requireNonNullElse(PhoneClient.modelColor(), 0x34363b)
+                    : Objects.requireNonNullElse(handset.color(), PhoneHandset.NOTHING_GRAY);
+            int rim = mi9t() ? paint : Objects.requireNonNullElse(handset.caseColor(), paint);
+            PhoneButton.rounded(g, left - 5, top - 5, pw + 10, ph + 10, screenRadius() + 5, 0xff000000 | rim);
+            PhoneButton.rounded(g, left - 3, top - 3, pw + 6, ph + 6, screenRadius() + 3, 0xff101218);
         } else if(laptop&&!app.equals("home"))PhoneButton.rounded(g,left-1,top-1,pw+2,ph+2,7,0xffb5bfcd);else if(laptop||!PhoneStyle.shellCoversDisplay(theme.device))PhoneButton.rounded(g,left-5,top-5,pw+10,ph+10,laptop?6:PhoneStyle.screenRadius(theme.device)+5,laptop?0xff343942:0xff000000|data.phoneColor());
         if (!handDisplay) PhoneButton.rounded(g,left,top,pw,ph,laptop?6:screenRadius(),theme.bg());
         if (theme.bricked && !laptop) {
@@ -4461,7 +4464,7 @@ public final class PhoneScreen extends Screen {
             }
             return;
         }
-        if(foldable!=null||mi9t()||melonPhone())return;
+        if(foldable!=null||mi9t()||melonPhone()||PhoneHandset.NOTHING.equals(theme.device))return;
         g.pose().pushMatrix();g.pose().translate(left+pw/2f,top+ph/2f);
         if(landscape)g.pose().rotate((float)Math.PI/2);
         g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,net.minecraft.resources.Identifier.fromNamespaceAndPath("vaporworks","textures/gui/phone/shell_"+shellDevice()+".png"),-124,-226,0,0,248,452,1488,2712,1488,2712);

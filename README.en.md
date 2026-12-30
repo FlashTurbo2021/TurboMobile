@@ -22,6 +22,7 @@ The [TurboMobile author resource pack for 26.3](downloads/TurboMobile-Author-26.
 In 26.3, right-click with a phone in either hand to raise it. Choose an app with the arrow keys and open it with another right-click or Enter. Shift+right-click opens the full interface directly. F6 also raises the phone. F7 switches views from inside an app, and F8 folds or unfolds compatible models. You can rebind these keys in Minecraft's controls settings.
 
 Rename an iron ingot to **Melon Phone** or **Арбузный телефон** in an anvil to get the square melon handset.
+Name an iron ingot **Nothing Phone (2)** to get the graphite handset with white Glyph lights. Its bumper leaves the back and the lights visible.
 
 ## Phone features in 26.3
 

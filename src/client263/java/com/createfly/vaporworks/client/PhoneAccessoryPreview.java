@@ -315,7 +315,7 @@ final class PhoneAccessoryPreview {
     }
 
     private void paintShell(Scene scene, List<PhoneAccessoryModel.Surface> surfaces, List<Projected> transparent) {
-        for (var face : surfaces) shell.paint(scene, face.quad(), face.sprite(), face.uv(), transparent);
+        for (var face : surfaces) shell.paint(scene, face.quad(), face.sprite(), face.uv(), transparent, face.lightEmission());
     }
 
     private Scene foldScene(FoldingView pose) {
@@ -416,11 +416,11 @@ final class PhoneAccessoryPreview {
         }
 
         void paint(Scene scene, PhoneAccessories.Quad quad, PhoneAccessoryModel.Sprite sprite, Vector2f[] uv,
-                   List<Projected> transparent) {
+                   List<Projected> transparent, int lightEmission) {
             var normal = scene.rotation.transform(quad.normal());
             var point = scene.rotation.transform(quad.a().sub(scene.center, new Vector3f()));
             if (normal.z - PERSPECTIVE * normal.dot(point) < .00001f) return;
-            float light = .74f + Math.max(0, normal.dot(LIGHT)) * .34f;
+            float light = lightEmission == 15 ? 1f : .74f + Math.max(0, normal.dot(LIGHT)) * .34f;
             var surface = new Projected(scene.project(quad.a()), scene.project(quad.b()), scene.project(quad.c()),
                     scene.project(quad.d()), quad.color(), light, sprite, uv);
             if (quad.color() >>> 24 == 255) rasterize(surface);
@@ -452,12 +452,12 @@ final class PhoneAccessoryPreview {
             for (var part : mesh.quads()) {
                 var quad = opacity == 255 ? part : new PhoneAccessories.Quad(part.a(), part.b(), part.c(), part.d(),
                         tintPreview(part.color(), opacity, blocked));
-                paint(scene, quad, null, null, transparent);
+                paint(scene, quad, null, null, transparent, 0);
             }
             for (var item : mesh.items()) {
                 for (var surface : models.computeIfAbsent(item.item(), PhoneAccessoryModel::itemSurfaces)) {
                     var quad = surface.posed(item, tintPreview(surface.quad().color(), opacity, blocked));
-                    paint(scene, quad, surface.sprite(), surface.uv(), transparent);
+                    paint(scene, quad, surface.sprite(), surface.uv(), transparent, surface.lightEmission());
                 }
             }
             finish(transparent);
