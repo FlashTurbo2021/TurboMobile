@@ -1,5 +1,5 @@
 """Operator-only web API. No public registration or client-supplied privileges."""
-import hashlib, hmac, json, secrets, time, threading, os, re, base64, struct
+import hashlib, hmac, json, secrets, time, threading, os
 from pathlib import Path
 from http.cookies import SimpleCookie
 from urllib.parse import urlsplit, parse_qs
@@ -24,7 +24,7 @@ def set_credentials(path,user,password,origin):
 class Admin:
     def __init__(self,relay,config=None):
         self.relay=relay;self.config=Path(config) if config else Path(relay.path).parent/'admin.json'
-        self.sessions={};self.lock=threading.RLock();self.smoke_times=[]
+        self.sessions={};self.lock=threading.RLock()
         with relay.db() as db:db.executescript(SCHEMA)
     def audit(self,user,action,room='',detail=''):
         with self.relay.db() as db:db.execute('INSERT INTO admin_audit(at,operator,action,room,detail) VALUES(?,?,?,?,?)',(int(time.time()),user,action,room,detail[:256]))
@@ -76,15 +76,19 @@ class Admin:
         if not session or session['expires']<=now or session['fingerprint']!=config['hash']:return self.reply(h,401,{'error':'Войди в панель'})
         if h.command=='POST' and not hmac.compare_digest(h.headers.get('X-CSRF-Token',''),session['csrf']):return self.reply(h,403,{'error':'CSRF rejected'})
         user=session['user'];op=path.removeprefix('/admin/api/')
-        from server import canonical_ip, room_name
-        room=room_name(data.get('room',params.get('room',['play.neft.games'])[0]))
         if op=='session' and h.command=='GET':return self.reply(h,200,dict(csrf=session['csrf'],user=user))
         if op=='logout' and h.command=='POST':
             with self.lock:self.sessions.pop(key,None)
             self.audit(user,'logout');return self.reply(h,200,{'ok':True},f'{COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0')
+        allowed = {'GET': ('rooms', 'players', 'phone', 'ideas', 'audit', 'rules'),
+                   'POST': ('phone', 'contacts', 'rules')}
+        if op not in allowed.get(h.command, ()):
+            return self.reply(h,404,{'error':'Not found'})
+        from server import room_name
+        room=room_name(data.get('room',params.get('room',['play.neft.games'])[0]))
         with self.relay.db() as db:
             if op=='rooms' and h.command=='GET':
-                rows=[r[0] for r in db.execute('SELECT room FROM users UNION SELECT room FROM messages UNION SELECT room FROM ideas ORDER BY room')]
+                rows=[r[0] for r in db.execute('SELECT room FROM users UNION SELECT room FROM ideas ORDER BY room')]
                 return self.reply(h,200,dict(rooms=rows))
             if op=='ideas' and h.command=='GET':
                 rows=db.execute('SELECT nick,body,at FROM ideas WHERE room=? ORDER BY at DESC LIMIT 100',(room,))
@@ -94,65 +98,60 @@ class Admin:
             if op=='phone' and h.command=='POST':
                 try:
                     db.execute('BEGIN IMMEDIATE')
-                    detail=phone.admin_update(db,room,data)
+                    action = data.get('action')
+                    if action == 'player':
+                        account = phone.account_for_nick(db, room, data.get('nick'))
+                        detail = phone.admin_update(db, room, dict(data, account=account))
+                    elif action == 'organization':
+                        leader = phone.account_for_nick(db, room, data.get('leader'))
+                        detail = phone.admin_update(db, room, dict(data, leader=leader))
+                    else:
+                        raise phone.PhoneError('Неизвестное действие')
                     db.execute('INSERT INTO admin_audit(at,operator,action,room,detail) VALUES(?,?,?,?,?)',
                                (int(now),user,'phone_'+data['action'],room,detail))
                     db.commit()
                 except phone.PhoneError as error:
                     db.rollback()
                     return self.reply(h,400,{'error':str(error)})
-                return self.reply(h,200,{'ok':True,'id':detail})
-            if op=='photo' and h.command=='GET':
-                digest=params.get('id',[''])[0];sender=params.get('sender',[''])[0];target=params.get('target',[''])[0]
-                if not re.fullmatch('[a-f0-9]{64}',digest):return self.reply(h,400,{'error':'Invalid photo'})
-                prefix='[vw-photo:1]'+digest+':'
-                rows=db.execute('SELECT body FROM messages WHERE room=? AND sender=? AND target=? AND substr(body,1,?)=? LIMIT 200',(room,sender,target,len(prefix),prefix))
-                parts={};count=None
-                try:
-                    for row in rows:
-                        index,total,chunk=row[0][len(prefix):].split(':',2);index=int(index);total=int(total)
-                        if not 1<=total<=38 or not 0<=index<total or len(chunk)>1700:raise ValueError()
-                        if count is not None and count!=total:raise ValueError()
-                        count=total
-                        if index in parts and parts[index]!=chunk:raise ValueError()
-                        parts[index]=chunk
-                    if count is None or len(parts)!=count:raise ValueError()
-                    raw=base64.b64decode(''.join(parts[i] for i in range(count)),validate=True)
-                    if len(raw)>48000 or hashlib.sha256(raw).hexdigest()!=digest:raise ValueError()
-                    if raw[:16]!=b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR':raise ValueError()
-                    w,height=struct.unpack('>II',raw[16:24])
-                    if not 0<w<=640 or not 0<height<=640:raise ValueError()
-                except (ValueError,IndexError,struct.error):return self.reply(h,404,{'error':'Фото недоступно или ещё загружается'})
-                self.audit(user,'photo',room,digest)
-                return self.reply(h,200,raw,mime='image/png')
+                result = {'ok': True}
+                if action == 'organization':
+                    result['id'] = detail
+                return self.reply(h,200,result)
             if op=='players' and h.command=='GET':
                 offset=max(0,min(9223372036854775807,int(params.get('offset',['0'])[0])))
                 global_view=params.get('scope',[''])[0]=='global'
                 search=params.get('q',[''])[0].strip()[:80]
-                address=canonical_ip(search)
                 if global_view:
                     rows=db.execute('''WITH directory AS (
-                        SELECT room,account,nick,uuid,dimension,seen,mod_version,ip,1 AS current FROM users
+                        SELECT room,nick,seen,mod_version,1 AS current FROM users
                         UNION ALL
-                        SELECT h.room,h.account,h.nick,NULL,NULL,h.seen,h.mod_version,h.ip,0
-                        FROM player_addresses h JOIN users u ON u.room=h.room AND u.account=h.account
-                        WHERE h.nick<>u.nick OR h.ip IS NOT u.ip
+                        SELECT h.room,h.nick,h.seen,h.mod_version,0 FROM player_addresses h
+                        JOIN users u ON u.room=h.room AND u.account=h.account
+                        WHERE h.nick<>u.nick
+                    ), ranked AS (
+                        SELECT room,nick,seen,mod_version,current,
+                            row_number() OVER (PARTITION BY room,nick ORDER BY current DESC,seen DESC,mod_version) AS rank
+                        FROM directory WHERE instr(lower(nick),lower(:q))>0
                     )
-                    SELECT * FROM directory
-                    WHERE CASE WHEN :ip IS NOT NULL THEN ip=:ip ELSE instr(lower(nick),lower(:q))>0 OR :q='' END
-                    ORDER BY seen DESC,room,account,current DESC,nick,ip LIMIT 101 OFFSET :offset''',
-                    dict(ip=address,q=search,offset=offset)).fetchall()
+                    SELECT room,nick,seen,mod_version,current FROM ranked WHERE rank=1
+                    ORDER BY seen DESC,room,nick LIMIT 101 OFFSET :offset''',
+                    dict(q=search,offset=offset)).fetchall()
                 else:
-                    rows=db.execute('''SELECT *,1 AS current FROM users WHERE room=?
-                        ORDER BY seen DESC,account LIMIT 101 OFFSET ?''',(room,offset)).fetchall()
+                    rows=db.execute('''SELECT room,nick,seen,mod_version,1 AS current FROM users WHERE room=?
+                        ORDER BY seen DESC,nick,account LIMIT 101 OFFSET ?''',(room,offset)).fetchall()
                 rooms=[r[0] for r in db.execute('SELECT DISTINCT room FROM users ORDER BY room LIMIT 500')]
                 self.audit(user,'players','*' if global_view else room)
                 return self.reply(h,200,dict(rows=[dict(r) for r in rows[:100]],rooms=rooms,
                                             now=int(now),offset=offset,hasMore=len(rows)>100))
             if op=='contacts' and h.command=='POST':
-                sender,target,mode=(str(data.get(key,'')) for key in ('sender','target','mode'))
-                if sender==target or mode not in ('request','add') or db.execute(
-                    'SELECT count(*) FROM users WHERE room=? AND account IN (?,?)',(room,sender,target)).fetchone()[0]!=2:
+                db.execute('BEGIN IMMEDIATE')
+                try:
+                    sender = phone.account_for_nick(db, room, data.get('sender'))
+                    target = phone.account_for_nick(db, room, data.get('target'))
+                except phone.PhoneError as error:
+                    return self.reply(h,400,{'error':str(error)})
+                mode = data.get('mode')
+                if sender == target or mode not in ('request', 'add'):
                     return self.reply(h,400,{'error':'Выберите двух разных игроков одного сервера'})
                 if mode=='add':
                     db.executemany('INSERT OR IGNORE INTO contacts VALUES (?,?,?)',
@@ -168,39 +167,10 @@ class Admin:
                            (int(now),user,'contacts_'+mode,room,sender+' → '+target))
                 db.commit()
                 return self.reply(h,200,{'ok':True})
-            if op=='messages' and h.command=='GET':
-                before=max(0,int(params.get('before',['9223372036854775807'])[0]));search=params.get('q',[''])[0][:200];account=params.get('account',[''])[0][:100]
-                rows=[dict(r) for r in db.execute('''SELECT m.*,COALESCE(u.nick,m.sender) AS nick,COALESCE(g.name,t.nick,m.target) AS recipient FROM messages m LEFT JOIN users u ON u.room=m.room AND u.account=m.sender LEFT JOIN users t ON t.room=m.room AND t.account=m.target LEFT JOIN groups_ g ON g.room=m.room AND g.id=m.target WHERE m.room=? AND m.id<? AND instr(m.body,?)>0 AND (?='' OR m.sender=? OR m.target=? OR m.target IN(SELECT group_id FROM members WHERE account=?)) ORDER BY m.id DESC LIMIT 100''',(room,before,search,account,account,account,account))]
-                self.audit(user,'messages',room,account);return self.reply(h,200,dict(rows=rows))
-            if op=='groups' and h.command=='GET':
-                rows=[dict(r) for r in db.execute('SELECT g.*,count(m.account) AS members FROM groups_ g LEFT JOIN members m ON g.id=m.group_id WHERE g.room=? GROUP BY g.id LIMIT 500',(room,))]
-                self.audit(user,'groups',room);return self.reply(h,200,dict(rows=rows))
-            if op=='audit' and h.command=='GET':return self.reply(h,200,dict(rows=[dict(r) for r in db.execute('SELECT * FROM admin_audit ORDER BY id DESC LIMIT 100')]))
-            if op=='smoke' and h.command=='POST':
-                import uuid
-                account=str(data['account']);shape=str(data['shape']);color=str(data['color'])
-                if shape not in ('cloud','ring','heart','spiral','drawing') or not __import__('re').fullmatch(r'#[0-9a-fA-F]{6}',color):raise ValueError('Invalid shape/color')
-                points=[]
-                if shape=='drawing':
-                    import math
-                    points=data.get('points')
-                    if not isinstance(points,list) or not 2<=len(points)<=128:raise ValueError('Нарисуй форму: 2–128 точек')
-                    for point in points:
-                        if not isinstance(point,list) or len(point)!=2 or any(type(v) not in (int,float) or not math.isfinite(v) or abs(v)>1 for v in point):raise ValueError('Invalid drawing coordinates')
-                duration=int(data.get('duration',3));scale=float(data.get('scale',1))
-                if not 1<=duration<=10 or not 0.3<=scale<=2:raise ValueError('Invalid duration/size')
-                player=db.execute('SELECT * FROM users WHERE room=? AND account=? AND seen>?',(room,account,int(now)-15)).fetchone()
-                if not player:raise ValueError('Игрок не в сети в выбранном сервере')
-                uuid.UUID(player['uuid'])
-                with self.lock:
-                    self.smoke_times=[t for t in self.smoke_times if t>now-10]
-                    if len(self.smoke_times)>=5:return self.reply(h,429,{'error':'Не больше 5 эффектов за 10 секунд'})
-                    self.smoke_times.append(now)
-                body=json.dumps(dict(kind='admin_smoke',uuid=player['uuid'],dimension=player['dimension'],shape=shape,color=int(color[1:],16),duration=duration,scale=scale,points=points))
-                db.execute('INSERT INTO events(room,sender,body,at) VALUES(?,?,?,?)',(room,'admin',body,int(now)))
-                db.commit()
-                self.audit(user,'smoke',room,player['uuid']+' '+shape+' '+color)
-                return self.reply(h,200,{'ok':True})
+            if op=='audit' and h.command=='GET':
+                rows = db.execute('''SELECT at,operator,action,room FROM admin_audit
+                    WHERE action NOT IN ('messages','groups','photo','smoke') ORDER BY id DESC LIMIT 100''')
+                return self.reply(h,200,dict(rows=[dict(row) for row in rows]))
         if op=='rules':
             if h.command=='GET':return self.reply(h,200,dict(rules=self.relay.recovery_rules(room)))
             if h.command=='POST':

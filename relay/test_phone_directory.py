@@ -111,7 +111,7 @@ class NumberTests(unittest.TestCase):
         self.assertIn('notice', self.member('Carol', org_id, action='remove', member=self.ids['Dave']))
         with self.relay.db() as db:
             organization = admin_view(db, ROOM)['organizations'][0]
-            self.assertEqual((organization['leader'], organization['members']), (self.ids['Carol'], []))
+            self.assertEqual((organization['leaderNick'], organization['members']), ('Carol', []))
 
     def test_personal_number_calls_without_opening_max_messages(self):
         number = '314 ext. Ж'

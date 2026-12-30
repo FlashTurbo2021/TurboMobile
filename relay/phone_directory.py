@@ -119,12 +119,30 @@ def organizations(db, room, account=None):
     return rows
 
 
+def account_for_nick(db, room, nick):
+    nick = phone_text(nick, 32)
+    matches = db.execute('SELECT account FROM users WHERE room=? AND nick=? COLLATE NOCASE LIMIT 2',
+                         (room, nick)).fetchall()
+    if len(matches) != 1:
+        raise PhoneError('Игрок с таким ником не найден или ник неоднозначен')
+    return matches[0]['account']
+
+
 def admin_view(db, room):
     players = db.execute('''
-        SELECT u.account,u.nick,COALESCE(n.number,'') AS number FROM users u
-        LEFT JOIN phone_numbers n ON n.room=u.room AND n.kind='player' AND n.owner=u.account
-        WHERE u.room=? ORDER BY u.nick,u.account''', (room,))
-    return dict(players=[dict(player) for player in players], organizations=organizations(db, room))
+        WITH directory AS (
+            SELECT account,nick,count(*) OVER (PARTITION BY nick COLLATE NOCASE) AS matches
+            FROM users WHERE room=?
+        )
+        SELECT u.nick,COALESCE(n.number,'') AS number FROM directory u
+        LEFT JOIN phone_numbers n ON n.room=? AND n.kind='player' AND n.owner=u.account
+        WHERE u.matches=1 ORDER BY u.nick COLLATE NOCASE''', (room, room))
+    orgs = [
+        dict(id=org['id'], name=org['name'], number=org['number'], leaderNick=org['leaderNick'],
+             members=[member['nick'] for member in org['members']])
+        for org in organizations(db, room)
+    ]
+    return dict(players=[dict(player) for player in players], organizations=orgs)
 
 
 def save_contact(db, room, account, data):
@@ -162,12 +180,7 @@ def update_members(db, room, account, data):
         raise PhoneError('Состав может менять только глава организации')
     action = data.get('action')
     if action == 'add':
-        nick = phone_text(data.get('memberNick'), 32)
-        matches = db.execute('SELECT account FROM users WHERE room=? AND nick=? COLLATE NOCASE LIMIT 2',
-                             (room, nick)).fetchall()
-        if len(matches) != 1:
-            raise PhoneError('Игрок с таким ником не найден или ник неоднозначен')
-        member = matches[0]['account']
+        member = account_for_nick(db, room, data.get('memberNick'))
         if member == account:
             raise PhoneError('Глава уже входит в организацию')
         db.execute('INSERT OR IGNORE INTO phone_members VALUES(?,?,?)', (room, org, member))
