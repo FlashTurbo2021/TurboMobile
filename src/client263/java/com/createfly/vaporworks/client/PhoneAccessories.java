@@ -1,6 +1,8 @@
 package com.createfly.vaporworks.client;
 
 import net.minecraft.util.ARGB;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
@@ -15,7 +17,6 @@ public final class PhoneAccessories {
     private static final int MELON_RIND = 0xff4a9d57;
     private static final int MELON_PITH = 0xffeff2b9;
     private static final int MELON_SEED = 0xff452638;
-    private static final float[] RIND_BENDS = {-.08f, .05f, -.06f, .10f, -.09f, .06f};
 
     public enum Style {
         STICKER("Стикер 2D", 8), HOLOGRAPHIC("Холо", 8), CHARM("Брелок", 3), RESIN("Смола 3D", 8),
@@ -358,7 +359,34 @@ public final class PhoneAccessories {
 
     public static List<Quad> geometry(List<Placement> placements, float swing, float sway, float lift,
                                       Vector3f viewer, Vector3f down, long now) {
+        return mesh(placements, swing, sway, lift, viewer, down, now).quads();
+    }
+
+    public enum PendantItem {
+        MELON(.122f), SLICE(.170f);
+
+        private final float scale;
+
+        PendantItem(float scale) { this.scale = scale; }
+
+        public ItemStack stack() { return new ItemStack(this == MELON ? Items.MELON : Items.MELON_SLICE); }
+    }
+
+    public record Pendant(PendantItem item, Vector3f center, Vector3f right, Vector3f up, Vector3f front) {
+        public float scale() { return item.scale; }
+
+        Vector3f position(Vector3f point) {
+            return center.fma(point.x * scale(), right, new Vector3f()).fma(point.y * scale(), up)
+                    .fma(point.z * scale(), front);
+        }
+    }
+
+    public record Mesh(List<Quad> quads, List<Pendant> pendants) {}
+
+    public static Mesh mesh(List<Placement> placements, float swing, float sway, float lift,
+                            Vector3f viewer, Vector3f down, long now) {
         var quads = new ArrayList<Quad>();
+        var pendants = new ArrayList<Pendant>();
         for (var entry : placements) {
             if (!entry.style.attachesTo(entry.face)) continue;
             Vector3f normal = entry.face.normal();
@@ -377,11 +405,11 @@ public final class PhoneAccessories {
                         default -> throw new IllegalStateException();
                     }
                 }
-                case CHARM -> charm(quads, anchor, normal, down, swing, sway, lift, entry);
+                case CHARM -> charm(quads, pendants, anchor, normal, down, swing, sway, lift, entry);
                 case POPSOCKET -> popsocket(quads, anchor, right, up, normal, entry);
             }
         }
-        return quads;
+        return new Mesh(quads, pendants);
     }
 
     private static void vinyl(List<Quad> mesh, Vector3f anchor, Vector3f right, Vector3f up, Vector3f normal) {
@@ -645,8 +673,15 @@ public final class PhoneAccessories {
         };
     }
 
-    private static void charm(List<Quad> mesh, Vector3f anchor, Vector3f normal, Vector3f down,
+    private static void charm(List<Quad> mesh, List<Pendant> pendants, Vector3f anchor, Vector3f normal, Vector3f down,
                               float swing, float sway, float lift, Placement placement) {
+        var design = placement.design();
+        var item = switch (design) {
+            case CHARM_MELON_BLOCK -> PendantItem.MELON;
+            case CHARM_MELON_SLICE -> PendantItem.SLICE;
+            default -> null;
+        };
+        var cord = item == null ? Paint.ORIGINAL : placement.paint;
         Vector3f pin = anchor.fma(.025f, normal, new Vector3f());
         rod(mesh, anchor, pin, .014f, 0xffac9068);
         Vector3f direction = new Vector3f(down).add(swing, 0, sway);
@@ -656,7 +691,7 @@ public final class PhoneAccessories {
         if (normal.y > .5f && direction.y < 0) {
             // The top rim guides the string around the back of the handset.
             var edge = new Vector3f(pin.x, pin.y, Math.max(pin.z + .015f, .136f));
-            rod(mesh, pin, edge, .008f, 0xffdebc94);
+            rod(mesh, pin, edge, .008f, cord.tint(0xffdebc94));
             pin = edge;
             direction.z = Math.max(direction.z, .08f);
         } else {
@@ -671,7 +706,8 @@ public final class PhoneAccessories {
         for (int i = 1; i <= 4; i++) {
             float t = i / 4f;
             var next = pin.lerp(end, t, new Vector3f()).fma(4 * t * (1 - t) * (.009f + length * .50f * lift), normal);
-            rod(mesh, last, next, .008f, i % 2 == 0 ? 0xffd7b687 : 0xffeed3ae);
+            int thread = cord.tint(i % 2 == 0 ? 0xffd7b687 : 0xffeed3ae);
+            rod(mesh, last, next, .008f, i % 2 == 0 && cord != Paint.ORIGINAL ? shade(thread, 1) : thread);
             last = next;
         }
         Vector3f reference = Math.abs(direction.z) > .9f ? new Vector3f(0, 1, 0) : new Vector3f(0, 0, 1);
@@ -686,12 +722,11 @@ public final class PhoneAccessories {
             rod(mesh, a, b, .006f, 0xffffcd86);
         }
         var gem = end.fma(.079f, direction, new Vector3f());
-        Design design = placement.design();
-        int color = placement.paint.tint(design.color);
-        if (design.motif == Motif.MELON_BLOCK) {
-            melonBlock(mesh, gem, right, up, front, color);
+        if (item != null) {
+            pendants.add(new Pendant(item, gem, right, up, front));
             return;
         }
+        int color = placement.paint.tint(design.color);
         for (int side : new int[]{1, -1}) {
             var outward = front.mul(side, new Vector3f());
             var across = right.mul(side, new Vector3f());
@@ -699,49 +734,11 @@ public final class PhoneAccessories {
                 roundTier(mesh, gem, across, up, outward, .053f, 0, .035f, .028f, color, true);
                 var cap = gem.fma(.029f, outward, new Vector3f()).fma(.009f, up);
                 plate(mesh, cap, across, up, .016f, .016f, placement.paint == Paint.ORIGINAL ? 0xffa4ffe2 : highlight(color));
-            } else if (design.motif == Motif.MELON_SLICE) {
-                sculpt(mesh, gem, across, up, outward, design.motif, .071f, .036f, .90f, shade(MELON_RIND, 2), MELON_RIND);
-                melonSlicePrint(mesh, gem.fma(.037f, outward, new Vector3f()), across, up, outward, .064f, color);
             } else {
                 float depth = design.motif == Motif.TILE ? .038f : .025f;
                 sculpt(mesh, gem, across, up, outward, design.motif, .069f, depth, .83f, shade(color, 3), color);
                 var cap = gem.fma(depth + .001f, outward, new Vector3f());
                 details(mesh, cap, across, up, outward, design.motif, .059f, color);
-            }
-        }
-    }
-
-    private static void melonBlock(List<Quad> mesh, Vector3f center, Vector3f right, Vector3f up,
-                                   Vector3f front, int color) {
-        var left = right.negate(new Vector3f());
-        var down = up.negate(new Vector3f());
-        var back = front.negate(new Vector3f());
-        melonBlockFace(mesh, center, right, up, front, color);
-        melonBlockFace(mesh, center, left, up, back, shade(color, 2));
-        melonBlockFace(mesh, center, front, up, left, shade(color, 2));
-        melonBlockFace(mesh, center, back, up, right, shade(color, 1));
-        melonBlockFace(mesh, center, right, back, up, ARGB.srgbLerp(.17f, color, 0xfff8ffbd));
-        melonBlockFace(mesh, center, right, front, down, shade(color, 3));
-    }
-
-    private static void melonBlockFace(List<Quad> mesh, Vector3f center, Vector3f right, Vector3f up,
-                                       Vector3f normal, int color) {
-        float half = .061f;
-        var face = center.fma(half, normal, new Vector3f());
-        faceRect(mesh, face, right, up, half, -1, -1, 1, 1, color);
-        var ink = face.fma(.0008f, normal, new Vector3f());
-        int stripeColor = shade(color, 6);
-        for (int stripe = -1; stripe <= 1; stripe++) {
-            float middle = stripe * .61f;
-            float width = stripe == 0 ? .135f : .103f;
-            for (int i = 0; i < RIND_BENDS.length - 1; i++) {
-                float x0 = (middle + RIND_BENDS[i]) * half;
-                float x1 = (middle + RIND_BENDS[i + 1]) * half;
-                float y0 = (2f * i / (RIND_BENDS.length - 1) - 1) * half;
-                float y1 = (2f * (i + 1) / (RIND_BENDS.length - 1) - 1) * half;
-                float band = width * half;
-                mesh.add(new Quad(onFace(ink, right, up, x0 - band, y0), onFace(ink, right, up, x0 + band, y0),
-                        onFace(ink, right, up, x1 + band, y1), onFace(ink, right, up, x1 - band, y1), stripeColor));
             }
         }
     }
@@ -843,6 +840,41 @@ public final class PhoneAccessories {
 
         public void impact(float strength) {
             liftVelocity += Math.clamp(strength, -3, 6.5f);
+        }
+
+        public void impulse(float side, float front, float vertical) {
+            sideVelocity += Math.clamp(side, -6, 6);
+            frontVelocity += Math.clamp(front, -6, 6);
+            impact(vertical);
+        }
+    }
+
+    /** Drives the cord from the acceleration and braking of the handset hinge. */
+    public static final class Hinge {
+        private boolean open;
+        private float travel, speed;
+
+        public void reset(boolean open) {
+            this.open = open;
+            travel = open ? 1 : 0;
+            speed = 0;
+        }
+
+        public void target(boolean open) { this.open = open; }
+        public boolean moving() { return travel != (open ? 1 : 0) || speed != 0; }
+        public float speed() { return speed; }
+
+        public void step(Pendulum cord, boolean flip, float dt) {
+            dt = Math.clamp(dt, 0, .05f);
+            if (dt == 0 || !moving()) return;
+            float previous = PhoneFold.hingeEase(travel);
+            float distance = dt * 1000 / PhoneFold.HINGE_DURATION_MS;
+            travel = Math.clamp(travel + (open ? distance : -distance), 0, 1);
+            float velocity = (PhoneFold.hingeEase(travel) - previous) / dt;
+            float acceleration = velocity - speed;
+            speed = velocity;
+            cord.impulse(flip ? .35f * acceleration : 1.65f * acceleration,
+                    flip ? 1.7f * acceleration : .72f * acceleration, 1.1f * acceleration);
         }
     }
 

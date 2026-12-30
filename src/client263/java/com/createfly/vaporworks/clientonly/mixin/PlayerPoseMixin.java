@@ -13,7 +13,7 @@ public class PlayerPoseMixin {
         var model=(PlayerModel)(Object)this;
         if (HandsetAvatarState.holdsPhone(state) && !state.isFallFlying
                 && !state.hasPose(net.minecraft.world.entity.Pose.SLEEPING)) {
-            boolean left = state.mainArm == HumanoidArm.RIGHT;
+            boolean left = ((HandsetAvatarState) state).vaporworks$handsetHand().asArm(state.mainArm) == HumanoidArm.LEFT;
             var arm = left ? model.leftArm : model.rightArm;
             float side = left ? 1 : -1;
             arm.xRot = arm.xRot * .20f - 1.20f;

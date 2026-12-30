@@ -46,7 +46,7 @@ public abstract class HandMixin {
             float stride = (float) Math.sin(Math.sqrt(swing) * Math.PI);
             var mc = Minecraft.getInstance();
             var motion = PhoneTricks.motion(mc, false, hand, dt);
-            var accessories = PhoneAccessoryRender.handset(mc.player, handset, false);
+            var accessories = PhoneAccessoryRender.handset(mc.player, handset, PhoneHandMode.openByDefault(handset.model()));
             pose.pushPose();
             pose.translate(direction * -.025f * stride, -.27f * equip + .042f * stride, -.035f * stride);
             float scale = CallHandsetVisual.positionHandset(pose, arm, handset, false, true, accessories);
@@ -111,11 +111,12 @@ public abstract class HandMixin {
         float pace = Math.min(1, player.avatarRenderState.walkAnimationSpeed);
         pose.translate(Math.sin(stride) * .014 * pace, -Math.cos(stride * 2) * .012 * pace, 0);
         pose.rotate(Axis.ZP.rotationDegrees((float) Math.sin(stride) * 2 * pace));
-        HumanoidArm arm = player.avatarRenderState.mainArm.getOpposite();
+        var hand = PhoneHandMode.displayHand();
+        HumanoidArm arm = hand.asArm(player.avatarRenderState.mainArm);
         var handset = PhoneCallView.handset(mc.player);
         boolean unfolded = PhoneHandMode.unfolded();
         var accessories = PhoneAccessoryRender.handset(mc.player, handset, unfolded);
-        var motion = PhoneTricks.motion(mc, true, InteractionHand.OFF_HAND, delta);
+        var motion = PhoneTricks.motion(mc, true, hand, delta);
         float scale = CallHandsetVisual.positionHandset(pose, arm, handset, unfolded, false, accessories);
         float grip = motion == null ? 0 : motion.grip();
         if (grip > 0) motion.positionGrip(pose, arm);

@@ -84,12 +84,12 @@ public final class PhoneClient {
     public static void open(){Minecraft.getInstance().gui.setScreen(new PhoneScreen(snapshot()));}
     static void openCall() {
         var screen = new PhoneScreen(snapshot());
-        screen.openFromHand("home");
+        screen.openFromHand("home", null);
         Minecraft.getInstance().gui.setScreen(screen);
     }
     static void openFromHand(String app) {
         var screen = new PhoneScreen(snapshot());
-        screen.openFromHand(app);
+        screen.openFromHand(app, PhoneHandMode.heldPhone());
         screen.handDisplay(true);
         Minecraft.getInstance().gui.setScreen(screen);
     }

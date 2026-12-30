@@ -41,6 +41,7 @@ public final class ClientMod implements ClientModInitializer {
             }
             Catalog.Device d=device(stack);if(d==null)return;
             lines.add(Component.literal(d.model().label()));
+            if(d.model().kind().equals("phone"))lines.add(Component.literal("ПКМ · телефон в руке / Shift + ПКМ · полный интерфейс"));
             if(d.model().powered())lines.add(Component.literal(d.flavor().label()+" · "+d.watts()+" Вт"));
             if(d.model().kind().equals("hose"))lines.add(Component.literal("ПКМ по кальяну: подключить · радиус 6 блоков"));
             if(d.model().kind().equals("vessel"))lines.add(Component.literal(d.flavor().label()+" · слиток в рамку рядом с варочной стойкой"));

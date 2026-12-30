@@ -86,7 +86,7 @@ record CallSceneFigureVisual(boolean handset, boolean invisible, Direction bed, 
         if (state instanceof AvatarRenderState avatar) {
             if (handset && model instanceof Player player) {
                 var phone = (HandsetAvatarState) avatar;
-                phone.vaporworks$setHandset(true);
+                phone.vaporworks$setHandsetHand(PhoneCallView.handsetHand(player));
                 var handset = PhoneCallView.handset(player);
                 boolean unfolded = CallHandsetVisual.unfoldedFor(player);
                 phone.vaporworks$setHandsetModel(handset, CallHandsetVisual.extensionFor(player), unfolded,

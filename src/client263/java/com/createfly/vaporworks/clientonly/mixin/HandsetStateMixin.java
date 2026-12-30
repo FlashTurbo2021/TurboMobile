@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.Unique;
 
 @Mixin(AvatarRenderState.class)
 abstract class HandsetStateMixin implements HandsetAvatarState {
-    @Unique private boolean vaporworks$handset;
+    @Unique private InteractionHand vaporworks$handsetHand;
     @Unique private InteractionHand vaporworks$drawHand;
     @Unique private float vaporworks$drawTicks;
     @Unique private PhoneTricks.AvatarMotion vaporworks$trick;
@@ -42,8 +42,8 @@ abstract class HandsetStateMixin implements HandsetAvatarState {
         vaporworks$accessories = accessories;
     }
 
-    @Override public boolean vaporworks$hasHandset() { return vaporworks$handset; }
-    @Override public void vaporworks$setHandset(boolean holding) { vaporworks$handset = holding; }
+    @Override public InteractionHand vaporworks$handsetHand() { return vaporworks$handsetHand; }
+    @Override public void vaporworks$setHandsetHand(InteractionHand hand) { vaporworks$handsetHand = hand; }
     @Override public PhoneHandset vaporworks$mountedHandset() { return vaporworks$mountedHandset; }
     @Override public void vaporworks$setMountedHandset(PhoneHandset handset) { vaporworks$mountedHandset = handset; }
 }

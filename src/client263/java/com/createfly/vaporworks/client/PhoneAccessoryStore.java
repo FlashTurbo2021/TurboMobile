@@ -11,11 +11,15 @@ import net.minecraft.world.item.component.CustomModelData;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class PhoneAccessoryStore {
     private static Path file;
     private static JsonObject designs = new JsonObject();
+    private static final Map<String, List<PhoneAccessories.Placement>> FOLD_LAYOUTS = new HashMap<>();
 
     public static String profile(ItemStack stack) {
         var device = ClientMod.device(stack);
@@ -37,9 +41,45 @@ public final class PhoneAccessoryStore {
     public static List<PhoneAccessories.Placement> local(String profile) {
         if (!supported(profile) || Minecraft.getInstance().player == null) return List.of();
         load();
+        if (designs.has(profile)) return saved(profile);
+        return FOLD_LAYOUTS.computeIfAbsent(profile, PhoneAccessoryStore::otherFoldLayout);
+    }
+
+    private static List<PhoneAccessories.Placement> saved(String profile) {
         var value = designs.get(profile);
         return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()
                 ? PhoneAccessories.decode(value.getAsString()) : List.of();
+    }
+
+    private static List<PhoneAccessories.Placement> otherFoldLayout(String profile) {
+        String model = profile.substring(0, "handset_000".length());
+        var fold = PhoneFold.of(model);
+        if (fold == null) return List.of();
+        boolean opening = profile.endsWith("_open");
+        String other = opening ? model : model + "_open";
+        var charms = charms(other);
+        if (opening && charms.isEmpty()) {
+            other = model + "_cased";
+            charms = charms(other);
+        }
+        if (charms.isEmpty()) return List.of();
+        try {
+            var source = PhoneAccessoryModel.load(other, new PhoneHandset(model, null, other.endsWith("_cased") ? 0xffffff : null));
+            var target = PhoneAccessoryModel.load(profile, new PhoneHandset(model, null, profile.endsWith("_cased") ? 0xffffff : null));
+            var transferred = new ArrayList<PhoneAccessories.Placement>();
+            for (var charm : charms) {
+                var placed = target.transferCharm(source, charm, fold, opening, transferred);
+                if (placed != null) transferred.add(placed);
+            }
+            return List.copyOf(transferred);
+        } catch (RuntimeException error) {
+            ClientMod.LOG.warn("Cannot fit the cord to fold layout {}", profile, error);
+            return List.of();
+        }
+    }
+
+    private static List<PhoneAccessories.Placement> charms(String profile) {
+        return saved(profile).stream().filter(entry -> entry.style() == PhoneAccessories.Style.CHARM).toList();
     }
 
     public static boolean save(String profile, List<PhoneAccessories.Placement> items) {
@@ -47,11 +87,12 @@ public final class PhoneAccessoryStore {
         load();
         items = PhoneAccessories.onBody(items);
         var updated = designs.deepCopy();
-        if (items.isEmpty()) updated.remove(profile);
+        if (items.isEmpty() && otherFoldLayout(profile).isEmpty()) updated.remove(profile);
         else updated.addProperty(profile, PhoneAccessories.encode(items));
         try {
             PhoneClient.write(file, updated.toString());
             designs = updated;
+            FOLD_LAYOUTS.clear();
             return true;
         } catch (IOException error) {
             ClientMod.LOG.warn("Cannot save phone accessories", error);
@@ -64,6 +105,7 @@ public final class PhoneAccessoryStore {
         if (path.equals(file)) return;
         file = path;
         designs = new JsonObject();
+        FOLD_LAYOUTS.clear();
         try {
             if (Files.isRegularFile(file) && Files.size(file) < 8192) {
                 designs = JsonParser.parseString(Files.readString(file)).getAsJsonObject();

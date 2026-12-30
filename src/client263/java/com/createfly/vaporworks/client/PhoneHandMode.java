@@ -7,14 +7,17 @@ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-/** Launcher navigation for the phone displayed in the player's off hand. */
+/** Launcher navigation for a raised phone, optionally bound to a held item. */
 public final class PhoneHandMode {
     record App(String id, int slot) {
         int position() { return slot % 20; }
@@ -22,9 +25,19 @@ public final class PhoneHandMode {
 
     private record Entry(String label, Runnable action) {}
 
+    record HeldPhone(LocalPlayer player, InteractionHand hand, int slot, ItemStack stack) {
+        boolean stillHeld(Minecraft mc) {
+            return mc.player == player && player.isAlive() && !player.isSpectator()
+                    && (hand == InteractionHand.OFF_HAND || player.getInventory().getSelectedSlot() == slot)
+                    && ItemStack.isSameItemSameComponents(stack, player.getItemInHand(hand));
+        }
+    }
+
     private static KeyMapping bind, hingeBind;
     private static Object level;
-    private static boolean raised, unfolded;
+    private static boolean raised, waitUseRelease;
+    private static Boolean hingeOverride;
+    private static HeldPhone heldPhone;
     private static int selection, page;
     private static PhoneScreen launcher;
     private static List<App> launcherApps = List.of();
@@ -40,11 +53,13 @@ public final class PhoneHandMode {
     }
 
     static void tick(Minecraft mc) {
+        if (!mc.options.keyUse.isDown()) waitUseRelease = false;
         if (mc.level != level || mc.player == null || !mc.player.isAlive() || mc.player.isSpectator()) {
             level = mc.level;
             lower();
-            unfolded = false;
+            hingeOverride = null;
         }
+        if (heldPhone != null && !heldPhone.stillHeld(mc)) lower();
         if (raised && !calling()) {
             if (findPhone(mc).isEmpty()) lower();
             else if (mc.gui.screen() == null && !launcherDevice.equals(PhoneClient.device())) refreshLauncher();
@@ -69,8 +84,34 @@ public final class PhoneHandMode {
         while (hingeBind.consumeClick()) {
             if (mc.gui.screen() != null || (!raised && !calling())) continue;
             String model = PhoneCallView.handset(mc.player).model();
-            if (foldable(model) && !alwaysOpen(model)) unfolded = !unfolded;
+            if (foldable(model)) unfolded(!unfolded());
         }
+    }
+
+    public static boolean useHeldPhone(Minecraft mc, InteractionHand hand) {
+        var player = mc.player;
+        if (player == null) return false;
+        var stack = player.getItemInHand(hand);
+        if (!smartphone(stack)) return false;
+        if (mc.gui.screen() != null || player.isSpectator() || !player.isAlive() || waitUseRelease) return true;
+        waitUseRelease = mc.options.keyUse.isDown();
+        if (PhoneWallMount.mounted() && !calling()) {
+            mc.gui.hud.setOverlayMessage(Component.literal("Телефон на стене · Y снять"), false);
+            return true;
+        }
+        if (player.isShiftKeyDown() || calling() || !PhoneCallView.visibleHands(mc)) {
+            PhoneClient.openPreferred();
+            return true;
+        }
+        if (heldPhone != null && heldPhone.stillHeld(mc)) {
+            launcherKey(0, true);
+            return true;
+        }
+        int slot = hand == InteractionHand.MAIN_HAND ? player.getInventory().getSelectedSlot() : Inventory.SLOT_OFFHAND;
+        heldPhone = new HeldPhone(player, hand, slot, stack.copy());
+        raised = true;
+        refreshLauncher();
+        return true;
     }
 
     static void refreshLauncher() {
@@ -78,7 +119,7 @@ public final class PhoneHandMode {
         String device = PhoneClient.device();
         if (!launcherDevice.equals(device)) {
             clearUnlock();
-            unfolded = false;
+            hingeOverride = null;
             page = 0;
             selection = 0;
             launcherDevice = device;
@@ -90,6 +131,7 @@ public final class PhoneHandMode {
 
     static void lower() {
         raised = false;
+        heldPhone = null;
         launcher = null;
         launcherApps = List.of();
         selection = page = 0;
@@ -101,12 +143,17 @@ public final class PhoneHandMode {
     static boolean unlocked(String pin) { return pin.equals(unlockedPin); }
     public static boolean locked() { return launcher != null && !unlocked(launcher.handPin()); }
     public static boolean raised() { return raised; }
+    static HeldPhone heldPhone() { return heldPhone; }
+    public static boolean usingHeldPhone() { return heldPhone != null; }
+    public static InteractionHand displayHand() {
+        return heldPhone != null ? heldPhone.hand() : InteractionHand.OFF_HAND;
+    }
     public static boolean unfolded() {
-        return unfolded || alwaysOpen(PhoneCallView.handset(Minecraft.getInstance().player).model());
+        return hingeOverride != null ? hingeOverride : openByDefault(PhoneCallView.handset(Minecraft.getInstance().player).model());
     }
 
-    public static boolean alwaysOpen(String model) { return PhoneFold.of(model) == PhoneFold.FLIP; }
-    public static void unfolded(boolean value) { unfolded = value; }
+    public static boolean openByDefault(String model) { return PhoneFold.of(model) == PhoneFold.FLIP; }
+    public static void unfolded(boolean value) { hingeOverride = value; }
     public static boolean foldable(String model) { return PhoneFold.of(model) != null; }
     static PhoneScreen launcher() { return launcher; }
     public static int page() { return page; }
@@ -119,6 +166,7 @@ public final class PhoneHandMode {
     static ItemStack findPhone(Minecraft mc) {
         var player = mc.player;
         if (player == null) return ItemStack.EMPTY;
+        if (heldPhone != null && heldPhone.stillHeld(mc)) return player.getItemInHand(heldPhone.hand());
         if (smartphone(player.getMainHandItem())) return player.getMainHandItem();
         if (smartphone(player.getOffhandItem())) return player.getOffhandItem();
         var inventory = player.getInventory();

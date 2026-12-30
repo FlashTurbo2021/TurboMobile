@@ -13,6 +13,7 @@ import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.input.KeyEvent;
@@ -31,6 +32,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomModelData;
+import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -70,13 +72,16 @@ final class TurboMobileFeatureVerification {
     private PhoneTricks.Skill tossBefore, spinBefore;
     private ItemStack trickHandset;
     private float runSwing, airborneLift;
+    private ItemStack heldFixture;
+    private float foldLift, swingBefore;
     private double marbleStart;
 
     private enum Step {
         START, ARCADE_COURIER, ARCADE_JUMP, ARCADE_SLIDE, ARCADE_ORBIT, ARCADE_TILT, ARCADE_BIRD, ARCADE_PET,
         MARKUP_START, MARKUP, SHARED_PHOTO, CAMERA, CAMERA_PHOTO, CAMERA_VIDEO, CAMERA_FILE,
         ACCESSORY_GHOST, ACCESSORY_OVERLAP, ACCESSORIES,
-        ACCESSORIES_OPEN, TRACK_READY, WALK, SPRINT, STILL, JUMP, LAND, HANDSET, LOWERED_WALK, WALL,
+        ACCESSORIES_OPEN, TRACK_READY, WALK, SPRINT, STILL, JUMP, LAND, HANDSET, LOWERED_WALK,
+        ITEM_LAUNCHER, ITEM_FOLD, ITEM_SWING, ITEM_APP, ITEM_SWITCH, ITEM_OFFHAND, ITEM_RELEASE, WALL,
         PREVIEW, MOUNTED, WALL_SHUTTER, WALL_CAPTURE, WALL_ARM, WALL_VIDEO, WALL_STOP, WALL_FILE, WALL_REMOVED,
         TOSS, RAISED_TOSS_READY, RAISED_TOSS, TOSS_MISS, SPIN, TRICK_DROP
     }
@@ -86,11 +91,13 @@ final class TurboMobileFeatureVerification {
     }
 
     String result() {
-        return "FlashTurbo2021 metadata, courier tap, lane swipes, jump and slide, marble orbit and tilt, solo swift, "
+        return "FlashTurbo2021 metadata, solo and friend courier controls, courier tap, lane swipes, jump and slide, marble orbit and tilt, solo swift, "
                 + "Tamagotchi shell button; rounded baked shells for all 14 phones, 35 catalog meshes, six melon designs, "
                 + "phone and accessory paint, orbit, pan, zoom, fold, "
-                + "mesh placement preview, alignment, blocked overlap and glass, filmed charm motion while walking, sprinting, "
-                + "jumping and landing, vertical same-hand toss with a timed catch, raised toss and a missed catch, "
+                + "mesh placement preview, alignment, blocked overlap and glass, vanilla melon block and slice quads, "
+                + "filmed charm motion while walking, sprinting, jumping and landing, charm motion on folds and swings, "
+                + "main-hand launcher and app, offhand launcher, item switch and removal, "
+                + "vertical same-hand toss with a timed catch, raised toss and a missed catch, "
                 + "fingertip spinner with a dropped item on failure, "
                 + "separate trick skill progress, "
                 + "clock island, Tab preferences, PNG markup and sharing screen, camera controls, "
@@ -141,6 +148,8 @@ final class TurboMobileFeatureVerification {
                         "retired games stay hidden with an old launcher profile");
                 phone.handDisplay(false);
                 launchArcade("game_courier");
+                var modes = controlLabels();
+                require(!modes.contains("С ботом") && modes.contains("С другом"), "courier menu has solo and friend play");
                 press(phone, "Один");
                 next(Step.ARCADE_COURIER);
             }
@@ -214,6 +223,7 @@ final class TurboMobileFeatureVerification {
             }
             case ARCADE_PET -> {
                 if (ticks < 7) return false;
+                require(controlLabels().stream().noneMatch(label -> label.startsWith("Помощник")), "Tamagotchi has manual care controls");
                 var pet = ((PhoneTheme)field("theme").get(phone)).pocketPet;
                 var toy = (PhoneTamagotchiView.Layout) method("petLayout", int.class, int.class, int.class, boolean.class)
                         .invoke(phone, field("left").getInt(phone) + 16, field("top").getInt(phone) + 77,
@@ -331,10 +341,10 @@ final class TurboMobileFeatureVerification {
                 pressEditor(editor, "Разложить");
                 var list = catalog(editor);
                 list.setScrollAmount(list.maxScrollAmount());
-                capture = "turbomobile-accessories-open.png";
                 next(Step.ACCESSORIES_OPEN);
             }
             case ACCESSORIES_OPEN -> {
+                if (ticks == 3) capture = "turbomobile-accessories-open.png";
                 if (capture != null || ticks < 3) return false;
                 client.gui.setScreen(null);
                 setPlayableCharm();
@@ -403,6 +413,91 @@ final class TurboMobileFeatureVerification {
                 capture = "turbomobile-lowered.png";
                 film = null;
                 client.options.keyUp.setDown(false);
+                heldFixture = client.player.getMainHandItem().copy();
+                client.options.keyUse.setDown(true);
+                KeyMapping.click(client.options.keyUse.getDefaultKey());
+                next(Step.ITEM_LAUNCHER);
+            }
+            case ITEM_LAUNCHER -> {
+                if (ticks < 9 || PhoneHandDisplay.frame() == null) return false;
+                require(client.gui.screen() == null && PhoneHandMode.usingHeldPhone()
+                                && PhoneHandMode.displayHand() == InteractionHand.MAIN_HAND,
+                        "holding right click raises the real main-hand phone exactly once");
+                require(PhoneCallView.hideHeldItem(InteractionHand.MAIN_HAND, heldFixture)
+                                && !PhoneCallView.hideHeldItem(InteractionHand.OFF_HAND, heldFixture),
+                        "only the active hand's phone item is hidden by the launcher");
+                capture = "turbomobile-item-launcher.png";
+                client.options.keyUse.setDown(false);
+                clickHandModeBinding("hingeBind");
+                next(Step.ITEM_FOLD);
+            }
+            case ITEM_FOLD -> {
+                var motion = PhoneAccessoryRender.visual(client.player, accessoryProfile + "_open");
+                foldLift = Math.max(foldLift, Math.abs(motion.lift()));
+                if (ticks == 4) {
+                    require(PhoneHandMode.unfolded() && motion.hingeSpeed() > .5f
+                                    && motion.placements().size() == 2,
+                            "both melon charms stay attached while the held Duo unfolds");
+                    capture = "turbomobile-item-fold.png";
+                }
+                if (ticks < 22) return false;
+                require(foldLift > .045f && Math.abs(motion.hingeSpeed()) < .01f, "folding pulls the cords, then the hinge settles");
+                clickHandModeBinding("hingeBind");
+                next(Step.ITEM_SWING);
+            }
+            case ITEM_SWING -> {
+                var motion = PhoneAccessoryRender.visual(client.player, accessoryProfile);
+                if (ticks < 25) return false;
+                if (ticks == 25) {
+                    require(!PhoneHandMode.unfolded(), "the held Duo folds back");
+                    swingBefore = motion.swing();
+                    client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
+                    return false;
+                }
+                if (ticks < 28) return false;
+                require(Math.abs(motion.swing() - swingBefore) > .12f, "a main-arm swing visibly moves the cords");
+                for (int attempts = 0; attempts < 20 && !PhoneHandMode.apps().get(PhoneHandMode.focus()).id().equals("clock");
+                        attempts++) {
+                    PhoneHandMode.key(InputConstants.PRESS, new KeyEvent(InputConstants.KEY_RIGHT, 0, 0));
+                }
+                require(PhoneHandMode.apps().get(PhoneHandMode.focus()).id().equals("clock"), "launcher focus reached Clock");
+                KeyMapping.click(client.options.keyUse.getDefaultKey());
+                next(Step.ITEM_APP);
+            }
+            case ITEM_APP -> {
+                if (ticks < 5 || PhoneHandDisplay.frame() == null) return false;
+                require(client.gui.screen() instanceof PhoneScreen appScreen && appScreen.handDisplay()
+                                && field("app").get(appScreen).equals("clock"),
+                        "a second right click opens the selected app in hand");
+                capture = "turbomobile-item-app.png";
+                next(Step.ITEM_SWITCH);
+            }
+            case ITEM_SWITCH -> {
+                if (capture != null) return false;
+                client.player.getInventory().setItem(Inventory.SLOT_OFFHAND, heldFixture.copy());
+                client.player.getInventory().setSelectedSlot(1);
+                next(Step.ITEM_OFFHAND);
+            }
+            case ITEM_OFFHAND -> {
+                if (ticks == 5) {
+                    require(client.gui.screen() == null && !PhoneHandMode.raised(), "changing inventory slots closes the previous phone");
+                    KeyMapping.click(client.options.keyUse.getDefaultKey());
+                }
+                if (ticks < 10 || PhoneHandDisplay.frame() == null) return false;
+                require(client.gui.screen() == null && PhoneHandMode.usingHeldPhone()
+                                && PhoneHandMode.displayHand() == InteractionHand.OFF_HAND,
+                        "right click uses the real offhand phone when the main hand is empty");
+                capture = "turbomobile-item-offhand.png";
+                next(Step.ITEM_RELEASE);
+            }
+            case ITEM_RELEASE -> {
+                if (capture != null) return false;
+                if (ticks == 1 || !client.player.getOffhandItem().isEmpty()) {
+                    client.player.getInventory().setItem(Inventory.SLOT_OFFHAND, ItemStack.EMPTY);
+                    return false;
+                }
+                if (PhoneHandMode.raised()) return false;
+                client.player.getInventory().setSelectedSlot(0);
                 wall = BlockPos.containing(client.player.getEyePosition()).south(2);
                 setWall(client, true);
                 next(Step.WALL);
@@ -715,6 +810,15 @@ final class TurboMobileFeatureVerification {
             require(shell.surfaces().stream().map(PhoneAccessoryModel.Surface::normal)
                     .anyMatch(n -> Math.abs(n.x) > .12f && Math.abs(n.y) > .12f), "rounded edges are baked for " + model);
         }
+        var vanillaBlock = PhoneAccessoryModel.pendant(PhoneAccessories.PendantItem.MELON);
+        var vanillaSlice = PhoneAccessoryModel.pendant(PhoneAccessories.PendantItem.SLICE);
+        require(PhoneAccessories.PendantItem.MELON.stack().is(Items.MELON)
+                        && vanillaBlock.stream().map(PhoneAccessoryModel.Surface::sprite).distinct().count() == 2,
+                "block charm uses the vanilla melon rind and top sprites");
+        require(PhoneAccessories.PendantItem.SLICE.stack().is(Items.MELON_SLICE)
+                        && vanillaSlice.stream().anyMatch(face -> java.util.Arrays.stream(face.sprite().pixels())
+                                .anyMatch(pixel -> (pixel >>> 24) == 0)),
+                "slice charm uses the vanilla melon slice with transparent pixels around the silhouette");
 
         int fullHeight = editor.height;
         editor.resize(editor.width, Math.min(fullHeight, 260));
@@ -802,10 +906,14 @@ final class TurboMobileFeatureVerification {
         require(profile.get(editor).equals(accessoryProfile + "_open")
                         && ((PhoneAccessoryModel) modelField.get(editor)).fitSize() > closedSize * 1.3,
                 "unfolded the actual Duo model");
+        var openCharms = PhoneAccessoryStore.local(accessoryProfile + "_open");
+        require(openCharms.stream().map(PhoneAccessories.Placement::design).toList().equals(List.of(
+                PhoneAccessories.Design.CHARM_MELON_BLOCK, PhoneAccessories.Design.CHARM_MELON_SLICE)),
+                "both melon keychains transfer to the open model");
         pressEditor(editor, "Экран");
         chooseAccessory(editor, PhoneAccessories.Style.RESIN);
         clickViewport(editor, viewport.screenPoint(new Vector3f(-.22f, 0, 0)));
-        require(PhoneAccessoryStore.local(accessoryProfile + "_open").isEmpty(), "the open inner screen also rejects resin");
+        require(PhoneAccessoryStore.local(accessoryProfile + "_open").equals(openCharms), "the open inner screen also rejects resin");
         pressEditor(editor, "Сложить");
         require(profile.get(editor).equals(accessoryProfile) && PhoneAccessoryStore.local(accessoryProfile).equals(design),
                 "folded the Duo without losing its design");
@@ -897,9 +1005,16 @@ final class TurboMobileFeatureVerification {
     }
 
     private static void toggleHandset() throws ReflectiveOperationException {
-        var bind = PhoneHandMode.class.getDeclaredField("bind");
-        bind.setAccessible(true);
-        KeyMapping.click(((KeyMapping) bind.get(null)).getDefaultKey());
+        clickHandModeBinding("bind");
+    }
+
+    private static void clickHandModeBinding(String name) throws ReflectiveOperationException {
+        KeyMapping.click(((KeyMapping) declared(PhoneHandMode.class, name).get(null)).getDefaultKey());
+    }
+
+    private List<String> controlLabels() {
+        return phone.children().stream().filter(AbstractWidget.class::isInstance)
+                .map(item -> ((AbstractWidget)item).getMessage().getString()).toList();
     }
 
     private static MouseButtonEvent mouse(Vector3f at, int button) {

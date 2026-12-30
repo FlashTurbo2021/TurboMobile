@@ -54,6 +54,7 @@ final class PhoneAccessoryEditor extends Screen {
         this.handset = handset;
         this.deviceName = deviceName;
         this.unfolded = unfolded;
+        viewport.foldState(PhoneHandMode.openByDefault(handset.model()), unfolded);
         load();
     }
 
@@ -65,8 +66,8 @@ final class PhoneAccessoryEditor extends Screen {
             return;
         }
         var handset = PhoneHandset.from(phone, true);
-        boolean unfolded = PhoneHandMode.alwaysOpen(handset.model())
-                || PhoneCallView.localHolding(client) && PhoneHandMode.unfolded();
+        boolean unfolded = PhoneCallView.localHolding(client) ? PhoneHandMode.unfolded()
+                : PhoneHandMode.openByDefault(handset.model());
         client.gui.setScreen(new PhoneAccessoryEditor(parent, handset, ClientMod.device(phone).model().label(), unfolded));
     }
 
@@ -129,6 +130,7 @@ final class PhoneAccessoryEditor extends Screen {
             hinge = button(foldLabel(), viewX + 2 * (tab + 3), TOP + 5, tab, 17, () -> {
                 unfolded = !unfolded;
                 load();
+                viewport.moveHinge(unfolded);
                 syncControls();
             });
         }

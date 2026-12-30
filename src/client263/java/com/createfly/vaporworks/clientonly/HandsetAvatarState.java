@@ -13,8 +13,8 @@ public interface HandsetAvatarState {
     boolean vaporworks$unfolded();
     PhoneAccessoryRender.Visual vaporworks$accessories();
     void vaporworks$setHandsetModel(PhoneHandset model, float popUp, boolean unfolded, PhoneAccessoryRender.Visual accessories);
-    boolean vaporworks$hasHandset();
-    void vaporworks$setHandset(boolean holding);
+    InteractionHand vaporworks$handsetHand();
+    void vaporworks$setHandsetHand(InteractionHand hand);
     PhoneHandset vaporworks$mountedHandset();
     void vaporworks$setMountedHandset(PhoneHandset handset);
     InteractionHand vaporworks$drawHand();
@@ -25,8 +25,9 @@ public interface HandsetAvatarState {
 
     static boolean holdsPhone(AvatarRenderState state) {
         var phone = (HandsetAvatarState) state;
-        if (!phone.vaporworks$hasHandset()) return false;
-        HumanoidArm holdingArm = state.mainArm.getOpposite();
+        var hand = phone.vaporworks$handsetHand();
+        if (hand == null) return false;
+        HumanoidArm holdingArm = hand.asArm(state.mainArm);
         if (phone.vaporworks$drawHand() != null && phone.vaporworks$drawHand().asArm(state.mainArm) == holdingArm)
             return false;
         if (state.currentSwing != null && state.currentSwing.hand().asArm(state.mainArm) == holdingArm)

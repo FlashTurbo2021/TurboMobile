@@ -1,8 +1,8 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.PhoneGame;
 import com.createfly.vaporworks.PhoneComms;
 import com.createfly.vaporworks.PhoneData;
-import com.createfly.vaporworks.PhoneGame;
 import com.createfly.vaporworks.clientonly.Distribution;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
@@ -213,16 +213,13 @@ public final class PhoneMenuVerification implements ClientModInitializer {
         checkTabCycle(phone, "PIN lock");
         field("locked").set(phone, false);
 
-        for (String game : List.of("tictactoe", "battleship", "chess", "colorcards", "courierrace")) {
+        for (String game : List.of("tictactoe", "battleship", "chess", "colorcards")) {
             open(phone, game);
             press(phone, "С ботом");
-            if (game.endsWith("race")) {
-                key(phone, InputConstants.KEY_P);
-                require(((PhoneGame) field("game").get(phone)).paused, "pause the timed race");
-                phone.rebuildPhone();
-            }
             checkTabCycle(phone, game + " with bot");
         }
+        open(phone, "courierrace");
+        checkTabCycle(phone, "courier mode selection");
         return phone;
     }
 

@@ -166,6 +166,10 @@ public final class PhoneTricks {
     }
 
     private static Source source(Minecraft mc) {
+        var heldPhone = PhoneHandMode.heldPhone();
+        if (heldPhone != null) {
+            return heldPhone.stillHeld(mc) ? new Source(heldPhone.slot(), heldPhone.hand(), true) : null;
+        }
         var inventory = mc.player.getInventory();
         int main = inventory.getSelectedSlot();
         boolean raised = PhoneHandMode.raised();

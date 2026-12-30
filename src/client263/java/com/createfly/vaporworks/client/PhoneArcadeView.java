@@ -29,8 +29,7 @@ final class PhoneArcadeView {
         int chipWidth = 82;
         chip(graphics, x + 7, y + 7, chipWidth, game.marbles != null ? "Доставлено " + game.score + "/3" : "Счёт " + game.score);
         if (game.marbles == null) {
-            String label = race == null ? "Рекорд " + Math.max(game.score, record)
-                    : race.hasBot() ? "Бот " + race.botScore() + " · " + race.secondsLeft() + " с" : race.secondsLeft() + " с";
+            String label = race == null ? "Рекорд " + Math.max(game.score, record) : race.secondsLeft() + " с";
             chip(graphics, x + w - chipWidth - 7, y + 7, chipWidth, label);
         }
         String controls = switch (game.kind) {

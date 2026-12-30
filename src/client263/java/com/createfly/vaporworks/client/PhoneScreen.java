@@ -150,12 +150,13 @@ public final class PhoneScreen extends Screen {
     private boolean handLaunchPending;
     private boolean fromHand;
     private boolean handDisplay;
+    private PhoneHandMode.HeldPhone heldPhone;
 
     boolean handDisplay() { return handDisplay; }
 
     void handDisplay(boolean value) {
         handDisplay = value;
-        if (value && foldable == PhoneFold.FLIP) {
+        if (value && foldable == PhoneFold.FLIP && !fromHand) {
             handsetUnfolded = true;
             hingeAt = 0;
         }
@@ -179,8 +180,9 @@ public final class PhoneScreen extends Screen {
     }
 
 
-    void openFromHand(String target) {
+    void openFromHand(String target, PhoneHandMode.HeldPhone phone) {
         fromHand = true;
+        heldPhone = phone;
         handApp = target;
         if (theme.pinHash.isEmpty() || PhoneHandMode.unlocked(theme.pinHash)) {
             locked = false;
@@ -607,18 +609,18 @@ public final class PhoneScreen extends Screen {
         go("game_"+PhoneGame.IDS[i]);
     }
 
-    private void launchRace(TableGame table, boolean bot) {
+    private void launchRace(TableGame table) {
         var match = table.match();
-        int seed = bot ? java.util.concurrent.ThreadLocalRandom.current().nextInt() : match.seed();
-        race = new PhoneArcadeRace(seed, bot);
-        raceMatchId = bot ? "" : match.id();
+        arcadeInput.cancel();
+        race = new PhoneArcadeRace(match.seed());
+        raceMatchId = match.id();
         raceScore = -1;
         game = race.player();
         go("game_" + PhoneGame.IDS[game.kind.ordinal()]);
     }
 
     private void arcadeEnd() {
-        if (race != null && !race.hasBot() && raceScore < 0 && game.over) {
+        if (race != null && raceScore < 0 && game.over) {
             raceScore = game.score;
             var table = tableGame(BoardGameRelay.COURIER_RACE);
             if (table.match() != null && table.match().id().equals(raceMatchId)) tableSend(table, "finish", "", raceScore);
@@ -766,13 +768,7 @@ public final class PhoneScreen extends Screen {
         petKey(toy, 1, "Играть", PocketPet.Care.PLAY);
         petKey(toy, 2, "Отдых", PocketPet.Care.REST);
         int row = top + ph - 58;
-        button(pocketPet().assistant()?"Помощник вкл":"Помощник выкл",x,row,(w-5)/2,26,()->{
-            pocketPet().toggleAssistant();
-            if (pocketPet().assistant()) pocketPet().tend(System.currentTimeMillis());
-            theme.save();
-            rebuildWidgets();
-        });
-        button("С другом",x+(w+5)/2,row,(w-5)/2,26,()->{acceptTableGames();go(BoardGameRelay.PET_ROOM);});
+        button("С другом",x,row,w,26,()->{acceptTableGames();go(BoardGameRelay.PET_ROOM);});
     }
 
     private void petKey(PhoneTamagotchiView.Layout toy, int index, String title, PocketPet.Care care) {
@@ -933,14 +929,15 @@ public final class PhoneScreen extends Screen {
                 button("Один", x, row, width, 28, () -> launchGame(PhoneGame.Kind.COURIER.ordinal()));
                 row += 32;
             }
-            if (!game.isPetRoom()) {
+            boolean boardGame = !game.isRace() && !game.isPetRoom();
+            if (boardGame) {
                 button("С ботом", x, row, (width - 6) / 2, 28, () -> {
-                    if (game.isRace()) launchRace(game, true);
-                    else { game.startBot(); rebuildWidgets(); }
+                    game.startBot();
+                    rebuildWidgets();
                 });
             }
-            button("С другом", game.isPetRoom() ? x : x + (width + 6) / 2, row,
-                    game.isPetRoom() ? width : (width - 6) / 2, 28,
+            button("С другом", boardGame ? x + (width + 6) / 2 : x, row,
+                    boardGame ? (width - 6) / 2 : width, 28,
                     () -> { game.chooseFriend = !game.chooseFriend; rebuildWidgets(); }).active = game.view.supported();
             if (game.chooseFriend && game.view.supported()) {
                 var contacts = new ArrayList<PhoneScrollList.Row>();
@@ -1024,7 +1021,7 @@ public final class PhoneScreen extends Screen {
             boolean retry = match.id().equals(raceMatchId) && raceScore >= 0;
             button(retry ? "Отправить результат" : "Начать заезд", x, y + 68, width, 29, () -> {
                 if (retry) tableSend(game, "finish", "", raceScore);
-                else launchRace(game, false);
+                else launchRace(game);
             });
         }
         button("Сдаться", x, y + 108, width, 26, () -> tableSend(game, "resign", "", -1));
@@ -2188,7 +2185,7 @@ public final class PhoneScreen extends Screen {
         if(input!=null)draft=input.getValue();input=null;red=null;green=null;blue=null;purchase=null;scrollPanel=null;numberField=null;dialButton=null;contactNavigation=null;
         if(minecraft.player!=null)theme.device=laptop?computer.skin():mi9t()?PhoneClient.miFirmware().style:PhoneClient.device();
         PhoneFold foldProfile=laptop?null:PhoneFold.of(PhoneClient.device());
-        if(foldProfile!=foldable){foldable=foldProfile;handsetUnfolded=foldProfile==PhoneFold.FLIP||fromHand&&PhoneHandMode.unfolded();hingeAt=0;}
+        if(foldProfile!=foldable){foldable=foldProfile;handsetUnfolded=fromHand?PhoneHandMode.unfolded():foldProfile==PhoneFold.FLIP;hingeAt=0;}
         boolean movingFlip = foldable==PhoneFold.FLIP && (flipClosing() || hingeMoving());
         boolean nextLandscape = movingFlip ? landscape
             : !lockVisible()&&comms.phase().equals("idle")&&canRotate()&&requestedLandscape;
@@ -3131,7 +3128,6 @@ public final class PhoneScreen extends Screen {
             return true;
         }
         if (handDisplay && foldable != null && PhoneHandMode.matchesHingeBind(event)) {
-            if (foldable == PhoneFold.FLIP) return true;
             toggleHandsetHinge();
             hingeAt = 0;
             rebuildWidgets();
@@ -3243,6 +3239,10 @@ public final class PhoneScreen extends Screen {
     @Override public void onClose(){closeWorldPhoto();cancelCamera();cancelVoice();stopAudio();webTextFocus(false);if(browser!=null){browser.detach();browser=null;}if(closingAt==0){if(doomMouse)doomCapture(false);if(doom!=null){doom.close();doom=null;}closingHinge=fromHand?0:handsetHinge();closingAt=System.currentTimeMillis();}}
 
     @Override public void tick(){
+        if (heldPhone != null && (heldPhone != PhoneHandMode.heldPhone() || !heldPhone.stillHeld(minecraft))) {
+            minecraft.gui.setScreen(null);
+            return;
+        }
         if (app.equals("ideas") && acceptedIdea != PhoneIdeas.accepted()) rebuildWidgets();
         if (app.equals("ideas") && ideaWasPending != PhoneIdeas.pending()) {
             ideaWasPending = PhoneIdeas.pending();
@@ -3290,7 +3290,6 @@ public final class PhoneScreen extends Screen {
         if(doom!=null&&!comms.phase().equals("idle"))doom.releaseKeys();
         if(webOpen()&&browser.takeHomeChanged())rebuildWidgets();
         if(webOpen()&&browserAddress!=null&&!browserAddress.isFocused()&&!browserAddress.getValue().equals(browser.url())){browserAddress.setValue(browser.url());browserAddress.moveCursorToStart(false);}
-        if(app.equals(PocketPet.APP)&&theme.pocketPet!=null&&theme.pocketPet.tend(System.currentTimeMillis())) theme.save();
         if(gameOpen()&&comms.phase().equals("idle")){
             if(game.kind==PhoneGame.Kind.DINO&&!minecraft.isWindowActive()){
                 game.dino.releaseJump();

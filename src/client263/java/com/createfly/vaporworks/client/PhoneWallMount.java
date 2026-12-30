@@ -61,8 +61,7 @@ public final class PhoneWallMount {
         Vec3 normal() { return Vec3.atLowerCornerOf(face.getStep()); }
         Vec3 position() { return Vec3.atCenterOf(block).add(normal().scale(.56)); }
         String accessoryProfile() {
-            return PhoneAccessoryStore.physical(phone.model(), phone.caseColor() != null,
-                    unfolded || PhoneHandMode.alwaysOpen(phone.model()));
+            return PhoneAccessoryStore.physical(phone.model(), phone.caseColor() != null, unfolded);
         }
     }
 

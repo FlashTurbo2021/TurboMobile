@@ -13,6 +13,7 @@ import org.joml.Vector3f;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.List;
 
 /** Textured perspective viewport. Rendering and surface picking share the projection. */
@@ -29,6 +30,9 @@ final class PhoneAccessoryPreview {
     private final Quaternionf rotation = new Quaternionf().rotateX(-.23f).rotateY(.54f);
     private final Matrix3f view = new Matrix3f().set(rotation);
     private final PhoneAccessories.Pendulum pendulum = new PhoneAccessories.Pendulum();
+    private final PhoneAccessories.Hinge hinge = new PhoneAccessories.Hinge();
+    private final EnumMap<PhoneAccessories.PendantItem, List<PhoneAccessoryModel.Surface>> pendants =
+            new EnumMap<>(PhoneAccessories.PendantItem.class);
     private PhoneSmoothTexture texture, thumbnails;
     private Raster shell, frame;
     private int[] backdrop;
@@ -39,13 +43,30 @@ final class PhoneAccessoryPreview {
     private float fit = 1, zoom = 1, panX, panY;
     private int x, y, width, height;
     private long physicsAt;
-    private boolean shellDirty = true, dirty = true, animated, grid, hasCharm;
+    private boolean shellDirty = true, dirty = true, animated, grid, hasCharm, flip;
 
     void model(PhoneAccessoryModel model) {
         this.model = model;
         center = model == null ? new Vector3f() : model.center();
         reframe();
         cameraChanged();
+    }
+
+    void foldState(boolean flip, boolean unfolded) {
+        this.flip = flip;
+        hinge.reset(unfolded);
+    }
+
+    void moveHinge(boolean unfolded) {
+        hinge.target(unfolded);
+        physicsAt = System.nanoTime();
+        dirty = true;
+    }
+
+    private void updateView() {
+        view.set(rotation);
+        if (flip) view.rotateX(-.072f * hinge.speed());
+        else view.rotateY(.072f * hinge.speed());
     }
 
     void bounds(int x, int y, int width, int height) {
@@ -104,7 +125,7 @@ final class PhoneAccessoryPreview {
 
     void side(boolean screen) {
         rotation.rotationY(screen ? (float)Math.PI : 0);
-        view.set(rotation);
+        updateView();
         cameraChanged();
     }
 
@@ -112,7 +133,7 @@ final class PhoneAccessoryPreview {
         float sensitivity = 3.8f / Math.max(80, Math.min(width, height));
         new Quaternionf().rotateX((float)dy * sensitivity).rotateY((float)dx * sensitivity)
                 .mul(rotation, rotation).normalize();
-        view.set(rotation);
+        updateView();
         pendulum.step((float)dx * .88f, (float)dy * .75f, (float)Math.abs(dy) * .22f, .035f);
         cameraChanged();
     }
@@ -172,8 +193,14 @@ final class PhoneAccessoryPreview {
         var eye = camera.direction(0, 0, 1);
         var down = camera.direction(0, -1, 0);
         for (int i = 0; i < placements.size(); i++) {
-            var geometry = PhoneAccessories.geometry(List.of(placements.get(i)), pendulum.swing, pendulum.sway,
+            var mesh = PhoneAccessories.mesh(List.of(placements.get(i)), pendulum.swing, pendulum.sway,
                     pendulum.lift, eye, down, physicsAt);
+            var geometry = new ArrayList<>(mesh.quads());
+            for (var pendant : mesh.pendants()) {
+                for (var face : pendants.computeIfAbsent(pendant.item(), PhoneAccessoryModel::pendant)) {
+                    geometry.add(face.posed(pendant, face.quad().color()));
+                }
+            }
             for (var part : geometry) {
                 var normal = part.normal();
                 float facing = normal.dot(ray.direction);
@@ -224,8 +251,14 @@ final class PhoneAccessoryPreview {
             dirty = true;
         }
         long now = System.nanoTime();
-        if (dirty || animated && now - physicsAt >= 16_000_000L) {
-            pendulum.step(0, 0, (now - physicsAt) / 1_000_000_000f);
+        if (dirty || (animated || hinge.moving()) && now - physicsAt >= 16_000_000L) {
+            float dt = (now - physicsAt) / 1_000_000_000f;
+            if (hinge.moving()) {
+                hinge.step(pendulum, flip, dt);
+                updateView();
+                shellDirty = true;
+            }
+            pendulum.step(0, 0, dt);
             physicsAt = now;
             animated = placements.stream().anyMatch(entry -> entry.style() == PhoneAccessories.Style.CHARM
                     || entry.style() == PhoneAccessories.Style.HOLOGRAPHIC)
@@ -256,8 +289,8 @@ final class PhoneAccessoryPreview {
         }
         System.arraycopy(shell.pixels, 0, frame.pixels, 0, shell.pixels.length);
         System.arraycopy(shell.depth, 0, frame.depth, 0, shell.depth.length);
-        frame.accessories(scene, placements, pendulum, now);
-        if (ghost != null) frame.ghost(scene, ghost, ghostBlocked, now);
+        frame.accessories(scene, placements, pendulum, now, pendants);
+        if (ghost != null) frame.ghost(scene, ghost, ghostBlocked, now, pendants);
         frame.copyTo(texture.getPixels(), 0, 0);
         texture.upload();
     }
@@ -302,7 +335,7 @@ final class PhoneAccessoryPreview {
                 var scene = new Scene(angle, center, THUMB / 2f, THUMB / 2f, charm ? 163 : 263);
                 var entry = PhoneAccessories.Placement.at(item, PhoneAccessories.Face.POS_Z, new Vector3f(),
                         item.style == PhoneAccessories.Style.POPSOCKET ? 1 : 0, PhoneAccessories.Paint.ORIGINAL);
-                icon.accessories(scene, List.of(entry), new PhoneAccessories.Pendulum(), 1_100_000_000L);
+                icon.accessories(scene, List.of(entry), new PhoneAccessories.Pendulum(), 1_100_000_000L, pendants);
                 icon.copyTo(image, item.ordinal() % ATLAS_COLUMNS * THUMB, item.ordinal() / ATLAS_COLUMNS * THUMB);
             }
             thumbnails = new PhoneSmoothTexture("Phone accessory thumbnails", image);
@@ -361,25 +394,39 @@ final class PhoneAccessoryPreview {
         }
 
         void accessories(Scene scene, List<PhoneAccessories.Placement> placements, PhoneAccessories.Pendulum pendulum,
-                         long now) {
-            var transparent = new ArrayList<Projected>();
-            var mesh = PhoneAccessories.geometry(placements, pendulum.swing, pendulum.sway, pendulum.lift,
+                         long now, EnumMap<PhoneAccessories.PendantItem, List<PhoneAccessoryModel.Surface>> models) {
+            var mesh = PhoneAccessories.mesh(placements, pendulum.swing, pendulum.sway, pendulum.lift,
                     scene.direction(0, 0, 1), scene.direction(0, -1, 0), now);
-            for (var part : mesh) paint(scene, part, null, null, transparent);
+            paintAccessories(scene, mesh, 255, false, models);
+        }
+
+        void ghost(Scene scene, PhoneAccessories.Placement ghost, boolean blocked, long now,
+                   EnumMap<PhoneAccessories.PendantItem, List<PhoneAccessoryModel.Surface>> models) {
+            var mesh = PhoneAccessories.mesh(List.of(ghost), 0, 0, 0,
+                    scene.direction(0, 0, 1), scene.direction(0, -1, 0), now);
+            paintAccessories(scene, mesh, blocked ? 114 : 207, blocked, models);
+        }
+
+        private void paintAccessories(Scene scene, PhoneAccessories.Mesh mesh, int opacity, boolean blocked,
+                                      EnumMap<PhoneAccessories.PendantItem, List<PhoneAccessoryModel.Surface>> models) {
+            var transparent = new ArrayList<Projected>();
+            for (var part : mesh.quads()) {
+                var quad = opacity == 255 ? part : new PhoneAccessories.Quad(part.a(), part.b(), part.c(), part.d(),
+                        tintPreview(part.color(), opacity, blocked));
+                paint(scene, quad, null, null, transparent);
+            }
+            for (var pendant : mesh.pendants()) {
+                for (var surface : models.computeIfAbsent(pendant.item(), PhoneAccessoryModel::pendant)) {
+                    var quad = surface.posed(pendant, tintPreview(surface.quad().color(), opacity, blocked));
+                    paint(scene, quad, surface.sprite(), surface.uv(), transparent);
+                }
+            }
             finish(transparent);
         }
 
-        void ghost(Scene scene, PhoneAccessories.Placement ghost, boolean blocked, long now) {
-            var transparent = new ArrayList<Projected>();
-            var mesh = PhoneAccessories.geometry(List.of(ghost), 0, 0, 0,
-                    scene.direction(0, 0, 1), scene.direction(0, -1, 0), now);
-            for (var part : mesh) {
-                int alpha = (part.color() >>> 24) * (blocked ? 114 : 207) / 255;
-                int rgb = blocked ? 0x00ff786f : part.color() & 0x00ffffff;
-                paint(scene, new PhoneAccessories.Quad(part.a(), part.b(), part.c(), part.d(), alpha << 24 | rgb),
-                        null, null, transparent);
-            }
-            finish(transparent);
+        private static int tintPreview(int color, int opacity, boolean blocked) {
+            int alpha = (color >>> 24) * opacity / 255;
+            return alpha << 24 | (blocked ? 0x00ff786f : color & 0x00ffffff);
         }
 
         private void rasterize(Projected quad) {
@@ -452,6 +499,7 @@ final class PhoneAccessoryPreview {
         if (texture != null) manager.release(IMAGE);
         if (thumbnails != null) manager.release(THUMBNAILS);
         texture = thumbnails = null;
+        pendants.clear();
         cameraChanged();
     }
 }

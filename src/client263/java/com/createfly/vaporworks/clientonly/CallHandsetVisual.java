@@ -32,7 +32,7 @@ import org.joml.Vector3f;
 
 import java.util.EnumSet;
 
-/** The case and live display sit in the same first-person pose as the off-hand arm. */
+/** The case and live display sit in the same first-person pose as the holding arm. */
 public final class CallHandsetVisual {
     private static final Identifier SHELL =
             Identifier.fromNamespaceAndPath("vaporworks", "textures/misc/boombox_white.png");
@@ -63,8 +63,9 @@ public final class CallHandsetVisual {
     }
 
     private static Screen screen(String model, boolean unfolded) {
-        if (PhoneHandMode.alwaysOpen(model)) {
-            return new Screen(4.1f, .43f, 11.9f, 15.57f, 7.30f, .72f);
+        if (PhoneHandMode.openByDefault(model)) {
+            return unfolded ? new Screen(4.1f, .43f, 11.9f, 15.57f, 7.30f, .72f)
+                    : new Screen(4.27f, 5.76f, 11.73f, 11.63f, 6.09f, .67f);
         }
         if (unfolded) {
             switch (model) {
@@ -208,6 +209,7 @@ public final class CallHandsetVisual {
         pose.rotate(Axis.YP.rotationDegrees(side * (lowered ? 18 : handset.model().equals(DUO) && !unfolded ? 13 : 8)));
         pose.rotate(Axis.XP.rotationDegrees(lowered ? -14 : -6));
         pose.rotate(Axis.ZP.rotationDegrees(side * (lowered ? -11 : -6)));
+        moveWithHinge(pose, handset, side, accessories.hingeSpeed());
         float scale = heldScale(handset.model(), unfolded) * (lowered ? .80f : 1);
         pose.scale(scale, scale, scale);
         fitCharmInFrame(pose, scale, accessories);
@@ -240,7 +242,7 @@ public final class CallHandsetVisual {
                                      PhoneAccessoryRender.Visual accessories) {
         pose.pushPose();
         var face = screen(handset.model(), false);
-        shell(pose, out, light, handset, 0, false, accessories);
+        shell(pose, out, light, handset, 0, PhoneHandMode.openByDefault(handset.model()), accessories);
         face.position(pose);
         display(pose, out, SHELL, 0xff101923, face, 0, false);
         roundedPanel(pose, out, SHELL, 0x7562788c, 0, -.68f, .125f, .010f, .010f, pixelAspect(face), .005f);
@@ -336,6 +338,7 @@ public final class CallHandsetVisual {
         pose.rotate(Axis.XP.rotationDegrees(66));
         pose.rotate(Axis.YP.rotationDegrees(side * 12));
         pose.rotate(Axis.ZP.rotationDegrees(180));
+        moveWithHinge(pose, handset, side, accessories.hingeSpeed());
         pose.scale(AVATAR_HANDSET_SCALE, AVATAR_HANDSET_SCALE, AVATAR_HANDSET_SCALE);
         pose.translate(0, .52f, 0);
         if (motion != null) {
@@ -346,12 +349,18 @@ public final class CallHandsetVisual {
         shell(pose, out, light, handset == null ? PhoneHandset.DEFAULT : handset, extension, unfolded, accessories);
     }
 
+    private static void moveWithHinge(PoseStack pose, PhoneHandset handset, float side, float speed) {
+        if (speed == 0 || handset == null) return;
+        if (PhoneHandMode.openByDefault(handset.model())) pose.rotate(Axis.XP.rotationDegrees(-4 * speed));
+        else pose.rotate(Axis.YP.rotationDegrees(side * 4 * speed));
+    }
+
     private static void shell(PoseStack pose, SubmitNodeCollector out, int light, PhoneHandset handset, float extension, boolean unfolded, PhoneAccessoryRender.Visual accessories) {
         pose.pushPose();
         pose.scale(MODEL_SCALE, MODEL_SCALE, MODEL_SCALE);
         pose.rotate(Axis.YP.rotationDegrees(180));
         String id = handset.model();
-        if (PhoneHandMode.alwaysOpen(id) || unfolded && PhoneHandMode.foldable(id)) id += "_open";
+        if (unfolded && PhoneHandMode.foldable(id)) id += "_open";
         submitModel(pose, out, light, handset, id);
         PhoneAccessoryRender.INSTANCE.submit(accessories, pose, out, light, OverlayTexture.NO_OVERLAY, false, 0);
         if (handset.model().equals(PhoneHandset.MI_9T) && extension > .001f) {

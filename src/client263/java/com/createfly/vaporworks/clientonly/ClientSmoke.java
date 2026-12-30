@@ -3,6 +3,8 @@ package com.createfly.vaporworks.clientonly;
 import com.google.gson.*;
 import com.createfly.vaporworks.SmokeDynamics;
 import com.createfly.vaporworks.client.LandlineScreen;
+import com.createfly.vaporworks.client.PhoneClient;
+import com.createfly.vaporworks.client.PhoneHandMode;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.player.Player;
@@ -56,8 +58,8 @@ public final class ClientSmoke {
         }
         for(InteractionHand hand:InteractionHand.values()){
             var heldStack=mc.player.getItemInHand(hand);
-            if(com.createfly.vaporworks.client.PhoneClient.isPhone(heldStack)&&!LaptopDevices.isLaptop(heldStack)){
-                com.createfly.vaporworks.client.PhoneClient.openPreferred();
+            if(PhoneClient.isPhone(heldStack)&&!LaptopDevices.isLaptop(heldStack)){
+                if(!PhoneHandMode.useHeldPhone(mc,hand))PhoneClient.openPreferred();
                 return true;
             }
             if(LaptopDevices.isLaptop(heldStack)){com.createfly.vaporworks.client.PhoneClient.openComputer(heldStack);return true;}

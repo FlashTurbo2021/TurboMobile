@@ -8,6 +8,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
@@ -60,6 +61,10 @@ public final class PhoneCallView {
                 || inCall(mc) && player.getUUID().equals(VoiceBridgeCalls.videoPeer()));
     }
 
+    public static InteractionHand handsetHand(Player player) {
+        return player == Minecraft.getInstance().player ? PhoneHandMode.displayHand() : InteractionHand.OFF_HAND;
+    }
+
     public static PhoneHandset handset(Player player) {
         if (player == Minecraft.getInstance().player) {
             var selected = PhoneWorldPhoto.active() ? null : VoiceBridgeCalls.localHandset();
@@ -79,8 +84,11 @@ public final class PhoneCallView {
         return mc.player != null && !mc.player.isSpectator() && mc.player.isAlive() && !PhoneWallMount.mounted()
                 && (((inCall(mc) || PhoneHandMode.raised()) && !(mc.gui.screen() instanceof PhoneScreen))
                     || PhoneHandDisplay.active() || PhoneWorldPhoto.active())
-                && mc.options.getCameraType().isFirstPerson()
-                && !mc.gui.hud.isHidden() && !mc.player.isScoping();
+                && visibleHands(mc);
+    }
+
+    static boolean visibleHands(Minecraft mc) {
+        return mc.options.getCameraType().isFirstPerson() && !mc.gui.hud.isHidden() && !mc.player.isScoping();
     }
 
     private static boolean worldScreen(Minecraft mc) {
@@ -166,9 +174,11 @@ public final class PhoneCallView {
         return inCall(mc) && mc.gui.screen() instanceof PhoneScreen;
     }
 
-    public static boolean hideHeldItem(net.minecraft.world.InteractionHand hand, ItemStack stack) {
+    public static boolean hideHeldItem(InteractionHand hand, ItemStack stack) {
         if (PhoneWallMount.hidesLocalItem(stack)) return true;
-        return inHand() && (hand == net.minecraft.world.InteractionHand.OFF_HAND || isPhoneItem(stack));
+        if (!inHand()) return false;
+        if (PhoneHandMode.usingHeldPhone()) return hand == PhoneHandMode.displayHand();
+        return hand == InteractionHand.OFF_HAND || isPhoneItem(stack);
     }
 
     public static PhoneHandset itemHandset(ItemStack stack) {

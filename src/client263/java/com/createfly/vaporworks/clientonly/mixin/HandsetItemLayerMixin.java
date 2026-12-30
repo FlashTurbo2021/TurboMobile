@@ -1,6 +1,7 @@
 package com.createfly.vaporworks.clientonly.mixin;
 
 import com.createfly.vaporworks.client.PhoneCallView;
+import com.createfly.vaporworks.client.PhoneHandMode;
 import com.createfly.vaporworks.client.PhoneWallMount;
 import com.createfly.vaporworks.clientonly.CallHandsetVisual;
 import com.createfly.vaporworks.clientonly.HandsetAvatarState;
@@ -40,14 +41,16 @@ abstract class HandsetItemLayerMixin extends ItemInHandLayer<AvatarRenderState, 
         }
         var trick = handset.vaporworks$trick();
         var motion = trick != null && trick.hand().asArm(state.mainArm) == arm ? trick.motion() : null;
-        if (!handset.vaporworks$hasHandset()) {
+        var hand = handset.vaporworks$handsetHand();
+        if (hand == null) {
             if (motion != null) {
                 var model = PhoneCallView.itemHandset(stack);
                 if (model != null) {
                     pose.pushPose();
                     getParentModel().translateToHand(state, arm, pose);
-                    var accessories = PhoneAccessoryRender.handset(Minecraft.getInstance().player, model, false);
-                    CallHandsetVisual.submitInHand(pose, collector, light, arm, model, 0, false, accessories, motion,
+                    boolean unfolded = PhoneHandMode.openByDefault(model.model());
+                    var accessories = PhoneAccessoryRender.handset(Minecraft.getInstance().player, model, unfolded);
+                    CallHandsetVisual.submitInHand(pose, collector, light, arm, model, 0, unfolded, accessories, motion,
                             state.skin.body().texturePath());
                     pose.popPose();
                     ci.cancel();
@@ -55,7 +58,7 @@ abstract class HandsetItemLayerMixin extends ItemInHandLayer<AvatarRenderState, 
             }
             return;
         }
-        if (arm == state.mainArm.getOpposite() && HandsetAvatarState.holdsPhone(state)) {
+        if (arm == hand.asArm(state.mainArm) && HandsetAvatarState.holdsPhone(state)) {
             pose.pushPose();
             getParentModel().translateToHand(state, arm, pose);
             CallHandsetVisual.submitInHand(pose, collector, light, arm, handset.vaporworks$handsetModel(),
@@ -64,7 +67,8 @@ abstract class HandsetItemLayerMixin extends ItemInHandLayer<AvatarRenderState, 
             pose.popPose();
             ci.cancel();
         } else if (PhoneCallView.isPhoneItem(stack)) {
-            ci.cancel();
+            var local = Minecraft.getInstance().player;
+            if (local == null || state.id != local.getId() || !PhoneHandMode.usingHeldPhone()) ci.cancel();
         }
     }
 }

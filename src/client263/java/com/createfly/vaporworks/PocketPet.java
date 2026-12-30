@@ -15,7 +15,6 @@ public final class PocketPet {
     private int mood = 75;
     private int energy = 90;
     private int bond;
-    private boolean assistant;
 
     public PocketPet(long now) {
         updatedAt = now;
@@ -52,17 +51,6 @@ public final class PocketPet {
         bond = Math.min(1000, current.bond() + 1);
         updatedAt = lastCare = now;
         return true;
-    }
-
-    public boolean assistant() { return assistant; }
-    public void toggleAssistant() { assistant = !assistant; }
-
-    public boolean tend(long now) {
-        if (!assistant) return false;
-        var current = needs(now);
-        if (current.food() < 55) return care(Care.FEED, now);
-        if (current.energy() < 52) return care(Care.REST, now);
-        return current.mood() < 50 && care(Care.PLAY, now);
     }
 
     private static int stat(int value) {

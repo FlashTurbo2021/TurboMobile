@@ -3,6 +3,7 @@ import com.createfly.vaporworks.client.PhoneClient;
 import com.createfly.vaporworks.client.PhoneScreen;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.screens.*;
@@ -52,7 +53,14 @@ public final class PhoneVerification implements ClientModInitializer {
                 page=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);page.createContext("/phone-test",exchange->{byte[] html="<html><body style='background:#226688;color:white'><h1>Vaporworks browser test</h1><input value='CPU frames'></body></html>".getBytes(java.nio.charset.StandardCharsets.UTF_8);exchange.getResponseHeaders().add("Content-Type","text/html; charset=utf-8");exchange.sendResponseHeaders(200,html.length);try(var out=exchange.getResponseBody()){out.write(html);}});page.start();
                 relay=new RelayGameVerification();relay.start(mc.gameDirectory.toPath().resolve("phone-relay"));mc.player.connection.sendCommand("difficulty peaceful");mc.player.connection.sendCommand("gamemode creative");mc.player.connection.sendCommand("item replace entity @s weapon.mainhand with minecraft:iron_ingot[minecraft:custom_name='samsung']");next();
             }else if(phase==2&&age>40){check(PhoneClient.isPhone(mc.player.getMainHandItem()),"Renamed vanilla ingot is a phone");check(!mc.player.getMainHandItem().getHoverName().getString().equals("samsung"),"Phone hover name uses original human label");check(mc.player.getMainHandItem().get(net.minecraft.core.component.DataComponents.CUSTOM_NAME).getString().equals("samsung"),"Authoritative anvil name remains intact");for(var model:Catalog.MODELS){var stack=new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(Catalog.baseItem(model))));stack.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,net.minecraft.network.chat.Component.literal(model.id()));check(!stack.getHoverName().getString().equals(model.id()),"Human hover name: "+model.id());}
-check(ClientSmoke.interceptUse(mc),"Right click opens original phone");check(mc.gui.screen() instanceof PhoneScreen,"Original phone replaces standalone MAX");phone=(PhoneScreen)mc.gui.screen();
+                var perspective = mc.options.getCameraType();
+                mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+                try {
+                    check(ClientSmoke.interceptUse(mc), "Right click opens the full phone in third person");
+                } finally {
+                    mc.options.setCameraType(perspective);
+                }
+                check(mc.gui.screen() instanceof PhoneScreen,"Original phone replaces standalone MAX");phone=(PhoneScreen)mc.gui.screen();
                 Object theme=get(phone,"theme");set(theme,"pinHash","");set(theme,"homeWidgets",null);call(theme,"save",new Class[]{});call(phone,"rebuildPhone",new Class[]{});next();
             }else if(phase==3&&age>15){press("Проведите вверх");check(!(boolean)get(phone,"locked"),"Phone unlocks through original control");Object theme=get(phone,"theme");((Set<String>)get(theme,"installed")).clear();call(theme,"save",new Class[]{});go("home");next();
             }else if(phase==4&&age>15){launch("game_2048");check(get(phone,"app").equals("market"),"Uninstalled game opens original app store");set(phone,"installing","2048");set(phone,"installTicks",79);next();
