@@ -37,7 +37,7 @@ public final class PhoneAccessoryStore {
     }
 
     public static boolean supported(String model) {
-        return model.matches("handset_0(?:0[1-9]|1[0-4])(?:_cased|_open)?");
+        return model.matches("handset_" + PhoneHandset.MODEL_NUMBER_PATTERN + "(?:_cased|_open)?");
     }
 
     public static List<PhoneAccessories.Placement> local(String profile) {

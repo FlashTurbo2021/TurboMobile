@@ -11,13 +11,16 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import com.mojang.blaze3d.platform.InputConstants;
 
 public final class PhoneScreen extends Screen {
+    private static final Identifier MELON_RIND = Identifier.withDefaultNamespace("textures/block/melon_side.png");
     private PhoneData.Snapshot data;
     private boolean locked=true,settingPin,chatTools;
     private String lockMode="lock",pinDraft="",lockHint="";
@@ -546,7 +549,7 @@ public final class PhoneScreen extends Screen {
     private static boolean usesRoundedHandset(String d){return PhoneStyle.ios(d);}
     private String deviceName(){if(laptop)return computer.label();return Catalog.MODELS.stream().filter(m->m.id().equals(theme.device)).map(Catalog.Model::label).findFirst().orElse("Телефон");}
     private boolean mi9t() { return !laptop && PhoneHandset.MI_9T.equals(PhoneClient.device()); }
-    private String systemName(){if(mi9t())return PhoneClient.miFirmware().label;return switch(theme.device){case "handset_007"->"HyperOS";case "handset_006"->"OxygenOS";case "handset_003"->"Pixel UI";case "handset_013","handset_008","handset_005","handset_004","handset_001"->"iOS";case "handset_011"->"ColorOS";case "handset_012"->"MagicOS";default->"One UI";};}
+    private String systemName(){if(mi9t())return PhoneClient.miFirmware().label;return switch(theme.device){case PhoneHandset.MELON->"TurboMobile OS";case "handset_007"->"HyperOS";case "handset_006"->"OxygenOS";case "handset_003"->"Pixel UI";case "handset_013","handset_008","handset_005","handset_004","handset_001"->"iOS";case "handset_011"->"ColorOS";case "handset_012"->"MagicOS";default->"One UI";};}
     private String marketName(){return usesRoundedHandset(theme.device)?"App Store":"Play Маркет";}
     private String appTitle(String id){if(id.equals(PocketPet.APP))return PocketPet.TITLE;if(BoardGameRelay.APPS.contains(id))return BoardGameRelay.title(id);if(id.equals("camera"))return "Камера";if(id.equals(FoxMobileApp.ID))return "Fox Mobile";if(laptop&&id.equals("settings"))return "Параметры";if(laptop&&id.equals("browser"))return "Браузер";if(laptop&&id.equals("market"))return "Приложения";if(id.equals("four"))return "4 в ряд";if(id.equals("solitaire"))return "Косынка";if(id.equals("durak"))return "Дурак";if(id.equals("music"))return "Музыка";if(id.equals("browser"))return switch(PhoneAppIcons.pack(theme.device)){case "ios"->"Safari";case "oneui"->"Samsung Internet";default->"Браузер";};if(id.equals("neftgames"))return "NeftGames";if(id.equals("youtube"))return "YouTube";if(id.equals("tiktok"))return "TikTok";if(id.equals("twitch"))return "Twitch";if(id.equals("kick"))return "Kick";if(id.equals("doom"))return "DOOM";if(id.equals("market"))return marketName();int game=Arrays.asList(PhoneGame.IDS).indexOf(appIcon(id));return game>=0?PhoneGame.TITLES[game]:CORE_TITLES[CORE_IDS.indexOf(id)];}
     private int appColor(String id){if(id.equals(PocketPet.APP))return 0xff297860;if(BoardGameRelay.APPS.contains(id))return id.equals(BoardGameRelay.BATTLESHIP)?0xff25698a:0xff514987;if(id.equals("camera"))return 0xff52647c;if(id.equals(FoxMobileApp.ID))return 0xffec8237;if(id.equals("four"))return 0xff2b5794;if(id.equals("solitaire"))return 0xff268867;if(id.equals("durak"))return 0xffbd6743;if(id.equals("music"))return 0xff409eae;if(id.equals("browser"))return 0xff4285f4;if(id.equals("neftgames"))return 0xffeab63a;if(id.equals("youtube"))return 0xffff0033;if(id.equals("tiktok"))return 0xff15151b;if(id.equals("twitch"))return 0xff7339ce;if(id.equals("kick"))return 0xff1e6b35;if(id.equals("doom"))return 0xffa8492e;int game=Arrays.asList(PhoneGame.IDS).indexOf(appIcon(id));return game>=0?GAME_COLORS[game]:CORE_COLORS[CORE_IDS.indexOf(id)];}
@@ -1951,7 +1954,14 @@ public final class PhoneScreen extends Screen {
             return Math.min(1f,(float)Math.min(usableWidth/(bodyWidth*c+bodyHeight*sn),
                 (height-12)/(bodyHeight*c+bodyWidth*sn)));
         }
-        float fit=(float)Math.min((width-24)/(252*c+456*sn),(height-24)/(456*c+252*sn));float t=Math.clamp((float)(a/(Math.PI/2)),0,1);return Math.min(1,fit)*(1-t)+fit*t;}
+        int bodyWidth = melonPhone() ? melonScreenWidth() + 16 : 252;
+        float fit=(float)Math.min((width-24)/(bodyWidth*c+456*sn),(height-24)/(456*c+bodyWidth*sn));float t=Math.clamp((float)(a/(Math.PI/2)),0,1);return Math.min(1,fit)*(1-t)+fit*t;}
+
+    private boolean melonPhone() { return !laptop && PhoneHandset.MELON.equals(theme.device); }
+
+    private static int melonScreenWidth() {
+        return Math.round(440 * CallHandsetVisual.displayAspect(PhoneHandset.MELON, false));
+    }
     private float contentAngle(){return phoneAngle()-(landscape?(float)Math.PI/2:0);}
     private double localX(double x,double y){if(handDisplay)return left+PhoneHandDisplay.pointer(x,y).x*pw;if(doomFullscreen&&app.equals("doom"))return x;double a=contentAngle(),dx=(x-width/2.0)/phoneScale(),dy=(y-height/2.0)/phoneScale()+hardwareOffset();return (laptop?desktopLeft()+380:left+pw/2.0)+dx*Math.cos(a)+dy*Math.sin(a);}
     private double localY(double x,double y){if(handDisplay)return top+PhoneHandDisplay.pointer(x,y).y*handHeight();if(doomFullscreen&&app.equals("doom"))return y;double a=contentAngle(),dx=(x-width/2.0)/phoneScale(),dy=(y-height/2.0)/phoneScale()+hardwareOffset();return (laptop?desktopTop()+desktopCenterY():top+ph/2.0)-dx*Math.sin(a)+dy*Math.cos(a);}
@@ -2413,6 +2423,10 @@ public final class PhoneScreen extends Screen {
             : !lockVisible()&&comms.phase().equals("idle")&&canRotate()&&requestedLandscape;
         if(nextLandscape!=landscape){rotationFrom=phoneAngle();rotationTo=nextLandscape?(float)Math.PI/2:0;rotationAt=System.currentTimeMillis();landscape=nextLandscape;}
         ph=windowsDesktop()&&laptopRestored&&!app.equals("home")?360:laptop?desktopHeight():landscape?236:440;pw=laptop?(windowsDesktop()&&laptopRestored&&!app.equals("home")?640:760):landscape?440:236;
+        if (melonPhone()) {
+            if (landscape) ph = melonScreenWidth();
+            else pw = melonScreenWidth();
+        }
         // Reserve enough space for the rotating corners, in either orientation.
         uiScale=laptop?phoneScale():Math.min(1f,Math.min((height-12)/440f,(width-12)/236f));
         if(foldable!=null&&!landscape){
@@ -2430,7 +2444,7 @@ public final class PhoneScreen extends Screen {
         if(windowsDesktop()&&laptopRestored&&!app.equals("home")){left+=windowX;top+=windowY;}
         if(doomFullscreen&&app.equals("doom")){if(doomOverlay)doomWidgets(8,4,Math.min(300,width-16));return;}
         if(browser!=null&&webApp(app)){
-            float targetScale=landscape?Math.min((width-24)/456f,(height-24)/252f):uiScale;
+            float targetScale=melonPhone()?phoneScale():landscape?Math.min((width-24)/456f,(height-24)/252f):uiScale;
             webPixelScale=Math.clamp((int)Math.ceil(targetScale*minecraft.getWindow().getWidth()/minecraft.getWindow().getGuiScaledWidth()),3,8);
             browser.resize(webWidth()*webPixelScale,webHeight()*webPixelScale,webPixelScale);
         }
@@ -2820,6 +2834,9 @@ public final class PhoneScreen extends Screen {
                         ? List.of(new PhoneCaseColors.Preset("Carbon Black", 0x34363b),
                                 new PhoneCaseColors.Preset("Flame Red", 0xba2547),
                                 new PhoneCaseColors.Preset("Glacier Blue", 0x2868a3))
+                        : melonPhone() ? List.of(new PhoneCaseColors.Preset("Арбуз", 0xffffff),
+                                new PhoneCaseColors.Preset("Лайм", 0xd5ff9b),
+                                new PhoneCaseColors.Preset("Лесной", 0x97be8e))
                         : PhoneCaseColors.forDevice(theme.device);
                 int columns=presets.size()>4?3:2,cell=w/columns;
                 for(int n=0;n<presets.size();n++){
@@ -3762,7 +3779,15 @@ public final class PhoneScreen extends Screen {
     private void renderPhoneFace(GuiGraphicsExtractor g,int mx,int my,float partial,boolean updateScroll){
         if(windowsDesktop()&&!app.equals("home"))desktopBackdrop(g);
         if (handDisplay) g.fill(left,top,left+pw,top+ph,theme.bg());
-        else if (mi9t()) {
+        else if (melonPhone()) {
+            var phone = PhoneHandset.local();
+            int paint = Objects.requireNonNullElse(phone.color(), 0xffffff);
+            int rim = Objects.requireNonNullElse(phone.caseColor(), 0x455b2b);
+            PhoneButton.rounded(g, left - 8, top - 8, pw + 16, ph + 16, 15, 0xff000000 | rim);
+            g.blit(RenderPipelines.GUI_TEXTURED, MELON_RIND, left - 6, top - 6,
+                    0, 0, pw + 12, ph + 12, 16, 16, 16, 16, 0xff000000 | paint);
+            PhoneButton.rounded(g, left - 2, top - 2, pw + 4, ph + 4, 11, 0xff141813);
+        } else if (mi9t()) {
             int paint = java.util.Objects.requireNonNullElse(PhoneClient.modelColor(), 0x34363b);
             PhoneButton.rounded(g, left - 5, top - 5, pw + 10, ph + 10, 28, 0xff000000 | paint);
             PhoneButton.rounded(g, left - 3, top - 3, pw + 6, ph + 6, 26, 0xff101218);
@@ -4436,7 +4461,7 @@ public final class PhoneScreen extends Screen {
             }
             return;
         }
-        if(foldable!=null||mi9t())return;
+        if(foldable!=null||mi9t()||melonPhone())return;
         g.pose().pushMatrix();g.pose().translate(left+pw/2f,top+ph/2f);
         if(landscape)g.pose().rotate((float)Math.PI/2);
         g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,net.minecraft.resources.Identifier.fromNamespaceAndPath("vaporworks","textures/gui/phone/shell_"+shellDevice()+".png"),-124,-226,0,0,248,452,1488,2712,1488,2712);

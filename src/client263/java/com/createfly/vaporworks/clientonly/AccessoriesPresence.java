@@ -4,6 +4,7 @@ import com.createfly.vaporworks.client.PhoneAccessories;
 import com.createfly.vaporworks.client.PhoneAccessoryStore;
 import com.createfly.vaporworks.client.PhoneCallView;
 import com.createfly.vaporworks.client.PhoneHandMode;
+import com.createfly.vaporworks.client.PhoneHandset;
 import com.createfly.vaporworks.client.PhoneWallMount;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -91,7 +92,7 @@ public final class AccessoriesPresence {
             if (mc.player == null || mc.level == null || !dimension.equals(data.get("dimension").getAsString())
                     || System.currentTimeMillis() / 1000 - event.get("at").getAsLong() > 5) return true;
             String value = named.substring(PREFIX.length());
-            if (!value.matches("0(?:0[1-9]|1[0-4])[bco]/[A-Za-z0-9_-]{0,38}")) return true;
+            if (!value.matches(PhoneHandset.MODEL_NUMBER_PATTERN + "[bco]/[A-Za-z0-9_-]{0,38}")) return true;
             UUID uuid = UUID.fromString(data.get("uuid").getAsString());
             if (uuid.equals(mc.player.getUUID()) || mc.getConnection() == null
                     || mc.getConnection().getPlayerInfo(uuid) == null) return true;

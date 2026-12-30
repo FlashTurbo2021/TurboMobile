@@ -1,5 +1,6 @@
 package com.createfly.vaporworks.clientonly;
 
+import com.createfly.vaporworks.client.PhoneHandset;
 import com.google.gson.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -48,16 +49,19 @@ public final class Catalog {
             for(var m:MODELS)if(labels.get(key(m.label()))==1)lookup.putIfAbsent(key(m.label()),m);
             for(var e:data.getAsJsonArray("flavors")){var o=e.getAsJsonObject();FLAVORS.add(new Flavor(str(o,"id"),str(o,"label"),o.get("color").getAsInt()));}
         if(MODELS.isEmpty()||FLAVORS.isEmpty())throw new IllegalArgumentException("Empty content catalog");
-        var mi = new Model("handset_014", "Mi 9T Pro", "Mi 9T Pro", "phone", 0, 0, 0);
-        if (!lookup.containsKey(mi.id())) {
-            MODELS.add(mi);
-            putAlias(lookup, mi.id(), mi);
-            putAlias(lookup, mi.alias(), mi);
-            putAlias(lookup, "Xiaomi Mi 9T Pro", mi);
-        }
+        addHandset(MODELS, lookup, PhoneHandset.MI_9T, "Mi 9T Pro", "Xiaomi Mi 9T Pro");
+        addHandset(MODELS, lookup, PhoneHandset.MELON, "Арбузный телефон", "Melon Phone");
         Catalog.MODELS.clear();Catalog.MODELS.addAll(MODELS);
         Catalog.FLAVORS.clear();Catalog.FLAVORS.addAll(FLAVORS);
         Catalog.lookup.clear();Catalog.lookup.putAll(lookup);externalBases.clear();
+    }
+    private static void addHandset(List<Model> models, Map<String,Model> aliases, String id, String label, String alias) {
+        if (aliases.containsKey(id)) return;
+        var handset = new Model(id, label, label, "phone", 0, 0, 0);
+        models.add(handset);
+        putAlias(aliases, id, handset);
+        putAlias(aliases, label, handset);
+        putAlias(aliases, alias, handset);
     }
     private static void putAlias(Map<String,Model> aliases,String name,Model model){
         if(name.isBlank()||name.length()>128||name.contains("|"))throw new IllegalArgumentException("Invalid alias");

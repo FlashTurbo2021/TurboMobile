@@ -11,6 +11,10 @@ from finish_device_models import ASSETS, CLIENT, FACES, coords, encode_model, pr
 
 MM = 16 / 156.7  # One model unit is the same physical length throughout the catalog.
 ATLAS = "vaporworks:item/handset_materials"
+MELON_TEXTURES = {
+    "melon_side": "vaporworks:item/handset_melon_side",
+    "melon_top": "vaporworks:item/handset_melon_top",
+}
 TILES = (
     "satin", "polished", "frost", "camera_deck",
     "gasket", "dark_metal", "glass", "optic",
@@ -35,6 +39,7 @@ DIMENSIONS = {
     "011": (76.80, 163.09, 8.78, 8.6),     # OPPO Find X8 Ultra
     "012": (77.10, 162.70, 8.80, 10.1),    # Honor Magic7 Pro
     "013": (71.50, 146.70, 7.65, 8.1),     # iPhone 13
+    "015": (104.0, 114.0, 12.5, 3.8),      # Melon Phone
 }
 LEGACY_BOXES = {
     "008": (8.28, 11.60858, 1.65165), "008_open": (15.8304, 11.5922, .91291),
@@ -109,7 +114,7 @@ def atlas():
 
 
 def tile_uv(material):
-    if material == "display":
+    if material == "display" or material in MELON_TEXTURES:
         return [.125, .125, 15.875, 15.875]
     index = TILES.index(material)
     x, y = 4 * (index % 4), 4 * (index // 4)
@@ -150,7 +155,7 @@ class Mesh:
         self.parts.append({"name": name, "from": coords(lower), "to": coords(upper),
                            "faces": {side: face(material, tint) for side in sides}})
 
-    def plate(self, name, rect, low, high, radius, sides, *, rear=None, front=None):
+    def plate(self, name, rect, low, high, radius, sides, *, rear=None, front=None, ends=None):
         """Project one continuous texture over the rounded face represented by vanilla cuboids."""
         end = min((rect.right - rect.left) / 2, (rect.top - rect.bottom) / 2)
         radius = min(radius, end - .002)  # Keep a center strip, including in circular optics.
@@ -161,7 +166,8 @@ class Mesh:
                 edges.append("down")
             if i == len(slices) - 1:
                 edges.append("up")
-            faces = {edge: face(*sides, rounded=True) for edge in edges}
+            faces = {edge: face(*(ends if ends and edge in ("up", "down") else sides), rounded=True)
+                     for edge in edges}
             for direction, material in (("north", front), ("south", rear)):
                 if material is None:
                     continue
@@ -343,7 +349,8 @@ def port_details(mesh, box, front, rear, profile, cased=False):
             continue
         x = box.right if side == 1 else box.left
         a, b = sorted((x - side * .054, x + side * (.086 if cased else .107)))
-        mesh.block(name, (a, start, key_depth - .12), (b, end, key_depth + .12), "key", 1 if cased else 0)
+        tint = 2 if profile == "015" and name == "Power key" else 1 if cased else 0
+        mesh.block(name, (a, start, key_depth - .12), (b, end, key_depth + .12), "key", tint)
     if profile in ("001", "005", "006", "011", "013"):
         y = box.top - (5.70 if profile in ("001", "005") else 1.97)
         x = box.right if profile in ("001", "005") else box.left
@@ -391,7 +398,44 @@ def front_details(mesh, glass, front, profile):
                    ("gasket", None), front=("speaker", None))
 
 
+def melon_hardware(mesh, box, glass, front, rear, radius):
+    rind = ("melon_side", 0)
+    ends = ("melon_top", 0)
+    gasket = ("gasket", None)
+    pulp = ("satin", 2)
+    mesh.plate("Striped rind frame", box, front + .082, rear - .088, radius, rind,
+               front=rind, rear=ends, ends=ends)
+    mesh.plate("Recessed back cover seal", box.inset(.048), rear - .089, rear - .041,
+               radius - .044, gasket, rear=gasket)
+    mesh.plate("Rind back cover", box.inset(.115), rear - .050, rear,
+               radius - .108, ends, rear=rind)
+    mesh.plate("Front glass frame", box.inset(.09), front + .013, front + .085,
+               radius - .087, ends, front=ends)
+    mesh.plate("Inset black bezel", box.inset(.20), front + .011, front + .044,
+               radius - .157, gasket, front=gasket)
+    mesh.plate("Laminated display", glass, front, front + .033, radius - .193,
+               gasket, front=("display", None))
+    x, y = box.left + 2.12, box.top - 1.52
+    camera = centered(x, y, 3.06, 1.94)
+    mesh.plate("Watermelon red camera trim", camera, rear - .006, rear + .125,
+               .25, pulp, rear=pulp)
+    mesh.plate("Camera window", camera.inset(.083), rear + .120, rear + .195,
+               .185, gasket, rear=("glass", None))
+    mesh.lens("Main camera", x - .64, y, .64, rear + .191)
+    mesh.lens("Wide camera", x + .32, y, .36, rear + .191)
+    mesh.disk("Flash", x + .98, y + .25, .18, rear + .192, .032, ("flash", None))
+    mesh.disk("Rear microphone", x + .99, y - .27, .070, rear + .192, .017, ("port", None))
+    front_details(mesh, glass, front, "015")
+    earpiece = centered(8, glass.top + .16, 1.12, .077)
+    mesh.plate("Earpiece mesh", earpiece, front + .006, front + .018, .035,
+               gasket, front=("speaker", None))
+    port_details(mesh, box, front, rear, "015")
+
+
 def hardware(mesh, profile, box, glass, front, rear, radius):
+    if profile == "015":
+        melon_hardware(mesh, box, glass, front, rear, radius)
+        return None
     d = rear - front
     optics = None
     opened = profile.endswith("_open")
@@ -504,14 +548,18 @@ def hand_transforms(display, fit):
         first["scale"] = [round(.52 * fit, 5)] * 3
 
 
-def write_model(path, parts, fit):
-    old = json.loads(path.read_bytes())
+def write_model(path, parts, fit, template=None):
+    old = json.loads((path if template is None else template).read_bytes())
     display = old["display"]
     hand_transforms(display, fit)
     names = {face["texture"][1:] for part in parts for face in part["faces"].values()}
     textures = {"particle": ATLAS}
     for name in sorted(names):
-        textures[name] = "vaporworks:item/call_screen" if name == "rounded_display" else ATLAS
+        material = name.removeprefix("rounded_")
+        textures[name] = "vaporworks:item/call_screen" if material == "display" else MELON_TEXTURES.get(material, ATLAS)
+    if template is not None:
+        display["gui"]["rotation"] = [19, -25, -6]
+        textures["particle"] = MELON_TEXTURES["melon_side"]
     model = {"textures": textures, "display": display, "elements": parts}
     path.write_bytes(encode_model(model))
 
@@ -525,20 +573,32 @@ def main():
         rear = 8 + (LEGACY_REAR.get(profile, 9.10) - 8) * ratios[2]
         front = rear - d
         box, glass = centered(8, 8, w, h), display_rect(profile, ratios)
+        melon = profile == "015"
+        glass_radius = r - .115
+        if melon:
+            glass = Rect(box.left + .33, box.bottom + .34, box.right - .33, box.top - .51)
+            glass_radius = r - .193
         fit = hand_fit(w, h)
         model = f"handset_{profile}"
         mesh = Mesh()
         aperture = hardware(mesh, profile, box, glass, front, rear, r)
-        write_model(directory / f"{model}.json", mesh.parts, fit)
+        template = "handset_002" if melon else model
+        write_model(directory / f"{model}.json", mesh.parts, fit, directory / f"{template}.json" if melon else None)
         if not profile.endswith("_open"):
-            case = Mesh()
-            case_shell(case, box, front, rear, r, aperture, 0)
-            write_model(directory / f"{model}_case.json", case.parts, hand_fit(w + .282, h + .282))
-            case = Mesh()
-            case_shell(case, box, front, rear, r, aperture, 1)
-            port_details(case, box.inset(-.141), front, rear, profile, cased=True)
-            write_model(directory / f"{model}_cased.json", mesh.parts + case.parts, fit)
-        calibrations[model] = [*ratios, *coords([rear, front, fit, *glass.xy(), r - .115])]
+            for tint, suffix in enumerate(("_case", "_cased")):
+                case = Mesh()
+                if melon:
+                    case.plate("Open-back case bumper", box.inset(-.141), front + .028, rear - .037,
+                               r + .141, ("case", tint))
+                else:
+                    case_shell(case, box, front, rear, r, aperture, tint)
+                if tint == 1:
+                    port_details(case, box.inset(-.141), front, rear, profile, cased=True)
+                parts = mesh.parts + case.parts if tint == 1 else case.parts
+                case_fit = fit if tint == 1 else hand_fit(w + .282, h + .282)
+                write_model(directory / f"{model}{suffix}.json", parts, case_fit,
+                            directory / f"{template}{suffix}.json" if melon else None)
+        calibrations[model] = [*ratios, *coords([rear, front, fit, *glass.xy(), glass_radius])]
 
     phone = CLIENT / "models/item/handset_014.json"
     old = json.loads(phone.read_bytes())

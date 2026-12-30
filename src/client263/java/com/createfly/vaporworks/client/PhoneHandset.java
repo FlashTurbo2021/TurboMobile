@@ -14,6 +14,8 @@ import java.util.List;
 /** Hardware appearance of a handset. Independent of its launcher theme and inventory slots. */
 public record PhoneHandset(String model, Integer color, Integer caseColor) {
     public static final String MI_9T = "handset_014";
+    public static final String MELON = "handset_015";
+    public static final String MODEL_NUMBER_PATTERN = "0(?:0[1-9]|1[0-5])";
     public static final PhoneHandset DEFAULT = new PhoneHandset("handset_002", null, null);
 
     public static PhoneHandset local() {
@@ -67,6 +69,6 @@ public record PhoneHandset(String model, Integer color, Integer caseColor) {
     }
 
     private static boolean supported(String model) {
-        return model.matches("handset_0(?:0[1-9]|1[0-4])");
+        return model.matches("handset_" + MODEL_NUMBER_PATTERN);
     }
 }

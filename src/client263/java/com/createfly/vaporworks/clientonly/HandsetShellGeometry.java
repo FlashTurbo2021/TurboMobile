@@ -1,5 +1,6 @@
 package com.createfly.vaporworks.clientonly;
 
+import com.createfly.vaporworks.client.PhoneHandset;
 import com.mojang.math.Transformation;
 import net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin;
 import net.minecraft.client.model.geom.builders.UVPair;
@@ -31,7 +32,7 @@ final class HandsetShellGeometry {
     static void register() {
         ModelLoadingPlugin.register(context -> context.modifyModelOnLoad().register((model, loading) -> {
             if (!loading.id().getNamespace().equals("vaporworks")
-                    || !loading.id().getPath().matches("item/handset_0(?:0[1-9]|1[0-4])(?:_(?:cased|open|case))?")
+                    || !loading.id().getPath().matches("item/handset_" + PhoneHandset.MODEL_NUMBER_PATTERN + "(?:_(?:cased|open|case))?")
                     || !(model instanceof CuboidModel cuboid)
                     || !(cuboid.geometry() instanceof UnbakedCuboidGeometry original)) return model;
             return new CuboidModel((slots, baker, state, name) -> bake(original, slots, baker, state, name),

@@ -1,0 +1,6 @@
+{
+  "sources": [
+    {"type": "minecraft:single", "resource": "minecraft:block/melon_side", "sprite": "vaporworks:item/handset_melon_side"},
+    {"type": "minecraft:single", "resource": "minecraft:block/melon_top", "sprite": "vaporworks:item/handset_melon_top"}
+  ]
+}

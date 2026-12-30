@@ -131,6 +131,8 @@ final class PhoneAccessoryModel {
     }
 
     private static Sprite copySprite(SpriteContents contents, boolean pixelArt) {
+        String path = contents.name().toString();
+        pixelArt |= path.equals("vaporworks:item/handset_melon_side") || path.equals("vaporworks:item/handset_melon_top");
         var image = ((PhoneAccessorySpriteAccess)(Object)contents).vaporworks$originalImage();
         int width = contents.width(), height = contents.height();
         var pixels = new int[width * height];

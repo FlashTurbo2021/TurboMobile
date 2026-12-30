@@ -159,6 +159,19 @@
             }
           ]
         }
+      },
+      {
+        "when": "handset_015",
+        "model": {
+          "type": "minecraft:model",
+          "model": "vaporworks:item/handset_015_case",
+          "tints": [
+            {
+              "type": "minecraft:constant",
+              "value": 14107993
+            }
+          ]
+        }
       }
     ],
     "fallback": {

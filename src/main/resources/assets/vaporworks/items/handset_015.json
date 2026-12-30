@@ -1,0 +1,27 @@
+{
+  "model": {
+    "type": "minecraft:condition",
+    "property": "minecraft:custom_model_data",
+    "index": 0,
+    "on_false": {
+      "type": "minecraft:model",
+      "model": "vaporworks:item/handset_015",
+      "tints": [
+        {"type": "minecraft:custom_model_data", "index": 0, "default": 16777215},
+        {"type": "minecraft:constant", "value": 16777215},
+        {"type": "minecraft:constant", "value": 14310229}
+      ]
+    },
+    "on_true": {
+      "type": "minecraft:model",
+      "model": "vaporworks:item/handset_015_cased",
+      "tints": [
+        {"type": "minecraft:custom_model_data", "index": 0, "default": 16777215},
+        {"type": "minecraft:custom_model_data", "index": 1, "default": 16777215},
+        {"type": "minecraft:constant", "value": 14310229}
+      ]
+    }
+  },
+  "hand_animation_on_swap": false,
+  "swap_animation_scale": 0
+}

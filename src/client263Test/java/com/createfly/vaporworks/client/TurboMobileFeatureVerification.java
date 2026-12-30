@@ -87,7 +87,7 @@ final class TurboMobileFeatureVerification {
     private boolean openEditorCaptured;
 
     private static final List<String> HANDSET_GALLERY = List.of("001", "002", "003", "005", "006", "007",
-            "008", "008_open", "009", "009_open", "010", "010_open", "011", "012", "013", "014");
+            "008", "008_open", "009", "009_open", "010", "010_open", "011", "012", "013", "014", "015");
 
     private enum Step {
         START, LAUNCHER_GRID, LAUNCHER_CLOSE_GRID, LAUNCHER_DOCK, LAUNCHER_CLOSE_DOCK,
@@ -100,7 +100,7 @@ final class TurboMobileFeatureVerification {
         PREVIEW, MOUNTED, WALL_SHUTTER, WALL_CAPTURE, WALL_ARM, WALL_VIDEO, WALL_STOP, WALL_FILE, WALL_REMOVED,
         TOSS, RAISED_TOSS_READY, RAISED_TOSS, TOSS_MISS, SPIN, TRICK_DROP, SPIN_HELD, SPIN_RELEASE,
         FLIP_OPEN, FLIP_CLOSED, FLIP_REOPEN, PROP_INSPECT, PROP_RELEASE, PROP_TOSS, PROP_MISS, PROP_DROP,
-        F5_MI, F5_PRO, PRO_EDITOR, HANDSET_GALLERY, F5_RETURN,
+        F5_MI, F5_PRO, PRO_EDITOR, HANDSET_GALLERY, MELON_HELD, MELON_MENU, MELON_F5, F5_RETURN,
         FLASHLIGHT_OFF, FLASHLIGHT_ON, FLASHLIGHT_FLOOR_OFF, FLASHLIGHT_FLOOR_ON, FLASHLIGHT_COMPARE
     }
 
@@ -114,7 +114,8 @@ final class TurboMobileFeatureVerification {
                 + "solo and friend courier controls, courier tap, lane swipes, jump, slide and a roof landing, "
                 + "offline orb arena, orbit, aim and release, chain bursts, solo swift, "
                 + "Tamagotchi shell button; separate Pro and Max shells, registered displays, "
-                + "F5 sizes for all 14 phones and 207 props, moving hinges and the covered outer screens, "
+                + "F5 sizes for all 15 phones and 207 props, moving hinges and the covered outer screens, "
+                + "Melon Phone with vanilla block textures, case bumper, live screen and square launcher, "
                 + PhoneAccessories.Design.CATALOG.size() + " catalog meshes, six melon designs, "
                 + "phone and accessory paint, orbit, pan, zoom, fold, "
                 + "mesh placement preview, alignment, blocked overlap and glass, vanilla melon block and slice quads, "
@@ -1002,11 +1003,52 @@ final class TurboMobileFeatureVerification {
                 var viewport = (PhoneAccessoryPreview) declared(PhoneAccessoryEditor.class, "viewport").get(editor);
                 if (viewport.folding()) return false;
                 capture = "turbomobile-handset-" + profile + ".png";
-                if (++shownHandset == HANDSET_GALLERY.size()) next(Step.F5_RETURN);
+                if (++shownHandset == HANDSET_GALLERY.size()) next(Step.MELON_HELD);
                 else ticks = 0;
             }
+            case MELON_HELD -> {
+                if (capture != null) return false;
+                if (client.gui.screen() instanceof PhoneAccessoryEditor) {
+                    client.gui.setScreen(null);
+                    look(client, client.player.getEyePosition().add(0, .04, 1));
+                    KeyMapping.click(client.options.keyUse.getDefaultKey());
+                }
+                if (ticks < 10 || PhoneHandDisplay.frame() == null) return false;
+                require(PhoneHandMode.usingHeldPhone() && PhoneCallView.handset(client.player).model().equals(PhoneHandset.MELON),
+                        "the renamed melon item opens the live launcher in hand");
+                capture = "turbomobile-melon-held.png";
+                next(Step.MELON_MENU);
+            }
+            case MELON_MENU -> {
+                if (capture != null) return false;
+                if (!(client.gui.screen() instanceof PhoneScreen)) {
+                    PhoneClient.open();
+                    var menu = (PhoneScreen) client.gui.screen();
+                    field("locked").set(menu, false);
+                    open(menu, "home");
+                    float aspect = field("pw").getInt(menu) / (float) field("ph").getInt(menu);
+                    require(aspect > .90f && aspect < .97f, "the melon launcher matches the square handset");
+                }
+                if (ticks < 12) return false;
+                capture = "turbomobile-melon-menu.png";
+                next(Step.MELON_F5);
+            }
+            case MELON_F5 -> {
+                if (capture != null) return false;
+                if (client.gui.screen() instanceof PhoneScreen) {
+                    client.gui.setScreen(null);
+                    if (PhoneHandMode.raised()) toggleHandset();
+                    client.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+                }
+                if (ticks < 12) return false;
+                require(!PhoneHandMode.raised(), "melon handset is lowered for the F5 capture");
+                capture = "turbomobile-melon-f5.png";
+                next(Step.F5_RETURN);
+            }
             case F5_RETURN -> {
+                if (capture != null) return false;
                 client.gui.setScreen(null);
+                client.options.setCameraType(CameraType.FIRST_PERSON);
                 equipInspectionStack(client, trickHandset);
                 if (PhoneWallMount.lightOn()) PhoneWallMount.toggleLight();
                 prepareFlashlightWall(client);
@@ -1269,7 +1311,7 @@ final class TurboMobileFeatureVerification {
                 "18 Pro and Pro Max resolve separate chassis");
         var mi = new PhoneHandset(PhoneHandset.MI_9T, null, null).stack(PhoneHandset.MI_9T);
         double limit = verifyHandheldSize(client, mi, .48) * 1.045;
-        for (int id = 1; id <= 14; id++) {
+        for (int id = 1; id <= 15; id++) {
             String model = "handset_%03d".formatted(id);
             var shell = handsetShell(model, false, false);
             require(shell.surfaces().stream().map(PhoneAccessoryModel.Surface::normal)
@@ -1292,6 +1334,28 @@ final class TurboMobileFeatureVerification {
                         "the hinge can turn a separate physical leaf for " + model);
             }
         }
+        verifyMelonShell();
+    }
+
+    private static void verifyMelonShell() {
+        var shell = handsetShell(PhoneHandset.MELON, false, false);
+        var cased = handsetShell(PhoneHandset.MELON, false, true);
+        var vanilla = PhoneAccessoryModel.itemSurfaces(PhoneAccessories.VanillaItem.MELON);
+        require(shell.width() / shell.height() > .89f && shell.width() / shell.height() < .96f,
+                "melon phone has a nearly square chassis");
+        for (var direction : List.of(new Vector3f(0, 0, 1), new Vector3f(1, 0, 0), new Vector3f(0, 1, 0))) {
+            var hit = shell.pick(new Vector3f(), direction);
+            require(hit != null && hit.surface().sprite().pixelArt() && vanilla.stream().anyMatch(face ->
+                            Arrays.equals(face.sprite().pixels(), hit.surface().sprite().pixels())),
+                    "the rear, side and top use the vanilla pixel texture");
+        }
+        var rear = cased.pick(new Vector3f(), new Vector3f(0, 0, 1));
+        require(rear != null && rear.surface().sprite().pixelArt() && hasTint(cased, 0x7b91cf),
+                "the case bumper leaves the rind visible");
+        require(cased.place(PhoneAccessories.Style.STICKER, rear, 0, false) != null
+                        && cased.place(PhoneAccessories.Style.STICKER,
+                                cased.pick(new Vector3f(), new Vector3f(0, 0, -1)), 0, false) == null,
+                "the melon back accepts accessories and its screen blocks placement");
     }
 
     private static PhoneAccessoryModel handsetShell(String model, boolean unfolded, boolean cased) {
@@ -1311,8 +1375,9 @@ final class TurboMobileFeatureVerification {
 
     private void showHandset(Minecraft client, String profile) throws Exception {
         String model = "handset_" + profile.substring(0, 3);
-        var stack = new PhoneHandset(model, null, null).stack(model);
-        stack.set(DataComponents.CUSTOM_NAME, Component.literal(model));
+        boolean melon = model.equals(PhoneHandset.MELON);
+        var stack = melon ? new ItemStack(Items.IRON_INGOT) : new PhoneHandset(model, null, null).stack(model);
+        stack.set(DataComponents.CUSTOM_NAME, Component.literal(melon ? "Арбузный телефон" : model));
         equipInspectionStack(client, stack);
         PhoneAccessoryEditor.open(phone);
         require(client.gui.screen() instanceof PhoneAccessoryEditor, "opened the gallery model " + profile);

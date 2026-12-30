@@ -21,6 +21,8 @@ The [TurboMobile author resource pack for 26.3](downloads/TurboMobile-Author-26.
 
 In 26.3, right-click with a phone in either hand to raise it. Choose an app with the arrow keys and open it with another right-click or Enter. Shift+right-click opens the full interface directly. F6 also raises the phone. F7 switches views from inside an app, and F8 folds or unfolds compatible models. You can rebind these keys in Minecraft's controls settings.
 
+Rename an iron ingot to **Melon Phone** or **Арбузный телефон** in an anvil to get the square melon handset.
+
 ## Phone features in 26.3
 
 - Open **Settings → 3D editor** to see the rounded model in its current handset and case colors. Drag to orbit, middle-drag to pan, scroll to zoom, or use **Center view** to reset the framing. The Duo, Z Fold, and Z Flip have both folded and unfolded previews.

@@ -252,7 +252,7 @@ class Relay:
                 if phase not in ('start','end','cancel','bind'):raise ValueError('Invalid phase')
                 visual=dict(uuid=uuid,dimension=dimension,device=name,ticks=ticks,phase=phase,hookah=str(p.get("hookah",""))[:36])
                 decor=p.get('decor')
-                if phase=='bind' and re.fullmatch(r'vw/a1/0(?:0[1-9]|1[0-4])[bco]/[A-Za-z0-9_-]{6,38}',name) and isinstance(decor,str) and re.fullmatch(r'[A-Za-z0-9_-]{2,10}',decor):
+                if phase=='bind' and re.fullmatch(r'vw/a1/0(?:0[1-9]|1[0-5])[bco]/[A-Za-z0-9_-]{6,38}',name) and isinstance(decor,str) and re.fullmatch(r'[A-Za-z0-9_-]{2,10}',decor):
                     visual['decor']=decor
                 box=p.get('boombox')
                 if isinstance(box,dict):

@@ -34,23 +34,31 @@ import static com.createfly.vaporworks.clientonly.BoardGameRelay.BATTLESHIP;
 
 /** Two clients on a loopback Minecraft server with a real MAX relay. */
 final class PhonePeerVerification {
-    private static final String OWNER = "TurboOwner", VIEWER = "TurboViewer", PHONE = "handset_008";
+    private static final String OWNER = "TurboOwner", VIEWER = "TurboViewer";
     private static final BlockPos WALL = new BlockPos(0, 72, 0);
     private static final Vec3 DISPLAY = Vec3.atCenterOf(WALL).add(0, 0, -.56);
-    private static final List<PhoneAccessories.Placement> DESIGN = List.of(
-            placement(PhoneAccessories.Design.VINYL_MELON, PhoneAccessories.Face.POS_X, 182, 149, 128, 0, PhoneAccessories.Paint.ORIGINAL),
-            placement(PhoneAccessories.Design.FOIL_MELON, PhoneAccessories.Face.POS_Z, 152, 94, 137, 3, PhoneAccessories.Paint.ORIGINAL),
-            placement(PhoneAccessories.Design.CHARM_MELON_BLOCK, PhoneAccessories.Face.NEG_X, 80, 110, 128, 2, PhoneAccessories.Paint.MINT),
-            placement(PhoneAccessories.Design.RESIN_MELON, PhoneAccessories.Face.POS_Z, 120, 159, 137, 0, PhoneAccessories.Paint.ORIGINAL),
-            placement(PhoneAccessories.Design.GRIP_FLOWER, PhoneAccessories.Face.POS_Z, 128, 128, 137, 1, PhoneAccessories.Paint.BLUE),
-            placement(PhoneAccessories.Design.CHARM_MELON_SLICE, PhoneAccessories.Face.POS_Y, 161, 190, 130, 1, PhoneAccessories.Paint.PEACH),
-            placement(PhoneAccessories.Design.FOIL_COMPASS, PhoneAccessories.Face.POS_Z, 161, 160, 137, 1, PhoneAccessories.Paint.FOREST));
+    private static List<PhoneAccessories.Placement> fixtureDesign(boolean melon) {
+        int rear = melon ? 136 : 137;
+        return List.of(
+                placement(PhoneAccessories.Design.VINYL_MELON, PhoneAccessories.Face.POS_X, melon ? 192 : 182,
+                        149, 128, 0, PhoneAccessories.Paint.ORIGINAL),
+                placement(PhoneAccessories.Design.FOIL_MELON, PhoneAccessories.Face.POS_Z, 152, 94, rear, 3, PhoneAccessories.Paint.ORIGINAL),
+                placement(PhoneAccessories.Design.CHARM_MELON_BLOCK, PhoneAccessories.Face.NEG_X, melon ? 64 : 80,
+                        110, 128, 2, PhoneAccessories.Paint.MINT),
+                placement(PhoneAccessories.Design.RESIN_MELON, PhoneAccessories.Face.POS_Z, 120, 159, rear, 0, PhoneAccessories.Paint.ORIGINAL),
+                placement(PhoneAccessories.Design.GRIP_FLOWER, PhoneAccessories.Face.POS_Z, 128, 128, rear, 1, PhoneAccessories.Paint.BLUE),
+                placement(PhoneAccessories.Design.CHARM_MELON_SLICE, PhoneAccessories.Face.POS_Y, 161, melon ? 198 : 190,
+                        130, 1, PhoneAccessories.Paint.PEACH),
+                placement(PhoneAccessories.Design.FOIL_COMPASS, PhoneAccessories.Face.POS_Z, 161, 160, rear, 1, PhoneAccessories.Paint.FOREST));
+    }
 
     private static PhoneAccessories.Placement placement(PhoneAccessories.Design design, PhoneAccessories.Face face,
                                                          int x, int y, int z, int option, PhoneAccessories.Paint paint) {
         return new PhoneAccessories.Placement(design.style, face, x, y, z, option, design.variant, paint);
     }
     private final String server;
+    private final String phone = System.getProperty("vaporworks.verify.phoneModel", "handset_008");
+    private final List<PhoneAccessories.Placement> design = fixtureDesign(phone.equals(PhoneHandset.MELON));
     private final long deadline = System.nanoTime() + 100_000_000_000L;
     private long mountedAt, removedAt;
     private boolean connecting, prepared, seen;
@@ -86,10 +94,12 @@ final class PhonePeerVerification {
 
         var id = peer.getProfile().id();
         if (!seen) {
-            if (PhoneWallMount.mountedHandset(id) == null || !ModRoster.visible(id, OWNER)
-                    || !AccessoriesPresence.visible(id, PHONE).equals(DESIGN)
+            var mounted = PhoneWallMount.mountedHandset(id);
+            if (mounted == null || !ModRoster.visible(id, OWNER)
+                    || !AccessoriesPresence.visible(id, phone).equals(design)
                     || field(PhoneWallMount.class, "frameUv").get(null) == null
                     || !((Map<?, ?>) field(PhoneFlashlight.class, "CACHE").get(null)).containsKey(id)) return false;
+            require(phone.equals(mounted.model()), "the viewer sees the selected handset model");
             require(!PhoneWallMount.attack(client, true), "viewer cannot use owner's mounted camera");
             require(ModRoster.toggleShowOthers() && !ModRoster.visible(id, OWNER), "viewer can hide other badges");
             require(ModRoster.toggleShowOthers() && ModRoster.visible(id, OWNER), "viewer can restore other badges");
@@ -104,10 +114,10 @@ final class PhonePeerVerification {
         if (mountedAt == 0) {
             if (!prepared) {
                 var handset = new ItemStack(Items.IRON_INGOT);
-                handset.set(DataComponents.CUSTOM_NAME, Component.literal(PHONE));
+                handset.set(DataComponents.CUSTOM_NAME, Component.literal(phone.equals(PhoneHandset.MELON) ? "Melon Phone" : phone));
                 client.player.getInventory().setItem(0, handset);
                 client.gameMode.handleCreativeModeItemAdd(handset, 36);
-                require(PhoneAccessoryStore.save(PHONE, DESIGN), "saved owner fixture accessories");
+                require(PhoneAccessoryStore.save(phone, design), "saved owner fixture accessories");
                 require(ModRoster.share() || ModRoster.toggleShare(), "enabled the owner's badge");
                 prepared = true;
             }

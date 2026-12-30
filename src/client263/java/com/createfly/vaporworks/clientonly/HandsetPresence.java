@@ -75,7 +75,7 @@ public final class HandsetPresence {
             if (player == null || player == mc.player) return true;
             String value = named.substring(PREFIX.length());
             if (value.equals("off")) REMOTE.remove(id);
-            else if (value.matches("0(?:0[1-9]|1[0-4])/(?:-|[0-9a-f]{1,6})/(?:-|[0-9a-f]{1,6})/[01]{2}")) {
+            else if (value.matches(PhoneHandset.MODEL_NUMBER_PATTERN + "/(?:-|[0-9a-f]{1,6})/(?:-|[0-9a-f]{1,6})/[01]{2}")) {
                 String[] parts = value.split("/");
                 var model = new PhoneHandset("handset_" + parts[0], color(parts[1]), color(parts[2]));
                 REMOTE.put(id, new Seen(model, parts[3].charAt(0) == '1', parts[3].charAt(1) == '1',

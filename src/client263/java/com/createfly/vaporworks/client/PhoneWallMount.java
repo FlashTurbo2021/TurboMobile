@@ -442,7 +442,7 @@ public final class PhoneWallMount {
             String value = device.substring(PREFIX.length());
             if (value.equals("off")) PEERS.remove(id);
             else if (value.equals("torch")) PEERS.put(id, new Remote(null, LIGHT, 0, 0, expires));
-            else if (value.matches("[0-9a-z]{1,13}\\.[2-5][0-9a-v]0(?:0[1-9]|1[0-4])\\.(?:-|[0-9a-f]{1,6})\\.(?:-|[0-9a-f]{1,6})")) {
+            else if (value.matches("[0-9a-z]{1,13}\\.[2-5][0-9a-v]" + PhoneHandset.MODEL_NUMBER_PATTERN + "\\.(?:-|[0-9a-f]{1,6})\\.(?:-|[0-9a-f]{1,6})")) {
                 var parts = value.split("\\.");
                 BlockPos block = BlockPos.of(Long.parseUnsignedLong(parts[0], 36));
                 Direction face = Direction.from3DDataValue(parts[1].charAt(0) - '0');
