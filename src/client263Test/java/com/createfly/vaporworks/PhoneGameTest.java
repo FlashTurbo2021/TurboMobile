@@ -149,6 +149,40 @@ public final class PhoneGameTest {
                 break;
             }
         }
+
+        var van = new PhoneCourier(new Random(12));
+        steerAtVan(van);
+        double speed = Math.min(.064, .028 + Math.floor(van.motion(true).distance()) * .0012);
+        double takeoff = 1 - PhoneCourier.VAN_LENGTH / PhoneCourier.WAVE_SPACING - 8 * speed;
+        while (van.progress(true) < takeoff && !van.crashed()) van.tick();
+        van.jump();
+        for (int tick = 0; tick < 30 && !van.crashed() && van.motion(true).height() != PhoneCourier.VAN_ROOF; tick++) van.tick();
+        check(!van.crashed() && van.floor() == PhoneCourier.VAN_ROOF && van.motion(true).height() == van.floor(),
+                "A timed jump lands on the moving van roof");
+        van.jump();
+        van.tick();
+        check(van.motion(true).height() > PhoneCourier.VAN_ROOF, "The courier can jump again from the van roof");
+
+        var collision = new PhoneCourier(new Random(12));
+        steerAtVan(collision);
+        int before = collision.score();
+        for (int tick = 0; tick < 50 && !collision.crashed(); tick++) collision.tick();
+        check(collision.crashed() && collision.score() == before && collision.progress(true) < 1,
+                "An unjumped van collides at its rear, before the scoring line");
+    }
+
+    private static void steerAtVan(PhoneCourier courier) {
+        for (int wave = 0; wave < 10; wave++) {
+            for (int lane = 0; lane < PhoneCourier.LANES; lane++) {
+                if (courier.wave(0).at(lane) != PhoneCourier.Hazard.VAN) continue;
+                courier.steer(lane);
+                return;
+            }
+            courier.steer(courier.parcelLane());
+            int current = courier.score();
+            for (int tick = 0; tick < 50 && current == courier.score(); tick++) courier.tick();
+        }
+        throw new AssertionError("Expected a van in the seeded course");
     }
 
     private static void checkPocketPet() {

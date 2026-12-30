@@ -11,7 +11,7 @@ final class PhoneArcadeView {
     private static final PhoneArcadeScene CITY = new PhoneArcadeScene("courier");
     private static final int LIGHT = 0xfff3f5ff;
     private static final int[] BUILDINGS = {0xffdd856d, 0xff7283b0, 0xff5b9c9b, 0xffcf90a0, 0xffe6b983};
-    private static final double WAVE_SPACING = 10;
+    private static final double WAVE_SPACING = PhoneCourier.WAVE_SPACING;
 
     static void draw(GuiGraphicsExtractor graphics, PhoneGame game, PhoneArcadeInput.Bounds bounds, int record,
                      PhoneArcadeRace race, boolean orbit) {
@@ -99,7 +99,14 @@ final class PhoneArcadeView {
                 }
             }
         }
-        runner(runnerX, motion);
+        double behind = -motion.progress() * WAVE_SPACING;
+        var departed = courier.departedWave();
+        if (departed != null && behind > -4) {
+            for (int lane = 0; lane < PhoneCourier.LANES; lane++) {
+                if (departed.at(lane) == PhoneCourier.Hazard.VAN) van((lane - 1) * 1.86, behind);
+            }
+        }
+        runner(runnerX, motion, courier.floor());
         CITY.draw(g,bounds);
     }
 
@@ -144,26 +151,33 @@ final class PhoneArcadeView {
         for (int mark = -2; mark <= 2; mark++) CITY.box(x+mark*.27,1.04,z-.16,.11,.15,.025,0xff944c70);
     }
 
-    private static void van(double x, double z) {
-        CITY.box(x,.19,z+.55,1.42,1.42,2.3,0xff4ba9ac);
-        CITY.box(x,.42,z-.68,1.41,.84,.42,0xff66c9ca);
-        CITY.box(x,.97,z-.90,1.16,.33,.06,0xff314e76);
-        CITY.box(x,.21,z-.93,1.49,.14,.09,0xff373f62);
+    private static void van(double x, double front) {
+        double length = PhoneCourier.VAN_LENGTH;
+        double back = front - length, center = front - length / 2;
+        double roof = PhoneCourier.VAN_ROOF;
+        CITY.box(x,.19,center,1.48,roof-.25,length,0xff4ba9ac);
+        CITY.box(x,.54,back-.006,1.24,.32,.018,0xff263c5c);
+        CITY.box(x,.54,front+.006,1.24,.32,.018,0xff395d7e);
+        CITY.box(x,.21,back,1.53,.14,.09,0xff373f62);
+        CITY.box(x,.25,back-.052,.46,.13,.025,0xfface2d6);
         for (double side : new double[]{-.61,.61}) {
-            CITY.box(x+side,.51,z-.92,.21,.15,.048,0xffffe8ad);
-            CITY.box(x+side,.015,z-.53,.31,.32,.48,0xff282c4e);
-            CITY.box(x+side,.015,z+1.21,.31,.32,.48,0xff282c4e);
+            CITY.box(x+side,.39,back-.024,.18,.16,.036,0xffff807a);
+            CITY.box(x+side,.015,back+.55,.31,.32,.48,0xff282c4e);
+            CITY.box(x+side,.015,front-.63,.31,.32,.48,0xff282c4e);
         }
-        CITY.box(x,1.61,z+.53,1.25,.126,2.14,0xffa6e2cb);
+        CITY.box(x,roof-.085,center,1.46,.085,length,0xffa6e2cb);
+        for (double stripe : new double[]{back+.15,back+.30}) {
+            CITY.ground(x-.56,roof+.002,stripe,x+.56,stripe+.058,0xffe6f4ce);
+        }
     }
 
-    private static void runner(double x, PhoneCourier.Motion motion) {
+    private static void runner(double x, PhoneCourier.Motion motion, double floor) {
         double stride = Math.sin(motion.distance() * Math.TAU * 3.2);
         double lift = motion.height();
         boolean low = motion.sliding();
         double shoulder = low ? .46 : .83;
         double torsoZ = low ? .20 : -.04;
-        CITY.ground(x-.41,.014,-.31,x+.43,.39,0xff2a314f);
+        if (floor == 0) CITY.ground(x-.41,.014,-.31,x+.43,.39,0xff2a314f);
         CITY.box(x, lift+shoulder, torsoZ,.58,low?.29:.48,low?.71:.37,0xfff59658);
         CITY.box(x, lift+shoulder+.08, torsoZ-.23,.40,.32,.23,0xff584579);
         CITY.box(x, lift+shoulder+.14, torsoZ-.35,.30,.11,.025,0xffb78df0);

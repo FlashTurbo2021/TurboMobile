@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 384 128" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="ivory" x2="0.20" y2="1">
+      <stop stop-color="#fff8e2"/><stop offset="1" stop-color="#cbb38e"/>
+    </linearGradient>
+    <linearGradient id="slate" x2="0.20" y2="1">
+      <stop stop-color="#647785"/><stop offset="1" stop-color="#1a2433"/>
+    </linearGradient>
+    <path id="foot" d="M17 49h30l4 4v4H13v-4z"/>
+    <g id="pawn">
+      <path d="M25 35c1 6-1 10-6 15h26c-5-5-7-9-6-15 4-2 6-6 6-11 0-7-6-13-13-13s-13 6-13 13c0 5 2 9 6 11z"/>
+      <path d="M23 27c-1-5 3-10 8-11m-5 22h12" fill="none" stroke="#fff9e7" stroke-opacity=".54" stroke-width="2"/>
+      <use xlink:href="#foot"/>
+    </g>
+    <g id="knight">
+      <path d="M18 50c2-9 4-12 13-21l-7 2-6 6-7-4 3-8 9-9 5-10 4 7 6-5 1 7c10 6 13 19 8 35z"/>
+      <path d="M36 17c7 4 11 15 8 23M15 31l4-2" fill="none" stroke="#fff9e7" stroke-opacity=".54" stroke-width="2"/>
+      <circle cx="26" cy="21" r="2.3" fill="#161f2b" stroke="none"/>
+      <use xlink:href="#foot"/>
+    </g>
+    <g id="bishop">
+      <path d="M29 36c-7-3-11-8-11-14 0-7 7-13 14-18l8 7-8 10 5 4 8-9c2 2 3 5 3 8 0 5-4 10-12 12 0 6 4 10 9 14H19c5-4 9-8 10-14z"/>
+      <path d="M23 25c-1-5 3-10 8-14m-5 26h12" fill="none" stroke="#fff9e7" stroke-opacity=".54" stroke-width="2"/>
+      <use xlink:href="#foot"/>
+    </g>
+    <g id="rook">
+      <path d="M16 11h8v8h5v-8h6v8h5v-8h8v16l-7 5 2 18H21l2-18-7-5z"/>
+      <path d="M20 24h24m-17 11-2 11" fill="none" stroke="#fff9e7" stroke-opacity=".54" stroke-width="2"/>
+      <use xlink:href="#foot"/>
+    </g>
+    <g id="queen">
+      <path d="M12 19l11 9 2-13 7 11 7-11 2 13 11-9-8 20-3 3 3 8H20l3-8-3-3z"/>
+      <circle cx="11" cy="17" r="3"/><circle cx="24" cy="13" r="3"/><circle cx="40" cy="13" r="3"/><circle cx="53" cy="17" r="3"/>
+      <path d="M24 37h16m-14 8h12" fill="none" stroke="#fff9e7" stroke-opacity=".54" stroke-width="2"/>
+      <use xlink:href="#foot"/>
+    </g>
+    <g id="king">
+      <path d="M29 5h6v6h6v5h-6v8h-6v-8h-6v-5h6z"/>
+      <path d="M21 21c4 0 8 3 11 8 3-5 7-8 11-8 9 0 10 11 4 17l-6 6 3 6H20l3-6-6-6c-6-6-5-17 4-17z"/>
+      <path d="M18 29c1-5 7-4 11 2m-5 12h16" fill="none" stroke="#fff9e7" stroke-opacity=".54" stroke-width="2"/>
+      <use xlink:href="#foot"/>
+    </g>
+  </defs>
+  <g fill="url(#ivory)" stroke="#56423c" stroke-width="2.4">
+    <use xlink:href="#pawn"/><use xlink:href="#knight" x="64"/><use xlink:href="#bishop" x="128"/>
+    <use xlink:href="#rook" x="192"/><use xlink:href="#queen" x="256"/><use xlink:href="#king" x="320"/>
+  </g>
+  <g transform="translate(0 64)" fill="url(#slate)" stroke="#101927" stroke-width="2.4">
+    <use xlink:href="#pawn"/><use xlink:href="#knight" x="64"/><use xlink:href="#bishop" x="128"/>
+    <use xlink:href="#rook" x="192"/><use xlink:href="#queen" x="256"/><use xlink:href="#king" x="320"/>
+  </g>
+</svg>

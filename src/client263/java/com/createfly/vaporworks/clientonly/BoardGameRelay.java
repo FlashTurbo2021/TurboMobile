@@ -30,8 +30,10 @@ public final class BoardGameRelay {
     }
     public record Match(String id, String peer, List<Integer> board, List<Integer> fleet,
                         int seat, int turn, int winner, String state, int revision,
-                        List<PhoneChess.Move> moves, boolean check, int otherCount, int topCard, int color, int seed) {
+                        List<PhoneChess.Move> moves, boolean check, int otherCount, int topCard, int color, int seed,
+                        boolean fleetReady) {
         public boolean invited() { return state.equals("invited"); }
+        public boolean placingFleet() { return state.equals("setup"); }
         public boolean finished() { return state.equals("finished"); }
         public boolean canPlay() { return state.equals("playing") && seat == turn; }
     }
@@ -65,7 +67,7 @@ public final class BoardGameRelay {
                     moves, raw.has("check") && raw.get("check").getAsBoolean(),
                     bounded(raw, "otherCount", 48), bounded(raw, "top", PhoneColorCards.WILD),
                     bounded(raw, "color", PhoneColorCards.COLORS - 1),
-                    bounded(raw, "seed", Integer.MAX_VALUE)), error);
+                    bounded(raw, "seed", Integer.MAX_VALUE), raw.has("ready") && raw.get("ready").getAsBoolean()), error);
         } catch (RuntimeException malformed) {
             return new View(false, null, "");
         }
@@ -87,6 +89,24 @@ public final class BoardGameRelay {
     }
 
     public static boolean send(String app, Match match, String action, String target, int cell) {
+        var request = request(app, match, action);
+        if (BATTLESHIP.equals(app) && (action.equals("invite") || action.equals("accept"))) {
+            request.addProperty("fleetSetup", true);
+        }
+        if (!target.isEmpty()) request.addProperty("target", target);
+        if (cell >= 0) request.addProperty("cell", cell);
+        return RelayClient.enqueue(request);
+    }
+
+    public static boolean sendFleet(Match match, Battleship.Setup fleet) {
+        var request = request(BATTLESHIP, match, "fleet");
+        var placements = new JsonArray();
+        for (int code : fleet.placements()) placements.add(code);
+        request.add("placements", placements);
+        return RelayClient.enqueue(request);
+    }
+
+    private static JsonObject request(String app, Match match, String action) {
         var request = new JsonObject();
         request.addProperty("op", app);
         request.addProperty("action", action);
@@ -94,9 +114,7 @@ public final class BoardGameRelay {
             request.addProperty("id", match.id());
             if (match.revision() >= 0) request.addProperty("revision", match.revision());
         }
-        if (!target.isEmpty()) request.addProperty("target", target);
-        if (cell >= 0) request.addProperty("cell", cell);
-        return RelayClient.enqueue(request);
+        return request;
     }
 
     private BoardGameRelay() {}

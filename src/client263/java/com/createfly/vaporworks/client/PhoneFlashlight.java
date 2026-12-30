@@ -7,6 +7,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
@@ -19,7 +20,6 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -28,15 +28,17 @@ import java.util.UUID;
 final class PhoneFlashlight {
     private static final Identifier WHITE =
             Identifier.fromNamespaceAndPath("vaporworks", "textures/misc/boombox_white.png");
-    private static final double REACH = 12, SPREAD = .27;
-    private static final int GRID = 4;
+    private static final double REACH = 16, SPREAD = .39;
+    private static final double CANDIDATE_SPREAD = .44;
+    private static final int FULLY_VISIBLE = 31;
+    private static final Direction[] SIDES = Direction.values();
     private static final Map<UUID, Projection> CACHE = new HashMap<>();
     private static ClientLevel cachedLevel;
 
     record Source(UUID owner, PhoneWallMount.Mount mount) {}
     private record Beam(UUID owner, Vec3 origin, Vec3 forward, Player holder) {}
     private record Surface(AABB bounds, Direction side) {}
-    private record Spot(Surface face, double opacity) {}
+    private record Spot(Surface face, int visibility, double opacity) {}
     private record Projection(Beam beam, long refreshAt, List<Spot> spots) {}
 
     static void submit(Minecraft client, PoseStack pose, SubmitNodeCollector out, Vec3 eye,
@@ -54,8 +56,8 @@ final class PhoneFlashlight {
         for (var beam : beams.subList(0, Math.min(4, beams.size()))) {
             var projection = CACHE.get(beam.owner);
             if (projection == null || now >= projection.refreshAt
-                    || projection.beam.forward.dot(beam.forward) < .99
-                    || projection.beam.origin.distanceToSqr(beam.origin) > .09) {
+                    || projection.beam.forward.dot(beam.forward) < .999
+                    || projection.beam.origin.distanceToSqr(beam.origin) > .023) {
                 projection = project(client.level, beam, now);
                 CACHE.put(beam.owner, projection);
             }
@@ -64,7 +66,7 @@ final class PhoneFlashlight {
             pose.pushPose();
             pose.translate(-eye.x, -eye.y, -eye.z);
             out.submitCustomGeometry(pose, RenderTypes.entityTranslucentEmissive(WHITE), (part, vertices) -> {
-                for (var spot : visible.spots) draw(part, vertices, visible.beam, spot);
+                for (var spot : visible.spots) draw(part, vertices, beam, spot);
             });
             pose.popPose();
         }
@@ -95,34 +97,61 @@ final class PhoneFlashlight {
     }
 
     private static Projection project(ClientLevel level, Beam beam, long now) {
-        Vec3 right = beam.forward.cross(new Vec3(0, 1, 0)).normalize();
-        if (right.lengthSqr() < .5) right = new Vec3(1, 0, 0);
-        Vec3 up = right.cross(beam.forward).normalize();
+        Vec3 end = beam.origin.add(beam.forward.scale(REACH + .5));
+        double rim = (REACH + .5) * CANDIDATE_SPREAD;
+        double dx = rim * Math.sqrt(Math.max(0, 1 - beam.forward.x * beam.forward.x));
+        double dy = rim * Math.sqrt(Math.max(0, 1 - beam.forward.y * beam.forward.y));
+        double dz = rim * Math.sqrt(Math.max(0, 1 - beam.forward.z * beam.forward.z));
+        var bounds = new AABB(Math.min(beam.origin.x, end.x - dx), Math.min(beam.origin.y, end.y - dy),
+                Math.min(beam.origin.z, end.z - dz), Math.max(beam.origin.x, end.x + dx),
+                Math.max(beam.origin.y, end.y + dy), Math.max(beam.origin.z, end.z + dz)).inflate(1.05);
         var collision = beam.holder == null ? CollisionContext.empty() : CollisionContext.of(beam.holder);
-        var faces = new LinkedHashMap<Surface, Double>();
-        for (int y = -GRID; y <= GRID; y++) {
-            for (int x = -GRID; x <= GRID; x++) {
-                if (x * x + y * y > GRID * GRID + 1) continue;
-                Vec3 end = beam.origin.add(beam.forward.scale(REACH))
-                        .add(right.scale(x * REACH * SPREAD / GRID)).add(up.scale(y * REACH * SPREAD / GRID));
-                var hit = level.clip(new ClipContext(beam.origin, end, ClipContext.Block.OUTLINE,
-                        ClipContext.Fluid.NONE, collision));
-                if (hit.getType() != HitResult.Type.BLOCK) continue;
-                var pos = hit.getBlockPos();
-                var point = hit.getLocation();
-                var side = hit.getDirection();
-                double ambient = level.getMaxLocalRawBrightness(pos.relative(side)) / 15.0;
-                for (var box : level.getBlockState(pos).getShape(level, pos).toAabbs()) {
-                    var bounds = box.move(pos);
-                    if (bounds.inflate(.002).contains(point)
-                            && Math.abs(plane(bounds, side) - coordinate(point, side)) < .002) {
-                        faces.putIfAbsent(new Surface(bounds, side), .68 - .36 * ambient);
+        double ambient = level.getMaxLocalRawBrightness(BlockPos.containing(beam.origin)) / 15.0;
+        double opacity = .88 - .42 * ambient;
+        var spots = new ArrayList<Spot>();
+        // Visit every candidate face, including those between rays on a slope or shallow floor.
+        for (var pos : BlockPos.betweenClosed(bounds)) {
+            if (!nearBeam(beam, Vec3.atCenterOf(pos), 1.05) || !level.isLoaded(pos)) continue;
+            var state = level.getBlockState(pos);
+            if (state.isAir()) continue;
+            for (var local : state.getShape(level, pos).toAabbs()) {
+                var box = local.move(pos);
+                for (var side : SIDES) {
+                    if ((coordinate(beam.origin, side) - plane(box, side)) * side.getAxisDirection().getStep() <= 0) continue;
+                    var face = new Surface(box, side);
+                    double edge = side.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 1 : 0;
+                    if (plane(local, side) == edge) {
+                        var neighbor = pos.relative(side);
+                        if (level.getBlockState(neighbor).isCollisionShapeFullBlock(level, neighbor)) continue;
                     }
+                    int visible = visibility(level, beam.origin, collision, face);
+                    if (visible != 0) spots.add(new Spot(face, visible, opacity));
                 }
             }
         }
-        return new Projection(beam, now + 65_000_000L, faces.entrySet().stream()
-                .map(entry -> new Spot(entry.getKey(), entry.getValue())).toList());
+        return new Projection(beam, now + 83_000_000L, spots);
+    }
+
+    private static boolean nearBeam(Beam beam, Vec3 point, double padding) {
+        var delta = point.subtract(beam.origin);
+        double depth = delta.dot(beam.forward);
+        double radius = Math.max(.28, CANDIDATE_SPREAD * depth) + padding;
+        return depth >= -padding && depth <= REACH + padding && delta.lengthSqr() - depth * depth <= radius * radius;
+    }
+
+    private static int visibility(ClientLevel level, Vec3 origin, CollisionContext collision, Surface face) {
+        int mask = clearPath(level, origin, collision, face, .5, .5) ? 16 : 0;
+        for (int cell = 0; cell < 4; cell++) {
+            double u = (cell & 1) == 0 ? .006 : .994;
+            double v = (cell & 2) == 0 ? .006 : .994;
+            if (clearPath(level, origin, collision, face, u, v)) mask |= 1 << cell;
+        }
+        return mask;
+    }
+
+    private static boolean clearPath(ClientLevel level, Vec3 origin, CollisionContext collision, Surface face, double u, double v) {
+        return level.clip(new ClipContext(origin, corner(face, u, v), ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, collision)).getType() == HitResult.Type.MISS;
     }
 
     private static double plane(AABB bounds, Direction side) {
@@ -149,7 +178,7 @@ final class PhoneFlashlight {
         double x = box.minX + u * (box.maxX - box.minX);
         double y = box.minY + v * (box.maxY - box.minY);
         double z = box.minZ + (face.side.getAxis() == Direction.Axis.X ? u : v) * (box.maxZ - box.minZ);
-        double depth = plane(box, face.side) + face.side.getAxisDirection().getStep() * .004;
+        double depth = plane(box, face.side) + face.side.getAxisDirection().getStep() * .002;
         return switch (face.side.getAxis()) {
             case X -> new Vec3(depth, y, z);
             case Y -> new Vec3(x, depth, z);
@@ -158,7 +187,8 @@ final class PhoneFlashlight {
     }
 
     private static void draw(PoseStack.Pose pose, VertexConsumer out, Beam beam, Spot spot) {
-        int detail = 4;
+        double distance = spot.face.bounds.getCenter().distanceToSqr(beam.origin);
+        int detail = distance < 16 ? 4 : distance < 64 ? 3 : 2;
         boolean reverse = switch (spot.face.side) {
             case EAST, UP, NORTH -> true;
             default -> false;
@@ -177,15 +207,27 @@ final class PhoneFlashlight {
         Vec3 point = corner(spot.face, u, v);
         Vec3 delta = point.subtract(beam.origin);
         double depth = delta.dot(beam.forward);
-        double radius = Math.max(.18, SPREAD * depth);
+        double radius = Math.max(.28, SPREAD * depth);
         double falloff = Math.clamp(1 - (delta.lengthSqr() - depth * depth) / (radius * radius), 0, 1);
-        double range = depth <= 0 ? 0 : Math.clamp((REACH - depth) / 4, 0, 1);
-        int alpha = (int) (255 * spot.opacity * falloff * falloff * range);
+        double range = depth <= 0 ? 0 : Math.clamp((REACH - depth) / 5, 0, 1);
+        double edge = falloff * falloff * (3 - 2 * falloff);
         var side = spot.face.side;
+        double facing = -(delta.x * side.getStepX() + delta.y * side.getStepY() + delta.z * side.getStepZ()) / Math.max(.01, delta.length());
+        double incidence = .44 + .56 * Math.sqrt(Math.clamp(facing, 0, 1));
+        double visibility = spot.visibility == FULLY_VISIBLE ? 1 : blendVisibility(spot.visibility, u, v);
+        int alpha = (int) (255 * spot.opacity * edge * range * incidence * visibility);
         out.addVertex(pose, (float) point.x, (float) point.y, (float) point.z)
-                .setColor(alpha << 24 | 0x00fff0cf).setUv(.5f, .5f)
+                .setColor(alpha << 24 | 0x00fff4dd).setUv(.5f, .5f)
                 .setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xf000f0)
                 .setNormal(pose, side.getStepX(), side.getStepY(), side.getStepZ());
+    }
+
+    private static double blendVisibility(int bits, double u, double v) {
+        double a = bits & 1, b = bits >> 1 & 1, c = bits >> 2 & 1, d = bits >> 3 & 1;
+        double lower = a + (b - a) * u, upper = c + (d - c) * u;
+        double middle = (bits >> 4) - (a + b + c + d) * .25;
+        double centerWeight = (1 - Math.abs(2 * u - 1)) * (1 - Math.abs(2 * v - 1));
+        return Math.clamp(lower + (upper - lower) * v + middle * centerWeight, 0, 1);
     }
 
     private PhoneFlashlight() {}

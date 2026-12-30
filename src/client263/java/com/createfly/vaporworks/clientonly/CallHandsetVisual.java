@@ -239,10 +239,10 @@ public final class CallHandsetVisual {
     }
 
     public static void submitLowered(PoseStack pose, SubmitNodeCollector out, int light, PhoneHandset handset,
-                                     PhoneAccessoryRender.Visual accessories) {
+                                     boolean unfolded, PhoneAccessoryRender.Visual accessories) {
         pose.pushPose();
-        var face = screen(handset.model(), false);
-        shell(pose, out, light, handset, 0, PhoneHandMode.openByDefault(handset.model()), accessories);
+        var face = screen(handset.model(), unfolded);
+        shell(pose, out, light, handset, 0, unfolded, accessories);
         face.position(pose);
         display(pose, out, SHELL, 0xff101923, face, 0, false);
         roundedPanel(pose, out, SHELL, 0x7562788c, 0, -.68f, .125f, .010f, .010f, pixelAspect(face), .005f);

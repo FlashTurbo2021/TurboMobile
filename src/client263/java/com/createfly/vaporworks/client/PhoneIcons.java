@@ -29,6 +29,12 @@ final class PhoneIcons {
     static void draw(GuiGraphicsExtractor g,String icon,int x,int y,int size,int color){
         g.blit(RenderPipelines.GUI_TEXTURED,texture(icon),x-size/2,y-size/2,0,0,size,size,256,256,256,256,icon.equals("max")?0xffffffff:color);
     }
+    static void chessPiece(GuiGraphicsExtractor g, int piece, int x, int y, int size) {
+        int tile = 128;
+        int u = (Math.abs(piece) - 1) * tile, v = piece < 0 ? tile : 0;
+        g.blit(RenderPipelines.GUI_TEXTURED, texture("chess/pieces"), x - size / 2, y - size / 2,
+                u, v, size, size, tile, tile, tile * 6, tile * 2, 0xffffffff);
+    }
     private static final Identifier BATTERY=Identifier.fromNamespaceAndPath("vaporworks","phone_battery_smooth");
     private static int batteryPercent=-1,batteryColor;
     private static PhoneSmoothTexture batteryTexture;

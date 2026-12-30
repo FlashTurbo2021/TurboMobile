@@ -1,6 +1,8 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.Battleship;
 import com.createfly.vaporworks.clientonly.AccessoriesPresence;
+import com.createfly.vaporworks.clientonly.BoardGameRelay;
 import com.createfly.vaporworks.clientonly.ModRoster;
 import com.createfly.vaporworks.clientonly.RelayClient;
 import net.minecraft.client.KeyMapping;
@@ -25,8 +27,10 @@ import net.minecraft.world.phys.Vec3;
 import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static com.createfly.vaporworks.client.PhoneMenuVerification.require;
+import static com.createfly.vaporworks.clientonly.BoardGameRelay.BATTLESHIP;
 
 /** Two clients on a loopback Minecraft server with a real MAX relay. */
 final class PhonePeerVerification {
@@ -50,6 +54,7 @@ final class PhonePeerVerification {
     private final long deadline = System.nanoTime() + 100_000_000_000L;
     private long mountedAt, removedAt;
     private boolean connecting, prepared, seen;
+    private boolean contactSent, inviteSent, fleetSent, shotSent, seaVerified;
 
     PhonePeerVerification(String server) {
         this.server = server;
@@ -91,6 +96,7 @@ final class PhonePeerVerification {
             seen = true;
             System.out.println("PEER CHECK: live wall viewfinder, flashlight, six melon designs, popsocket and the owner's Tab badge");
         }
+        if (!checkSeaBattle(false, id)) return false;
         return PhoneWallMount.mountedHandset(id) == null && !ModRoster.visible(id, OWNER);
     }
 
@@ -115,6 +121,7 @@ final class PhonePeerVerification {
             mountedAt = System.nanoTime();
             return false;
         }
+        if (!checkSeaBattle(true, null)) return false;
         if (removedAt == 0) {
             if (System.nanoTime() - mountedAt < 15_000_000_000L) return false;
             KeyMapping.click(((KeyMapping) field(PhoneWallMount.class, "removeKey").get(null)).getDefaultKey());
@@ -122,6 +129,54 @@ final class PhonePeerVerification {
             removedAt = System.nanoTime();
         }
         return !PhoneWallMount.mounted() && System.nanoTime() - removedAt >= 4_000_000_000L;
+    }
+
+    private boolean checkSeaBattle(boolean owner, UUID ownerId) {
+        if (seaVerified) return true;
+        var view = BoardGameRelay.view(BATTLESHIP);
+        require(view.error().isEmpty(), "Battleship relay error: " + view.error());
+        if (!view.supported()) return false;
+        var match = view.match();
+        if (match == null) {
+            if (owner && !contactSent && !RelayClient.list("contactRequests").isEmpty()) {
+                RelayClient.respondContact(RelayClient.list("contactRequests").get(0).getAsJsonObject()
+                        .get("account").getAsString(), true);
+                contactSent = true;
+            }
+            if (owner && !inviteSent) {
+                for (var entry : RelayClient.list("users")) {
+                    var user = entry.getAsJsonObject();
+                    if (VIEWER.equals(user.get("nick").getAsString())) {
+                        inviteSent = BoardGameRelay.send(BATTLESHIP, null, "invite", user.get("account").getAsString(), -1);
+                    }
+                }
+            } else if (!owner && !contactSent) {
+                RelayClient.requestContact(ownerId);
+                contactSent = true;
+            }
+            return false;
+        }
+        if (match.invited() && !owner && !inviteSent) {
+            inviteSent = BoardGameRelay.send(BATTLESHIP, match, "accept", "", -1);
+        }
+        if (match.placingFleet()) {
+            require(match.board().stream().allMatch(tile -> tile == Battleship.SEA), "enemy fleet stays hidden");
+            if (!fleetSent) {
+                var fleet = new Battleship.Setup();
+                require(fleet.place(0, false) && fleet.place(6, true) && fleet.place(10, false)
+                        && fleet.place(35, false), "both players can place four ships");
+                fleetSent = BoardGameRelay.sendFleet(match, fleet);
+            }
+        }
+        if (match.canPlay() && owner && fleetSent && !shotSent) {
+            require(match.fleet().getFirst() == Battleship.SHIP, "own placed fleet is visible");
+            shotSent = BoardGameRelay.send(BATTLESHIP, match, "fire", "", 0);
+        }
+        if (fleetSent && (owner ? match.board() : match.fleet()).getFirst() == Battleship.HIT) {
+            seaVerified = true;
+            System.out.println("PEER CHECK: both clients confirmed their own fleet, and the first hit reached both clients");
+        }
+        return seaVerified;
     }
 
     private static Field field(Class<?> owner, String name) throws ReflectiveOperationException {

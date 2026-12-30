@@ -256,9 +256,9 @@ public final class PhoneScreen extends Screen {
         center(g,LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM",Locale.forLanguageTag("ru"))),top+141,0xffe3edff);
         if(!lockHint.isEmpty()){var lines=font.split(PhoneTheme.label(lockHint),w);int y=top+263;for(var line:lines){PhoneTypography.draw(g,font,line,x,y,0xffffc5d0);y+=12;}}
     }
-    private void renderHomePage(GuiGraphicsExtractor g,int page,float offset){
+    private void renderHomePage(GuiGraphicsExtractor g,int page,float offset,String hiddenIcon){
         g.pose().pushMatrix();g.pose().translate(offset,0);
-        for(String id:homeApps()){Integer slot=theme.appSlots.get(id);if(slot==null||PhoneHomeLayout.dock(slot)||slot/20!=page||id.equals(draggedHome))continue;
+        for(String id:homeApps()){Integer slot=theme.appSlots.get(id);if(slot==null||PhoneHomeLayout.dock(slot)||slot/20!=page||id.equals(draggedHome)||id.equals(hiddenIcon))continue;
             int cell=(pw-30)/4,position=slot%20,xx=left+(pw-4*cell)/2+(position%4)*cell,yy=top+PhoneStyle.gridY(theme.device,ph)+(position/4)*PhoneStyle.rowStep(theme.device);
             PhoneButton.drawApp(g,font,appTitle(id),appIcon(id),appColor(id),xx,yy,cell,59,false);
         }g.pose().popMatrix();
@@ -313,6 +313,8 @@ public final class PhoneScreen extends Screen {
     private net.minecraft.client.gui.components.AbstractWidget scrollPanel;
 
     private PhoneSolitaire solitaire;
+    private long solitaireWonAt;
+    private static final int[] SOLITAIRE_CONFETTI = {0xffffcf71, 0xff81e8b9, 0xfff98592, 0xffa4caff, 0xfffaf3d1};
     private PhoneDurak.State cardsState=new PhoneDurak.State(List.of(),null,"");
     private int selectedColumn=-2,selectedIndex,cardTarget,handPage,botCount=1;
     private long cardsPoll;
@@ -323,27 +325,31 @@ public final class PhoneScreen extends Screen {
         if(changed&&app.equals("durak"))rebuildWidgets();
     }
     private void cardsAction(String op,String room,int value){cardsPoll=System.currentTimeMillis();request("durak",op,room,value);}
+    private boolean moveSolitaire(int destination, boolean foundation) {
+        if (selectedColumn == -2 || !solitaire.move(selectedColumn, selectedIndex, destination, foundation)) return false;
+        selectedColumn = -2;
+        if (solitaire.won()) solitaireWonAt = System.nanoTime();
+        return true;
+    }
     private void solitairePick(int column,int index){
-        if(selectedColumn!=-2&&solitaire.move(selectedColumn,selectedIndex,column,false)){selectedColumn=-2;if(solitaire.won())status("Пасьянс сошёлся!");}
-        else {selectedColumn=column;selectedIndex=index;}
+        if(!moveSolitaire(column,false)){selectedColumn=column;selectedIndex=index;}
         rebuildWidgets();
     }
     private boolean solitaireDragging,solitaireRepeat;private double solitaireX,solitaireY,solitaireDownX,solitaireDownY;
     private void solitaireHome(){
         if(selectedColumn==-2){status("Сначала выберите карту");return;}
         var from=selectedColumn<0?solitaire.waste:solitaire.columns.get(selectedColumn);
-        if(selectedIndex>=0&&selectedIndex<from.size()&&solitaire.move(selectedColumn,selectedIndex,from.get(selectedIndex)/13,true)){selectedColumn=-2;if(solitaire.won())status("Пасьянс сошёлся!");}
-        else status("В дом: туз, затем карты той же масти по порядку");
+        if(selectedIndex<0||selectedIndex>=from.size()||!moveSolitaire(from.get(selectedIndex)/13,true))status("В дом: туз, затем карты той же масти по порядку");
         rebuildWidgets();
     }
     private boolean solitaireDown(double px,double py){
         int x=left+16,y=top+81;
-        if(py>=y&&py<y+38&&px>=x+87&&px<x+203){int suit=(int)(px-x-87)/29;if(selectedColumn!=-2&&solitaire.move(selectedColumn,selectedIndex,suit,true))selectedColumn=-2;else status("В дом: начиная с туза, по масти");rebuildWidgets();return true;}
+        if(py>=y&&py<y+38&&px>=x+87&&px<x+203){int suit=(int)(px-x-87)/29;if(!moveSolitaire(suit,true))status("В дом: начиная с туза, по масти");rebuildWidgets();return true;}
         int source=-2,index=-1;
         if(px>=x+29&&px<x+54&&py>=y&&py<y+38&&!solitaire.waste.isEmpty()){source=-1;index=solitaire.waste.size()-1;}
         if(px>=x&&px<x+203&&py>=y+55&&py<top+ph-95){
             int col=(int)(px-x)/29;if(col>=7||px-x-col*29>=25)return false;var stack=solitaire.columns.get(col);
-            if(selectedColumn!=-2&&(selectedColumn!=col)&&solitaire.move(selectedColumn,selectedIndex,col,false)){selectedColumn=-2;rebuildWidgets();return true;}
+            if(selectedColumn!=col&&moveSolitaire(col,false)){rebuildWidgets();return true;}
             if(!stack.isEmpty()){int n=Math.min(stack.size()-1,(int)(py-y-55)/tableauStep());if(n>=solitaire.hidden[col]&&py<y+55+(stack.size()-1)*tableauStep()+38){source=col;index=n;}}
         }
         if(source==-2)return false;
@@ -354,9 +360,9 @@ public final class PhoneScreen extends Screen {
         solitaireDragging=false;int x=left+16,y=top+81;
         if(Math.hypot(px-solitaireDownX,py-solitaireDownY)<5){if(solitaireRepeat)solitaireHome();return;}
         boolean moved=false;
-        if(py>=y&&py<y+38&&px>=x+87&&px<x+203)moved=solitaire.move(selectedColumn,selectedIndex,(int)(px-x-87)/29,true);
-        else if(px>=x&&px<x+203&&py>=y+55&&py<top+ph-95)moved=solitaire.move(selectedColumn,selectedIndex,(int)(px-x)/29,false);
-        if(moved){selectedColumn=-2;if(solitaire.won())status("Пасьянс сошёлся!");}else status("Чередуйте цвета и кладите меньшую карту на большую. Пусто — только король");rebuildWidgets();
+        if(py>=y&&py<y+38&&px>=x+87&&px<x+203)moved=moveSolitaire((int)(px-x-87)/29,true);
+        else if(px>=x&&px<x+203&&py>=y+55&&py<top+ph-95)moved=moveSolitaire((int)(px-x)/29,false);
+        if(!moved)status("Чередуйте цвета и кладите меньшую карту на большую. Пусто — только король");rebuildWidgets();
     }
     private int tableauStep(){int max=solitaire.columns.stream().mapToInt(List::size).max().orElse(1);return Math.min(15,Math.max(5,160/Math.max(1,max-1)));}
     private PhoneButton cardHit(int x,int y,int w,int h,Runnable action){return button("",x,y,w,h,action).hitOnly();}
@@ -366,7 +372,7 @@ public final class PhoneScreen extends Screen {
             if(solitaire==null)solitaire=new PhoneSolitaire();
             cardHit(x,y,25,38,()->{solitaire.draw();selectedColumn=-2;rebuildWidgets();});
             cardHit(x+29,y,25,38,()->{if(!solitaire.waste.isEmpty()){selectedColumn=-1;selectedIndex=solitaire.waste.size()-1;rebuildWidgets();}});
-            for(int suit=0;suit<4;suit++){final int dest=suit;cardHit(x+87+suit*29,y,25,38,()->{if(selectedColumn!=-2&&solitaire.move(selectedColumn,selectedIndex,dest,true)){selectedColumn=-2;if(solitaire.won())status("Пасьянс сошёлся!");rebuildWidgets();}});}
+            for(int suit=0;suit<4;suit++){final int dest=suit;cardHit(x+87+suit*29,y,25,38,()->{if(moveSolitaire(dest,true))rebuildWidgets();});}
             int step=tableauStep();for(int col=0;col<7;col++){final int c=col;var stack=solitaire.columns.get(col);if(stack.isEmpty())cardHit(x+col*29,y+55,25,38,()->solitairePick(c,0));
                 for(int n=solitaire.hidden[col];n<stack.size();n++){final int index=n;cardHit(x+col*29,y+55+n*step,25,n==stack.size()-1?38:step,()->solitairePick(c,index));}}
             button("Отмена",x,top+ph-69,(w-8)/3,25,()->{solitaire.undo();selectedColumn=-2;rebuildWidgets();});
@@ -412,7 +418,8 @@ public final class PhoneScreen extends Screen {
             drawCard(g,solitaire.waste.isEmpty()?-1:solitaire.waste.getLast(),x+29,y,25,38,selectedColumn==-1);
             for(int suit=0;suit<4;suit++)drawCard(g,solitaire.foundation[suit]==0?-1:suit*13+solitaire.foundation[suit]-1,x+87+suit*29,y,25,38,false);
             int step=tableauStep();for(int c=0;c<7;c++){var stack=solitaire.columns.get(c);if(stack.isEmpty())drawCard(g,-1,x+c*29,y+55,25,38,false);for(int n=0;n<stack.size();n++)drawCard(g,n<solitaire.hidden[c]?-2:stack.get(n),x+c*29,y+55+n*step,25,38,selectedColumn==c&&n>=selectedIndex);}
-            text(g,navClip("Тяните карту · повторный клик — в дом",w),x,y+42,theme.muted());
+            if (solitaire.won()) solitaireWin(g, x, y, w);
+            else text(g,navClip("Тяните карту · повторный клик — в дом",w),x,y+42,theme.muted());
             text(g,"Ходов: "+solitaire.moves,x,top+ph-91,theme.muted());return;
         }
         var game=cardsState.game();
@@ -433,6 +440,33 @@ public final class PhoneScreen extends Screen {
         for(int i=0;i<game.attacks().size();i++){int cx=x+(i%3)*67,cy=y+94+(i/3)*48;drawCard(g,game.attacks().get(i),cx,cy,27,38,cardTarget==i&&game.covers().get(i)<0);if(game.covers().get(i)>=0)drawCard(g,game.covers().get(i),cx+25,cy+7,27,38,false);}
         if(game.over()){center(g,"Партия завершена",top+ph-132,theme.text());return;}
         for(int i=handPage*12;i<Math.min(game.hand().size(),handPage*12+12);i++){int n=i%12;drawCard(g,game.hand().get(i),x+(n%6)*34,top+ph-166+(n/6)*43,30,40,PhoneDurakGame.canPlay(game,me,game.hand().get(i),cardTarget));}
+    }
+
+    private void solitaireWin(GuiGraphicsExtractor g, int x, int y, int width) {
+        int center = x + width / 2;
+        int baseline = y + 100;
+        double time = (System.nanoTime() - solitaireWonAt) / 1_000_000_000.0;
+        if (time < 2.65) {
+            g.enableScissor(x - 3, y + 40, x + width + 3, top + ph - 83);
+            for (int i = 0; i < 45; i++) {
+                double age = time - i % 5 * .064;
+                if (age <= 0) continue;
+                double angle = i * 2.399963;
+                double vx = Math.cos(angle) * (37 + i * 13 % 76);
+                double vy = -69 - i * 29 % 89;
+                int alpha = (int) (232 * Math.clamp((2.65 - time) / .64, 0, 1));
+                int color = alpha << 24 | SOLITAIRE_CONFETTI[i % SOLITAIRE_CONFETTI.length] & 0x00ffffff;
+                g.pose().pushMatrix();
+                g.pose().translate((float) (center + vx * age), (float) (baseline + 16 + vy * age + 79 * age * age));
+                g.pose().rotate((float) (angle + age * (2 + i % 4)));
+                g.fill(-2,-3,2,i % 3 == 0 ? 1 : 3,color);
+                g.pose().popMatrix();
+            }
+            g.disableScissor();
+        }
+        int cardWidth = Math.min(167, width - 18);
+        PhoneButton.rounded(g, center - cardWidth / 2, baseline, cardWidth, 41, 10, 0xff0f322a);
+        PhoneTypography.centered(g, font, "Пасьянс сошёлся!", center, baseline + 13, 13, cardWidth - 14, 0xffffe39b);
     }
 
     private PhoneNavigationApp railwayApp;
@@ -521,12 +555,22 @@ public final class PhoneScreen extends Screen {
     private int lootPrice(String kind){return data.offers().stream().filter(o->o.id().equals(kind+"_lootbox")).mapToInt(PhoneData.Offer::price).findFirst().orElse(kind.equals("phone")?2500:250);}
     private void buyLoot(String kind){if(lootPending)return;lootPending=true;request("lootbox",kind,"",0);}
     private boolean distributionApp(String id){return !Distribution.CURSEFORGE||(!webApp(id)&&!id.equals("doom"));}
-    private void launchApp(String id){
+    private void launchApp(String id) {
+        String previousIcon = launchingIcon;
+        launchingIcon = id;
+        try {
+            activateApp(id);
+        } finally {
+            launchingIcon = previousIcon;
+        }
+    }
+
+    private void activateApp(String id){
         if(!distributionApp(id)){status("Недоступно в сборке CurseForge");return;}
         if(id.equals("camera")){openWorldPhoto("");return;}
         if(id.equals(FoxMobileApp.ID)){
-            if(!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("voicechat"))status("Для Fox Mobile нужен Simple Voice Chat");
-            else if(!FoxMobileApp.installed())status("Fox Mobile недоступен");
+            if(!FoxMobileApp.installed())status("В этой сборке нет Fox Mobile");
+            else if(!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("voicechat"))status("Установи Simple Voice Chat для Fox Mobile");
             else if(!FoxMobileApp.open(minecraft))status("Не удалось открыть Fox Mobile");
             return;
         }
@@ -806,6 +850,9 @@ public final class PhoneScreen extends Screen {
         BoardGameRelay.View view;
         TicTacToe tic;
         Battleship sea;
+        Battleship.Setup fleetDraft;
+        String fleetMatch = "";
+        boolean fleetVertical;
         PhoneChess chess;
         PhoneColorCards cards;
         int selected = -1, promotion = -1, cardPage;
@@ -837,7 +884,10 @@ public final class PhoneScreen extends Screen {
         void startBot() {
             if (isChess()) chess = new PhoneChess();
             else if (isCards()) cards = new PhoneColorCards();
-            else if (isSea()) sea = new Battleship();
+            else if (isSea()) {
+                sea = Battleship.manual();
+                fleetVertical = false;
+            }
             else tic = new TicTacToe();
             clearSelection();
             cardPage = 0;
@@ -845,6 +895,18 @@ public final class PhoneScreen extends Screen {
 
         void exitBot() { tic = null; sea = null; chess = null; cards = null; clearSelection(); cardPage = 0; }
         void clearSelection() { selected = promotion = -1; chooseColor = false; }
+
+        Battleship.Setup seaSetup() {
+            if (sea != null) return sea.setup();
+            var match = match();
+            if (!isSea() || offline() || match == null || !match.placingFleet()) return null;
+            if (!fleetMatch.equals(match.id())) {
+                fleetDraft = new Battleship.Setup();
+                fleetMatch = match.id();
+                fleetVertical = false;
+            }
+            return fleetDraft;
+        }
 
         boolean play(int cell) {
             if (chess != null) return chess.play(PhoneChess.Move.decode(cell));
@@ -964,6 +1026,11 @@ public final class PhoneScreen extends Screen {
             socialGameWidgets(game, match, x, y, width);
             return;
         }
+        var fleet = game.seaSetup();
+        if (fleet != null) {
+            fleetWidgets(game, fleet, x, y, width);
+            return;
+        }
         int side = game.side(), edge = tableEdge(game, y, width), boardLeft = tableLeft(game, edge);
         int boardY = y + (game.isSea() ? 46 : 33);
         boolean playing = game.offline() ? !game.finished() : match.canPlay();
@@ -971,6 +1038,7 @@ public final class PhoneScreen extends Screen {
         if (game.isChess()) {
             chessWidgets(game, boardLeft, boardY, edge, playing);
             if (game.promotion >= 0) return;
+            actionY += 10;
         } else if (game.isCards()) {
             cardWidgets(game, x, y, width, playing);
             actionY = y + 168;
@@ -1034,7 +1102,7 @@ public final class PhoneScreen extends Screen {
         rebuildWidgets();
     }
 
-    private void tableRender(GuiGraphicsExtractor g, int y, int width) {
+    private void tableRender(GuiGraphicsExtractor g, int y, int width, double mouseX, double mouseY) {
         var game = tableGame(app);
         var match = game.match();
         int centerX = left + pw / 2;
@@ -1053,7 +1121,8 @@ public final class PhoneScreen extends Screen {
         String name = game.offline() ? "Вы против бота" : tableName(match);
         if (game.isChess()) name += game.seat() == 1 ? " · Белые" : " · Чёрные";
         if (app.equals(BoardGameRelay.TIC_TAC_TOE)) name += game.seat() == 1 ? " · ×" : " · ○";
-        String status = game.offline() ? (game.finished() ? game.result() : "Ваш ход")
+        var fleet = game.seaSetup();
+        String status = fleet != null ? "Расстановка флота" : game.offline() ? (game.finished() ? game.result() : "Ваш ход")
                 : switch (match.state()) {
                     case "invited" -> match.seat() == 1 ? "Ждём ответа" : "Приглашение в игру";
                     case "playing" -> match.canPlay() ? "Ваш ход" : "Ход соперника";
@@ -1064,6 +1133,10 @@ public final class PhoneScreen extends Screen {
         PhoneTypography.centered(g, font, name, centerX, y + 2, 12, width, theme.text());
         PhoneTypography.centered(g, font, status, centerX, y + 17, 10, width, theme.muted());
         if (!game.offline() && match.invited()) return;
+        if (fleet != null) {
+            fleetRender(g, game, fleet, y, width, mouseX, mouseY);
+            return;
+        }
         if (game.isRace()) {
             int yours = match.board().get(match.seat() - 1), peer = match.board().get(2 - match.seat());
             PhoneTypography.centered(g, font, "Вы " + scoreLabel(yours) + " · Друг " + scoreLabel(peer),
@@ -1102,6 +1175,85 @@ public final class PhoneScreen extends Screen {
 
     private static String scoreLabel(int score) { return score < 0 ? "—" : Integer.toString(score); }
 
+    private int fleetEdge(int y, int width) {
+        return Math.max(12, Math.min(37, Math.min(width - 22, top + ph - y - 168) / Battleship.SIDE));
+    }
+
+    private void fleetWidgets(TableGame game, Battleship.Setup fleet, int x, int y, int width) {
+        int side = Battleship.SIDE, edge = fleetEdge(y, width), boardY = y + 59;
+        int boardX = left + (pw - side * edge) / 2;
+        boolean waiting = !game.offline() && game.match().fleetReady();
+        if (!waiting) {
+            for (int i = 0; i < Battleship.CELLS; i++) {
+                int cell = i;
+                String name = "Поставить корабль " + (char) ('A' + i % side) + (i / side + 1);
+                button(name, boardX + i % side * edge, boardY + i / side * edge, edge, edge, () -> {
+                    if (fleet.place(cell, game.fleetVertical)) rebuildWidgets();
+                }).hitOnly().active = fleet.fits(cell, game.fleetVertical);
+            }
+        }
+        int row = boardY + side * edge + 10, half = (width - 6) / 2;
+        if (!waiting) {
+            button(game.fleetVertical ? "Вертикально" : "Горизонтально", x, row, half, 25,
+                    () -> { game.fleetVertical = !game.fleetVertical; rebuildWidgets(); }).active = fleet.nextLength() > 1;
+            button("Убрать последний", x + half + 6, row, half, 25,
+                    () -> { fleet.undo(); rebuildWidgets(); }).active = fleet.placed() > 0;
+            button("Случайно", x, row + 30, half, 25, () -> { fleet.randomize(); rebuildWidgets(); });
+            button("Флот готов", x + half + 6, row + 30, half, 25, () -> {
+                if (game.offline()) {
+                    game.sea.confirmFleet();
+                    rebuildWidgets();
+                } else if (!BoardGameRelay.sendFleet(game.match(), fleet)) status(RelayClient.displayStatus());
+            }).active = fleet.complete();
+        }
+        button(game.offline() ? "Режимы игры" : "Выйти из партии", x, row + (waiting ? 0 : 59), width, 22, () -> {
+            if (game.offline()) { game.exitBot(); rebuildWidgets(); }
+            else tableSend(game, "resign", "", -1);
+        }).transparent();
+    }
+
+    private void fleetRender(GuiGraphicsExtractor g, TableGame game, Battleship.Setup fleet, int y, int width,
+                             double mouseX, double mouseY) {
+        int side = Battleship.SIDE, edge = fleetEdge(y, width), boardY = y + 59;
+        int boardX = left + (pw - side * edge) / 2;
+        int end = side * edge;
+        boolean waiting = !game.offline() && game.match().fleetReady();
+        String message = waiting ? "Ждём флот соперника" : fleet.complete() ? "Можно начинать бой"
+                : "Длина " + fleet.nextLength() + " · осталось кораблей " + fleet.remaining();
+        PhoneTypography.centered(g, font, message, boardX + end / 2, y + 34, 10, width, theme.accentText());
+        PhoneButton.rounded(g, boardX - 2, boardY - 2, end + 4, end + 4, 5, 0xff142e49);
+        for (int i = 0; i < side; i++) {
+            PhoneTypography.centered(g, font, Character.toString('A' + i), boardX + i * edge + edge / 2,
+                    boardY - 10, 7, edge, theme.muted());
+            PhoneTypography.centered(g, font, Integer.toString(i + 1), boardX - 9,
+                    boardY + i * edge + (edge - 7) / 2, 7, 11, theme.muted());
+        }
+        int hoverCol = (int) Math.floor((mouseX - boardX) / edge), hoverRow = (int) Math.floor((mouseY - boardY) / edge);
+        boolean overBoard = !waiting && hoverCol >= 0 && hoverCol < side && hoverRow >= 0 && hoverRow < side;
+        boolean valid = overBoard && fleet.fits(hoverRow * side + hoverCol, game.fleetVertical);
+        for (int cell = 0; cell < Battleship.CELLS; cell++) {
+            int row = cell / side, col = cell % side, px = boardX + col * edge, py = boardY + row * edge;
+            int ship = waiting ? game.match().fleet().get(cell) : fleet.cell(cell);
+            int water = (row + col) % 2 == 0 ? 0xff214b6c : 0xff1d435f;
+            g.fill(px + 1, py + 1, px + edge, py + edge, water);
+            if (ship != 0) {
+                PhoneButton.rounded(g, px + 3, py + 3, edge - 5, edge - 5, 4, 0xff8fc7c9);
+                PhoneButton.rounded(g, px + edge / 4, py + edge / 4, edge / 2, edge / 2, 2, 0xff4b8c9f);
+                if (!waiting && col > 0 && fleet.cell(cell - 1) == ship) {
+                    g.fill(px - 3, py + edge / 3, px + 4, py + edge * 2 / 3, 0xff8fc7c9);
+                }
+                if (!waiting && row > 0 && fleet.cell(cell - side) == ship) {
+                    g.fill(px + edge / 3, py - 3, px + edge * 2 / 3, py + 4, 0xff8fc7c9);
+                }
+            }
+            int offset = game.fleetVertical ? row - hoverRow : col - hoverCol;
+            boolean inLine = game.fleetVertical ? col == hoverCol : row == hoverRow;
+            if (overBoard && inLine && offset >= 0 && offset < fleet.nextLength()) {
+                PhoneButton.rounded(g, px + 2, py + 2, edge - 3, edge - 3, 4, valid ? 0xaf6ce4b5 : 0xbaf67d7f);
+            }
+        }
+    }
+
     private void seaBoard(GuiGraphicsExtractor g, TableGame game, int x, int y, int edge, boolean own) {
         for (int i = 0; i < Battleship.CELLS; i++) {
             int xx = x + i % Battleship.SIDE * edge, yy = y + i / Battleship.SIDE * edge;
@@ -1120,8 +1272,6 @@ public final class PhoneScreen extends Screen {
         }
     }
 
-    private static final String[] CHESS_WHITE = {"", "♙", "♘", "♗", "♖", "♕", "♔"};
-    private static final String[] CHESS_BLACK = {"", "♟", "♞", "♝", "♜", "♛", "♚"};
     private static final String[] PIECE_NAMES = {"", "Пешка", "Конь", "Слон", "Ладья", "Ферзь", "Король"};
 
     private void chessWidgets(TableGame game, int x, int y, int edge, boolean playing) {
@@ -1131,7 +1281,7 @@ public final class PhoneScreen extends Screen {
             for (int kind = PhoneChess.KNIGHT; kind <= PhoneChess.QUEEN; kind++) {
                 var move = new PhoneChess.Move(game.selected, game.promotion, kind);
                 button(PIECE_NAMES[kind], x + (kind - PhoneChess.KNIGHT) * (buttonWidth + 4),
-                        y + 8 * edge + 8, buttonWidth, 26, () -> playTableMove(game, move.code())).active = moves.contains(move);
+                        y + 8 * edge + 18, buttonWidth, 32, () -> playTableMove(game, move.code())).hitOnly().active = moves.contains(move);
             }
             return;
         }
@@ -1155,20 +1305,45 @@ public final class PhoneScreen extends Screen {
     }
 
     private void chessRender(GuiGraphicsExtractor g, TableGame game, int x, int y, int edge) {
-        var moves = game.chessMoves();
+        int side = 8 * edge;
+        int checkedKing = game.check() ? (game.chess != null ? game.chess.turn() : game.match().turn()) : 0;
+        checkedKing = checkedKing == 1 ? PhoneChess.KING : checkedKing == 2 ? -PhoneChess.KING : 0;
+        boolean[] targets = new boolean[PhoneChess.CELLS];
+        for (var move : game.chessMoves()) if (move.from() == game.selected) targets[move.to()] = true;
+        PhoneButton.rounded(g, x - 4, y - 4, side + 8, side + 8, 5, 0xff263544);
         for (int i = 0; i < PhoneChess.CELLS; i++) {
             int square = game.square(i), piece = game.cell(square, false);
             int xx = x + i % 8 * edge, yy = y + i / 8 * edge;
             boolean pale = (i / 8 + i % 8) % 2 == 0;
-            int background = game.selected == square ? 0xff548286 : pale ? 0xffa4beb7 : 0xff577978;
+            boolean checked = piece != 0 && piece == checkedKing;
+            int background = checked ? 0xffd4857b : game.selected == square ? 0xffddaf66 : pale ? 0xffdfd1b8 : 0xff718693;
             g.fill(xx, yy, xx + edge, yy + edge, background);
-            if (piece != 0) {
-                var glyph = (piece > 0 ? CHESS_WHITE : CHESS_BLACK)[Math.abs(piece)];
-                PhoneTypography.centered(g, font, glyph, xx + edge / 2, yy + 1,
-                        edge - 4, edge - 2, piece > 0 ? 0xfffaf7ed : 0xff172330);
+            if (targets[square]) {
+                int hint = pale ? 0xff7c705d : 0xff344a5c;
+                int diameter = piece == 0 ? Math.max(4,edge / 5) : edge - 5;
+                PhoneButton.circle(g, xx + edge / 2 - diameter / 2, yy + edge / 2 - diameter / 2, diameter, hint);
+                if (piece != 0) PhoneButton.circle(g, xx + edge / 2 - diameter / 2 + 2,
+                        yy + edge / 2 - diameter / 2 + 2, diameter - 4, background);
             }
-            if (moves.stream().anyMatch(move -> move.from() == game.selected && move.to() == square)) {
-                PhoneButton.circle(g, xx + edge - 7, yy + edge - 7, 5, 0xffe6c877);
+            if (piece != 0) {
+                PhoneIcons.chessPiece(g, piece, xx + edge / 2, yy + edge / 2, edge);
+            }
+            if (i % 8 == 0) {
+                PhoneTypography.centered(g, font, Integer.toString(8 - square / 8), x - 10,
+                        yy + (edge - 7) / 2, 7, 12, theme.muted());
+            }
+            if (i / 8 == 7) {
+                PhoneTypography.centered(g, font, Character.toString('a' + square % 8), xx + edge / 2,
+                        y + side + 6, 8, edge, theme.muted());
+            }
+        }
+        if (game.promotion >= 0) {
+            int buttonWidth = edge * 2 - 3;
+            int color = game.seat() == 1 ? 1 : -1;
+            for (int kind = PhoneChess.KNIGHT; kind <= PhoneChess.QUEEN; kind++) {
+                int xx = x + (kind - PhoneChess.KNIGHT) * (buttonWidth + 4);
+                PhoneButton.rounded(g, xx, y + side + 18, buttonWidth, 32, 6, 0xffb7aa93);
+                PhoneIcons.chessPiece(g, color * kind, xx + buttonWidth / 2, y + side + 34, 29);
             }
         }
     }
@@ -2120,6 +2295,8 @@ public final class PhoneScreen extends Screen {
         }
         rows.add(new PhoneScrollList.Row("Как выполнить трюк", "В мире нажми клавишу и повтори её в зелёной зоне",
                 "", 0, "", false, null, "", null));
+        rows.add(new PhoneScrollList.Row("Свободное вращение", "Удерживай " + PhoneTricks.Trick.SPIN.binding(),
+                "", 0, "", false, null, "", null));
         scrollList(rows, y, 49);
     }
 
@@ -2150,16 +2327,55 @@ public final class PhoneScreen extends Screen {
                 clock.expired() ? 0xffff8c96 : 0xffffd09d);
     }
 
-    private String pendingApp="";private long appClosingAt;
-    private void go(String next){if(!app.equals("home")&&next.equals("home")&&appClosingAt==0){pendingApp=next;appClosingAt=System.currentTimeMillis();return;}goNow(next);}
+    private static final int APP_OPEN_MS = 360, APP_CLOSE_MS = 300;
+    private String launchingIcon, zoomIcon;
+    private long appZoomAt, appClosingAt;
+    private float closeFrom;
+
+    private void go(String next) {
+        if (!app.equals("home") && next.equals("home") && (laptop || zoomIcon != null && !landscape)) {
+            if (appClosingAt == 0) {
+                long now = System.currentTimeMillis();
+                closeFrom = appOpenness(now);
+                appClosingAt = now;
+            }
+            return;
+        }
+        goNow(next);
+    }
+
+    private float appOpenness(long now) {
+        if (appClosingAt != 0) {
+            float t = Math.clamp((now - appClosingAt) / (float) APP_CLOSE_MS, 0, 1);
+            return closeFrom * (1 - t * t * (3 - 2 * t));
+        }
+        return appZoomAt == 0 ? 1 : PhoneLock.ease((now - appZoomAt) / (double) APP_OPEN_MS);
+    }
+
+    private boolean appZoomBlocksPointer() {
+        return appClosingAt > 0 || !landscape && zoomIcon != null && !lockVisible()
+                && comms.phase().equals("idle") && appOpenness(System.currentTimeMillis()) < .88f;
+    }
+
     private void doomSensitivity(int delta){
         theme.doomSensitivity=Math.clamp(theme.doomSensitivity+delta,25,400);
         theme.save();if(doom!=null)doom.sensitivity(theme.doomSensitivity);
     }
     private void goNow(String next){
+        if(!laptop&&next.equals("shop"))next="home";
+        appClosingAt = 0;
+        appZoomAt = 0;
+        boolean fromLauncher = app.equals("home") && !next.equals("home") && !laptop && !landscape;
+        if (next.equals("home")) {
+            zoomIcon = null;
+        } else if (fromLauncher) {
+            zoomIcon = launchingIcon;
+            Integer slot = zoomIcon == null ? null : theme.appSlots.get(zoomIcon);
+            if (slot != null && fromHand && !PhoneHomeLayout.dock(slot)) homePage = slot / 20;
+            if (slot == null || !PhoneHomeLayout.dock(slot) && slot / 20 != homePage) zoomIcon = null;
+        }
         widgetMenu = null;
         if (!next.equals("markup")) closeMarkup();
-        if(!laptop&&next.equals("shop"))next="home";
         if(!next.equals("camera"))closeWorldPhoto();
         if(!app.equals(next)){
             arcadeInput.cancel();
@@ -2167,7 +2383,13 @@ public final class PhoneScreen extends Screen {
             if(app.equals("facepreview"))cancelCamera();
             if(app.equals("max")){cancelVoice();if(!next.equals("round"))stopAudio();}
         }
-        webTextFocus(false);if(browser!=null&&!webApp(next)){browser.detach();browser=null;webMenu=false;}if(doomMouse&&!next.equals("doom"))doomCapture(false);if(app.equals("doom")&&!next.equals("doom")&&doom!=null){doom.close();doom=null;}appAt=System.currentTimeMillis();telegramNotice=false;homeMenu=false;homeGesture=false;draggedHome="";if(app.equals("spychat")&&!next.equals("spychat"))request("spystop","","",0);if(input!=null)draft=input.getValue();input=null;app=next;focusedContact="";if(!canRotate())requestedLandscape=false;if(next.equals("max")&&!contact.isEmpty()){history.remove(contact);historyMore.put(contact,true);historyLoading=false;}page=0;chatScroll=chatTarget=contactScroll=contactTarget=0;contentHits.clear();rebuildWidgets();if(next.equals("max")&&!contact.isEmpty())older();}
+        webTextFocus(false);if(browser!=null&&!webApp(next)){browser.detach();browser=null;webMenu=false;}if(doomMouse&&!next.equals("doom"))doomCapture(false);if(app.equals("doom")&&!next.equals("doom")&&doom!=null){doom.close();doom=null;}appAt=System.currentTimeMillis();telegramNotice=false;homeMenu=false;homeGesture=false;draggedHome="";if(app.equals("spychat")&&!next.equals("spychat"))request("spystop","","",0);if(input!=null)draft=input.getValue();input=null;app=next;focusedContact="";if(!canRotate())requestedLandscape=false;if(next.equals("max")&&!contact.isEmpty()){history.remove(contact);historyMore.put(contact,true);historyLoading=false;}page=0;chatScroll=chatTarget=contactScroll=contactTarget=0;contentHits.clear();rebuildWidgets();
+        if (fromLauncher && zoomIcon != null) {
+            if (scrollPanel instanceof PhoneScrollList list) list.settleScroll();
+            appZoomAt = System.currentTimeMillis();
+        }
+        if(next.equals("max")&&!contact.isEmpty())older();
+    }
     private PhoneButton button(String s,int x,int y,int w,int h,Runnable action){return addRenderableWidget(new PhoneButton(s,x,y,w,h,action));}
     private PhoneButton row(String s,int y,Runnable action){return button(s,left+16,y,pw-32,36,action).row(theme.text(),theme.muted());}
     private void icon(String title,String name,int color,int col,int row,Runnable action){
@@ -2747,7 +2969,7 @@ public final class PhoneScreen extends Screen {
     private void back(){
         if(app.equals(BoardGameRelay.PET_ROOM)){goNow(PocketPet.APP);return;}
         if(app.equals("game_courier")){goNow(BoardGameRelay.COURIER_RACE);race=null;return;}
-        if(app.equals("camera")){goNow(worldPhotoBack);return;}
+        if(app.equals("camera")){go(worldPhotoBack);return;}
         if(app.equals("callmode")){goNow(callBack);return;}
         if(app.equals("photo")){closePhoto();return;}
         if(app.equals("photoshare")){go("photo");return;}
@@ -3271,7 +3493,7 @@ public final class PhoneScreen extends Screen {
         if(app.equals("telegram")&&!telegramNotice&&now-appAt>=1400){telegramNotice=true;status("Telegram: подключение заблокировано");rebuildWidgets();}
         if(!spinResult.isEmpty()&&now-spinStart>=2400){status(spinResult);spinResult="";}
         if(navLoading&&now-navRequested>15000){navLoading=false;navigation=new PhoneNavigator.Data(navSerial,0,0,List.of(),List.of(),"Нет ответа от сервера. Обновите мод на сервере и попробуйте снова");if(app.startsWith("nav"))rebuildWidgets();}
-        if(appClosingAt>0&&now-appClosingAt>=260){String next=pendingApp;appClosingAt=0;pendingApp="";goNow(next);}
+        if(appClosingAt>0&&now-appClosingAt>=(laptop?260:APP_CLOSE_MS))goNow("home");
         if(closingAt>0&&now-closingAt>closeDuration()){minecraft.gui.setScreen(null);if(fromHand)PhoneHandMode.refreshLauncher();return;}
         if(closingAt==0&&hasMovingLeaf()&&hingeAt!=0&&!hingeMoving()){
             hingeAt=0;
@@ -3546,13 +3768,116 @@ public final class PhoneScreen extends Screen {
             PhoneButton.rounded(g, left - 3, top - 3, pw + 6, ph + 6, 26, 0xff101218);
         } else if(laptop&&!app.equals("home"))PhoneButton.rounded(g,left-1,top-1,pw+2,ph+2,7,0xffb5bfcd);else if(laptop||!PhoneStyle.shellCoversDisplay(theme.device))PhoneButton.rounded(g,left-5,top-5,pw+10,ph+10,laptop?6:PhoneStyle.screenRadius(theme.device)+5,laptop?0xff343942:0xff000000|data.phoneColor());
         if (!handDisplay) PhoneButton.rounded(g,left,top,pw,ph,laptop?6:screenRadius(),theme.bg());
-        if(theme.bricked&&!laptop){PhoneBootScreen.draw(g,font,theme,left,top,pw,ph,bootAt);shell(g);computerFinish(g);return;}
-        boolean home=app.equals("home")&&comms.phase().equals("idle"),lock=lockVisible();
-        if(laptop&&home){if(windowsDesktop())desktopRender(g);else tabletRender(g);super.extractRenderState(g,(int)localX(mx,my),(int)localY(mx,my),partial);shell(g);computerFinish(g);return;}
-        if(home||lock)wallpaper(g);
-        if(lock)PhoneButton.rounded(g,left,top,pw,ph,screenRadius(),0x22060b20);
-        int fg=home&&PhoneStyle.pixel(theme.device)?PhoneWallpapers.foreground(theme):home||lock?0xffffffff:theme.text(),muted=theme.muted();contentHits.clear();if(updateScroll)animateScroll();
-        if(!laptop){PhoneStyle.clock(g,font,theme.device,LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")),left+17,top+12,1f,fg);
+        if (theme.bricked && !laptop) {
+            PhoneBootScreen.draw(g, font, theme, left, top, pw, ph, bootAt);
+        } else {
+            Integer slot = zoomIcon == null ? null : theme.appSlots.get(zoomIcon);
+            float openness = appOpenness(System.currentTimeMillis());
+            if (slot != null && openness < 1 && !landscape && !lockVisible() && comms.phase().equals("idle")) {
+                renderAppZoom(g, partial, updateScroll, slot, openness);
+            } else {
+                renderPhoneContent(g, mx, my, partial, updateScroll, true);
+            }
+        }
+        shell(g);
+        computerFinish(g);
+    }
+
+    private void renderAppZoom(GuiGraphicsExtractor g, float partial, boolean updateScroll, int slot, float openness) {
+        boolean dock = PhoneHomeLayout.dock(slot);
+        int cell = (pw - 30) / 4, position = slot % 20;
+        int iconSize = PhoneStyle.pixel(theme.device) ? 32 : dock ? 38 : 40;
+        int iconX = left + (pw - 4 * cell) / 2 + position % 4 * cell + (cell - iconSize) / 2;
+        int iconY = dock ? top + PhoneStyle.dockY(theme.device, ph) : widgetTop() + position / 4 * widgetStep();
+        float iconShift = !dock && appClosingAt == 0 ? pageShift() : 0;
+        int x = Math.round(net.minecraft.util.Mth.lerp(openness, iconX + iconShift, left));
+        int y = Math.round(net.minecraft.util.Mth.lerp(openness, iconY, top));
+        int w = Math.round(net.minecraft.util.Mth.lerp(openness, iconSize, pw));
+        int h = Math.round(net.minecraft.util.Mth.lerp(openness, iconSize, ph));
+        int radius = Math.round(net.minecraft.util.Mth.lerp(openness, iconSize / 4f, screenRadius()));
+
+        g.enableScissor(left, top, left + pw, top + ph);
+        wallpaper(g);
+        drawLauncherDecoration(g);
+        g.enableScissor(left + 4, widgetTop() - 4, left + pw - 4, top + PhoneStyle.dotsY(theme.device, ph) - 6);
+        float shift = pageShift();
+        renderHomePage(g, homePage, shift, zoomIcon);
+        int neighbor = homeGesture ? (shift < 0 ? homePage + 1 : homePage - 1) : previousHome;
+        if (Math.abs(shift) > .1f && neighbor >= 0 && neighbor < theme.homePages && neighbor != homePage) {
+            renderHomePage(g, neighbor, shift + (shift < 0 ? pw : -pw), null);
+        }
+        g.disableScissor();
+        drawHomeDock(g, zoomIcon);
+        g.nextStratum();
+        int panelFill = theme.bg();
+        float panelOpacity = PhoneLock.ease(openness / .26);
+        PhoneButton.rounded(g, left, top, pw, ph, screenRadius(), Math.round(45 * openness) << 24);
+        PhoneButton.rounded(g, x, y, w, h, radius, Math.round(255 * panelOpacity) << 24 | panelFill & 0x00ffffff);
+        if (openness > .26f) {
+            // Keep the text and artwork proportional while the clipping window grows from the square tile.
+            float scale = w / (float) pw;
+            g.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
+            g.pose().pushMatrix();
+            g.pose().translate(x + w / 2f, y + h / 2f);
+            g.pose().scale(scale, scale);
+            g.pose().translate(-left - pw / 2f, -top - ph / 2f);
+            renderPhoneContent(g, -10000, -10000, partial, updateScroll, false);
+            g.pose().popMatrix();
+            g.disableScissor();
+            int veil = Math.round(255 * (1 - PhoneLock.ease((openness - .26f) / .52f)));
+            if (veil > 0) {
+                g.nextStratum();
+                PhoneButton.rounded(g, x, y, w, h, radius, veil << 24 | panelFill & 0x00ffffff);
+            }
+        }
+        float iconOpacity = 1 - PhoneLock.ease((openness - .05f) / .42f);
+        if (iconOpacity > 0) {
+            g.nextStratum();
+            int size = Math.round(iconSize * (1 + openness * 1.6f));
+            PhoneAppIcons.draw(g, PhoneButton.device, appIcon(zoomIcon), appColor(zoomIcon),
+                    x + (w - size) / 2, y + (h - size) / 2, size, false, iconOpacity);
+        }
+        g.disableScissor();
+        g.nextStratum();
+        int launcherText = PhoneStyle.pixel(theme.device) ? PhoneWallpapers.foreground(theme) : -1;
+        int fg = net.minecraft.util.ARGB.srgbLerp(openness, launcherText, theme.text());
+        drawPhoneStatus(g, fg, net.minecraft.util.ARGB.srgbLerp(openness, 0xddffffff, theme.muted()));
+        signalIndicator(g, fg);
+        drawNotice(g);
+    }
+
+    private void drawLauncherDecoration(GuiGraphicsExtractor g) {
+        PhoneStyle.homeChrome(g, font, theme, left, top, pw, ph);
+        float shift = pageShift();
+        int neighbor = homeGesture ? (shift < 0 ? homePage + 1 : homePage - 1) : previousHome;
+        g.enableScissor(left + 4, top + 32, left + pw - 4, top + PhoneStyle.dockY(theme.device, ph) - 24);
+        renderWidgetPage(g, homePage, shift);
+        if (Math.abs(shift) > .1f && neighbor >= 0 && neighbor < theme.homePages) {
+            renderWidgetPage(g, neighbor, shift + (shift < 0 ? pw : -pw));
+        }
+        g.disableScissor();
+        int pages = theme.homePages, visible = Math.min(7, pages);
+        int first = Math.max(0, Math.min(homePage - 3, pages - visible));
+        for (int i = 0; i < visible; i++) {
+            boolean current = first + i == homePage;
+            PhoneButton.circle(g, left + pw / 2 - visible * 5 + i * 10, top + PhoneStyle.dotsY(theme.device, ph),
+                    current ? 5 : 4, current ? 0xffffffff : 0x70ffffff);
+        }
+    }
+
+    private void drawHomeDock(GuiGraphicsExtractor g, String hiddenIcon) {
+        int cell = (pw - 30) / 4, size = PhoneStyle.pixel(theme.device) ? 32 : 38;
+        for (String id : homeApps()) {
+            Integer slot = theme.appSlots.get(id);
+            if (slot == null || !PhoneHomeLayout.dock(slot) || id.equals(draggedHome) || id.equals(hiddenIcon)) continue;
+            int x = left + (pw - 4 * cell) / 2 + (slot - 16) * cell + (cell - size) / 2;
+            PhoneButton.appTile(g, appIcon(id), appColor(id), x, top + PhoneStyle.dockY(theme.device, ph), size, false);
+        }
+    }
+
+    private void drawPhoneStatus(GuiGraphicsExtractor g, int fg, int bar) {
+        if (laptop) return;
+        PhoneStyle.clock(g,font,theme.device,LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")),left+17,top+12,1f,fg);
         PhoneIcons.battery(g,left+pw-49,top+10,Math.clamp(100*data.phoneEnergy()/100,0,100),fg);
         g.pose().pushMatrix();g.pose().translate(left+pw/2f,top+ph/2f);if(landscape)g.pose().rotate((float)Math.PI/2);
         if(handDisplay||laptop||mi9t()){}
@@ -3567,20 +3892,35 @@ public final class PhoneScreen extends Screen {
             PhoneButton.rounded(g,-3,-208,6,6,3,0xff15243a);
             PhoneButton.rounded(g,-2,-207,4,4,2,0xff07101a);
         }
-        g.pose().popMatrix();}
+        g.pose().popMatrix();
         drawClockIsland(g);
+        if(watched)PhoneIcons.draw(g,"eye",left+pw/2-19,top+15,14,0xffff4d5f);
+        PhoneButton.rounded(g, left + pw / 2 - 23, top + ph - 9, 46, 3, bar);
+    }
+
+    private void renderPhoneContent(GuiGraphicsExtractor g, int mx, int my, float partial, boolean updateScroll, boolean chrome) {
+        boolean home=app.equals("home")&&comms.phase().equals("idle"),lock=lockVisible();
+        if(laptop&&home){if(windowsDesktop())desktopRender(g);else tabletRender(g);super.extractRenderState(g,(int)localX(mx,my),(int)localY(mx,my),partial);return;}
+        if(home||lock)wallpaper(g);
+        if(lock)PhoneButton.rounded(g,left,top,pw,ph,screenRadius(),0x22060b20);
+        int fg=home&&PhoneStyle.pixel(theme.device)?PhoneWallpapers.foreground(theme):home||lock?0xffffffff:theme.text(),muted=theme.muted();
+        contentHits.clear();
+        if (updateScroll) animateScroll();
+        if (chrome) drawPhoneStatus(g, fg, home || lock ? 0xddffffff : theme.muted());
         if(comms.transfer()!=null&&!comms.transfer().isEmpty()){
             PhoneButton.rounded(g,left+12,top+ph-45,pw-24,24,8,theme.surface());
             PhoneTypography.centered(g,font,comms.transfer()+" · "+(comms.signal()==0?"нет сети":comms.progress()+"%"),left+pw/2,top+ph-39,10,pw-32,fg);
             int barX=left+20,barY=top+ph-24;g.fill(barX,barY,barX+(pw-40)*comms.progress()/100,barY+2,theme.accent());
         }
-        if(watched)PhoneIcons.draw(g,"eye",left+pw/2-19,top+15,14,0xffff4d5f);
-        if(!laptop)PhoneButton.rounded(g,left+pw/2-23,top+ph-9,46,3,home||lock?0xddffffff:theme.muted());
-        if(lock){lockRender(g);super.extractRenderState(g,(int)(localX(mx,my)),(int)(localY(mx,my)),partial);signalIndicator(g,fg);shell(g);computerFinish(g);return;}
+        if(laptop&&watched)PhoneIcons.draw(g,"eye",left+pw/2-19,top+15,14,0xffff4d5f);
+        if(lock){lockRender(g);super.extractRenderState(g,(int)(localX(mx,my)),(int)(localY(mx,my)),partial);signalIndicator(g,fg);return;}
         g.enableScissor(left+4,top+(webOpen()?24:30),left+pw-4,top+ph-16);
         g.pose().pushMatrix();
-        float reveal=PhoneLock.ease((System.currentTimeMillis()-appAt)/240.0);
-        g.pose().translate(0,appClosingAt>0?(float)Math.pow(Math.clamp((System.currentTimeMillis()-appClosingAt)/260.0,0,1),2)*ph:(1-reveal)*24);
+        if (laptop) {
+            long now = System.currentTimeMillis();
+            float reveal = PhoneLock.ease((now - appAt) / 240.0);
+            g.pose().translate(0, appClosingAt > 0 ? (float) Math.pow(Math.clamp((now - appClosingAt) / 260.0, 0, 1), 2) * ph : (1 - reveal) * 24);
+        }
         int x=left+16,y=top+77,w=pw-32;
         String title=switch(app){case "solitaire"->"Косынка";case "durak"->"Дурак";case "four"->"4 в ряд";case BoardGameRelay.TIC_TAC_TOE,BoardGameRelay.BATTLESHIP,BoardGameRelay.CHESS,BoardGameRelay.COLOR_CARDS,BoardGameRelay.COURIER_RACE,BoardGameRelay.PET_ROOM->BoardGameRelay.title(app);case PocketPet.APP->PocketPet.TITLE;case "navigator"->railwayApp==null?"Навигатор":railwayApp.title();case "navstation"->"Станции";case "navroute"->"Маршрут";case "music"->"Музыка";case "browser"->appTitle("browser");case "neftgames"->"NeftGames";case "youtube"->"YouTube";case "tiktok"->"TikTok";case "doom"->"DOOM";case "market"->marketName();case "loot"->"Лутбокс";case "game_blockblast","game_tetris","game_snake","game_mines","game_2048","game_sudoku","game_dino","game_bird","game_bubbles","game_courier","twitch","kick"->appTitle(app);case "callmode"->"Позвонить";case "camera"->"Камера";case "round"->"Видеосообщение";case "facepreview"->"Face ID";case "home"->"";case "telegram"->"Telegram";case "vpn"->"Free VPN";case "spyowners"->"Просмотр переписок";case "spychats"->"Чаты пользователя";case "spychat"->"Просмотр чата";case "discs","discwrite","musicedit"->"Аудиофайлы";case "shop"->"Долберис";case "boombox"->"Бумбокс";case "boomboxskins"->"Оформления";case "elytra"->"Элитры";case "max"->contact.isEmpty()?"Макс":contact.startsWith("support:")?"Поддержка":name();case "phone"->"Телефон";case "numbers"->"Номера и организации";case "organization"->"Организация";case "contacts"->"Контакты";case "contactrequests"->"Обмен контактами";case "security"->"Экран блокировки";case "pinsetup"->"Новый PIN";case "strapcolor"->"Цвет ремня";case "accent"->"Цвет интерфейса";case "foxcalls"->"Звонки SVC";case "callstandard"->"Система звонков";case "updates"->"Обновления";case "changelog"->"Что нового";case "relaysettings"->"Сервис MAX";case "firmware"->"Прошивка";case "settings"->"Настройки";case "clock"->"Часы";case "tricks"->"Трюки";case "ideas"->"Идеи";case "appearance"->"Главный экран";case "widgets"->"Виджеты";case "sounds"->"Звуки и вибрация";case "wallpapers"->"Обои";case "groupcreate"->creatingChannel?"Новый канал":"Новая группа";case "groupinfo"->"Участники";case "style"->"Цвет корпуса";case "gallery","attach","photo"->"Галерея";case "photoshare"->"Отправить в MAX";case "about"->"Об устройстве";default->"Казино";};
         if(app.equals("max")&&contact.startsWith("support:"))text(g,font.plainSubstrByWidth(name().replace("Поддержка · ",""),pw-35),left+18,top+63,muted);
@@ -3634,7 +3974,7 @@ public final class PhoneScreen extends Screen {
             }
             case "solitaire","durak" -> cardsRender(g);
             case "four" -> fourRender(g,x,y,w);
-            case BoardGameRelay.TIC_TAC_TOE, BoardGameRelay.BATTLESHIP, BoardGameRelay.CHESS, BoardGameRelay.COLOR_CARDS, BoardGameRelay.COURIER_RACE, BoardGameRelay.PET_ROOM -> tableRender(g,y,w);
+            case BoardGameRelay.TIC_TAC_TOE, BoardGameRelay.BATTLESHIP, BoardGameRelay.CHESS, BoardGameRelay.COLOR_CARDS, BoardGameRelay.COURIER_RACE, BoardGameRelay.PET_ROOM -> tableRender(g,y,w,localX(mx,my),localY(mx,my));
             case PocketPet.APP -> petRender(g,x,y,w);
             case "navigator","navstation","navroute" -> {if(app.equals("navigator")&&railwayApp!=null)railwayApp.extractRenderState(g);else navigationRender(g,fg,muted);}
             case "spyowners","spychats" -> renderContacts(g,fg,muted);
@@ -3703,16 +4043,7 @@ public final class PhoneScreen extends Screen {
                 String check=musicImportStatus.isBlank()?(discName!=null&&discName.getValue().equals(discLyricsName)&&!discLyricsName.isBlank()?discLyricsCheck():""):musicImportStatus;
                 var lines=font.split(PhoneTheme.label(check),w);for(int n=0;n<Math.min(2,lines.size());n++)PhoneTypography.draw(g,font,lines.get(n),x,y+228+n*13,fg);
             }
-            case "home" -> {
-                PhoneStyle.homeChrome(g,font,theme,left,top,pw,ph);
-                float ws=pageShift();int neighbor=homeGesture?(ws<0?homePage+1:homePage-1):previousHome;
-                g.enableScissor(left+4,top+32,left+pw-4,top+PhoneStyle.dockY(theme.device,ph)-24);
-                renderWidgetPage(g,homePage,ws);
-                if(Math.abs(ws)>.1f&&neighbor>=0&&neighbor<theme.homePages)renderWidgetPage(g,neighbor,ws+(ws<0?pw:-pw));
-                g.disableScissor();
-                int pages=theme.homePages,visible=Math.min(7,pages),first=Math.max(0,Math.min(homePage-3,pages-visible));
-                for(int i=0;i<visible;i++){boolean current=first+i==homePage;PhoneButton.circle(g,left+pw/2-visible*5+i*10,top+PhoneStyle.dotsY(theme.device,ph),current?5:4,current?0xffffffff:0x70ffffff);}
-            }
+            case "home" -> drawLauncherDecoration(g);
             case "security" -> {
                 PhoneButton.rounded(g,x,y,w,42,16,theme.card());
                 if(PhoneStyle.hasFaceId(theme.device)||!theme.pinHash.isEmpty())
@@ -3860,14 +4191,10 @@ public final class PhoneScreen extends Screen {
             float shift=pageShift();g.enableScissor(left+4,top+PhoneStyle.gridY(theme.device,ph)-4,left+pw-4,top+PhoneStyle.dotsY(theme.device,ph)-6);
             if(Math.abs(shift)>.1f){
                 int neighbor=homeGesture?(shift<0?homePage+1:homePage-1):previousHome;
-                if(neighbor>=0&&neighbor<theme.homePages&&neighbor!=homePage)renderHomePage(g,neighbor,shift+(shift<0?pw:-pw));
+                if(neighbor>=0&&neighbor<theme.homePages&&neighbor!=homePage)renderHomePage(g,neighbor,shift+(shift<0?pw:-pw),null);
             }
             g.pose().pushMatrix();g.pose().translate(shift,0);super.extractRenderState(g,(int)(localX(mx,my)),(int)(localY(mx,my)),partial);g.pose().popMatrix();g.disableScissor();
-            for(String id:homeApps()){
-                Integer slot=theme.appSlots.get(id);if(slot==null||!PhoneHomeLayout.dock(slot)||id.equals(draggedHome))continue;
-                int cell=(pw-30)/4;
-                PhoneButton.appTile(g,appIcon(id),appColor(id),left+(pw-4*cell)/2+(slot-16)*cell+(cell-(PhoneStyle.pixel(theme.device)?32:38))/2,top+PhoneStyle.dockY(theme.device,ph),PhoneStyle.pixel(theme.device)?32:38,false);
-            }
+            drawHomeDock(g, null);
         }else {if(webOpen()||app.equals("doom")){g.disableScissor();g.enableScissor(left+4,top+4,left+pw-4,top+ph-4);}super.extractRenderState(g,(int)(localX(mx,my)),(int)(localY(mx,my)),partial);}
         if(handDisplay && !homeMenu && getFocused() instanceof AbstractWidget widget
                 && widget.active && widget.visible && widget!=contactNavigation && !(widget instanceof PhoneScrollList) && !(widget instanceof PhoneGallery)) {
@@ -3905,7 +4232,8 @@ public final class PhoneScreen extends Screen {
             for(int i=0;i<count;i++)PhoneTypography.draw(g,font,lines.get(i),x+12,yy+10+i*12,0xffffffff);
             if(controlHint)text(g,"×",x+w-17,yy+10,0xffffffff);g.pose().popMatrix();
         }
-        g.disableScissor();g.pose().popMatrix();signalIndicator(g,fg);drawNotice(g);shell(g);computerFinish(g);
+        g.disableScissor();g.pose().popMatrix();
+        if (chrome) { signalIndicator(g, fg); drawNotice(g); }
     }
 
     private List<String> tabletApps(){var result=new LinkedHashSet<String>(List.of("browser","max","music","gallery","settings","market","contacts","youtube","shop"));result.addAll(homeApps());return List.copyOf(result);}
@@ -4137,6 +4465,7 @@ public final class PhoneScreen extends Screen {
         if(doomFullscreen&&app.equals("doom"))return super.mouseClicked(e,doubleClick);
         if(closingAt>0||opening()<.99f)return true;
         if(!comms.phase().equals("idle"))return super.mouseClicked(pointer(e),doubleClick);
+        if(appZoomBlocksPointer())return true;
         if(foldButtonHit(e.x(),e.y())){if(e.button()==InputConstants.MOUSE_BUTTON_LEFT)toggleLaptopFold();return true;}
         double xx=localX(e.x(),e.y()),yy=localY(e.x(),e.y());
         if(noticeVisible()){
@@ -4275,6 +4604,7 @@ public final class PhoneScreen extends Screen {
     @Override public void mouseMoved(double x,double y){if(flipCover()||hingeMoving())return;if(webOpen()&&webInside(localX(x,y),localY(x,y)))browser.mouse(503,webX(localX(x,y)),webY(localY(x,y)),0);if(doomMouseCaptured())return;super.mouseMoved(localX(x,y),localY(x,y));}
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical){
         if(flipCover()||hingeMoving()||theme.bricked||lockVisible()||closingAt>0)return true;
+        if(comms.phase().equals("idle")&&appZoomBlocksPointer())return true;
         if(hardware!=null&&hardware.scroll(localX(x,y),localY(x,y),horizontal,vertical))return true;
         if(webOpen()&&webInside(localX(x,y),localY(x,y))){webWheel-=vertical*80;int amount=(int)webWheel;webWheel-=amount;if(amount!=0)browser.scroll(webX(localX(x,y)),webY(localY(x,y)),amount);return true;}
         if(!theme.bricked&&app.equals("home")&&comms.phase().equals("idle")&&Math.abs(horizontal)+Math.abs(vertical)>.1){

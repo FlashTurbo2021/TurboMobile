@@ -46,21 +46,22 @@ public abstract class HandMixin {
             float stride = (float) Math.sin(Math.sqrt(swing) * Math.PI);
             var mc = Minecraft.getInstance();
             var motion = PhoneTricks.motion(mc, false, hand, dt);
-            var accessories = PhoneAccessoryRender.handset(mc.player, handset, PhoneHandMode.openByDefault(handset.model()));
+            boolean unfolded = PhoneHandMode.openByDefault(handset.model());
+            var accessories = PhoneAccessoryRender.handset(mc.player, handset, unfolded);
             pose.pushPose();
             pose.translate(direction * -.025f * stride, -.27f * equip + .042f * stride, -.035f * stride);
-            float scale = CallHandsetVisual.positionHandset(pose, arm, handset, false, true, accessories);
+            float scale = CallHandsetVisual.positionHandset(pose, arm, handset, unfolded, true, accessories);
             float grip = motion == null ? 0 : motion.grip();
             if (grip > 0) motion.positionGrip(pose, arm);
             pose.pushPose();
             if (motion != null) motion.moveArm(pose, scale);
-            CallHandsetVisual.positionArm(pose, arm, handset, false, scale, grip, motion == null ? 0 : motion.wrist());
+            CallHandsetVisual.positionArm(pose, arm, handset, unfolded, scale, grip, motion == null ? 0 : motion.wrist());
             renderPlayerHand(pose, collector, light, arm, player);
             pose.popPose();
             CallHandsetVisual.submitGripFingers(pose, collector, light, player.avatarRenderState.skin.body().texturePath(),
-                    arm, handset, false, grip);
+                    arm, handset, unfolded, grip);
             if (motion != null) motion.movePhone(pose, arm, scale, false);
-            CallHandsetVisual.submitLowered(pose, collector, light, handset, accessories);
+            CallHandsetVisual.submitLowered(pose, collector, light, handset, unfolded, accessories);
             pose.popPose();
             ci.cancel();
             return;
@@ -88,6 +89,7 @@ public abstract class HandMixin {
         float side=(hand==InteractionHand.MAIN_HAND?player.avatarRenderState.mainArm:player.avatarRenderState.mainArm.getOpposite())==net.minecraft.world.entity.HumanoidArm.RIGHT?1:-1;
         if(!ClientSmoke.drawing()||ClientSmoke.hand()!=hand){
             if(hose)HookahHoses.captureMouthpiece(hand,side,pose);
+            PhoneTricks.moveInspectedProp(Minecraft.getInstance(), hand, stack, pose, side, dt);
             return;
         }
         float rise=Math.min(1,(ClientSmoke.ticks()+dt)/8f);rise=rise*rise*(3-2*rise);

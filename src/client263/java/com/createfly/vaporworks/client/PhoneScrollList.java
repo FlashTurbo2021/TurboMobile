@@ -123,6 +123,7 @@ final class PhoneScrollList extends AbstractWidget {
     }
     private double limit(){return Math.max(0,headerHeight()+rows.size()*rowHeight-8-getHeight());}
     private void clamp(){position.target=Math.clamp(position.target,0,limit());position.offset=Math.clamp(position.offset,0,limit());}
+    void settleScroll(){clamp();position.offset=position.target;}
     @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g,int mx,int my,float partial){
         clamp();long now=System.nanoTime();double dt=lastFrame==0?.016:Math.min(.1,(now-lastFrame)/1e9);lastFrame=now;
         position.offset+=(position.target-position.offset)*(1-Math.exp(-20*dt));

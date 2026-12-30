@@ -7,6 +7,8 @@ import java.util.Random;
 public final class PhoneCourier {
     public static final int LANES = 3;
     public static final int VISIBLE_WAVES = 4;
+    public static final double WAVE_SPACING = 10;
+    public static final double VAN_LENGTH = 3.2, VAN_ROOF = 1.12;
     public enum Hazard { NONE, CRATE, BARRIER, VAN }
     public record Wave(int parcelLane, Hazard left, Hazard middle, Hazard right) {
         public Hazard at(int lane) { return switch (lane) { case 0 -> left; case 1 -> middle; default -> right; }; }
@@ -15,11 +17,12 @@ public final class PhoneCourier {
 
     private final Random random;
     private final ArrayList<Wave> waves = new ArrayList<>(VISIBLE_WAVES);
+    private Wave departed;
     private int lane = 1;
     private int passed, generated, slide;
     private double progress, previousProgress;
     private double position = 1, previousPosition = 1;
-    private double height, previousHeight, velocity;
+    private double height, previousHeight, velocity, floor;
     private long updatedAt;
     private int score;
     private boolean started;
@@ -35,6 +38,8 @@ public final class PhoneCourier {
     public boolean crashed() { return crashed; }
     public int score() { return score; }
     public Wave wave(int offset) { return waves.get(offset); }
+    public Wave departedWave() { return departed; }
+    public double floor() { return floor; }
     public int parcelLane() { return wave(0).parcelLane(); }
     public boolean blocked(int column) { return wave(0).at(column) != Hazard.NONE; }
     public void start() { if (!crashed) started = true; }
@@ -47,16 +52,16 @@ public final class PhoneCourier {
 
     public void jump() {
         start();
-        if (height == 0 && !crashed) {
+        if (height == floor && !crashed) {
             slide = 0;
-            velocity = .248;
+            velocity = .278;
         }
     }
 
     public void slide() {
         start();
         if (crashed) return;
-        if (height == 0) slide = 14;
+        if (height == floor) slide = 14;
         else velocity = Math.min(velocity, -.24);
     }
 
@@ -66,24 +71,29 @@ public final class PhoneCourier {
         previousPosition = position;
         position += (lane - position) * .46;
         previousHeight = height;
-        if (height > 0 || velocity > 0) {
-            height = Math.max(0, height + velocity);
-            velocity = height == 0 ? 0 : velocity - .030;
-        }
         previousProgress = progress;
         progress += Math.min(.064, .028 + passed * .0012);
+        int currentLane = (int) Math.round(position);
+        double depth = (1 - progress) * WAVE_SPACING;
+        boolean onVehicle = depth > 0 && depth <= VAN_LENGTH && wave(0).at(currentLane) == Hazard.VAN;
+        double nextHeight = height + velocity;
+        if (onVehicle && Math.max(height, nextHeight) < VAN_ROOF) {
+            crashed = true;
+            return;
+        }
+        floor = onVehicle ? VAN_ROOF : 0;
+        height = Math.max(floor, nextHeight);
+        velocity = nextHeight <= floor ? 0 : velocity - .030;
         if (progress >= 1) {
-            int currentLane = (int) Math.round(position);
             crashed = switch (wave(0).at(currentLane)) {
                 case CRATE -> height < .48;
                 case BARRIER -> slide == 0 || height > .08;
-                case VAN -> true;
-                case NONE -> false;
+                case VAN, NONE -> false;
             };
             if (crashed) progress = 1;
             else {
                 score += currentLane == parcelLane() ? 3 : 1;
-                waves.removeFirst();
+                departed = waves.removeFirst();
                 waves.add(nextWave());
                 passed++;
                 progress -= 1;

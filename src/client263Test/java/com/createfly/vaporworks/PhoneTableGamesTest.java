@@ -34,6 +34,20 @@ final class PhoneTableGamesTest {
         for (int i = 1; i < Battleship.CELLS && !sea.finished(); i++) check(sea.fire(i), "take another shot");
         check(sea.finished(), "sea battle concludes");
 
+        var manual = Battleship.manual();
+        var draft = manual.setup();
+        check(!manual.finished() && !manual.confirmFleet() && !manual.fire(0), "placement locks firing until the fleet is complete");
+        check(!draft.place(4, false) && !draft.place(24, true), "ships stay within both board edges");
+        check(draft.place(0, false) && !draft.place(2, true) && draft.place(6, true), "both orientations and no overlap");
+        check(draft.place(10, false) && draft.place(35, false), "complete fleet");
+        draft.undo();
+        check(draft.cell(35) == Battleship.SEA && !manual.confirmFleet(), "undo removes the last ship and unsets ready");
+        check(draft.place(34, false) && manual.confirmFleet(), "confirm a corrected layout");
+        check(draft.placements().equals(java.util.List.of(0, 13, 20, 68)), "ordered placements encode cell and orientation");
+        draft.undo();
+        check(manual.setup() == null && manual.player(34) == Battleship.SHIP && manual.fire(0),
+                "confirmed fleet is independent of the draft and playable");
+
         for (int seed = 0; seed < 36; seed++) {
             var cards = new PhoneColorCards(new Random(seed));
             check(cards.hand().size() == 7 && cards.otherCount() == 7, "separate hands");

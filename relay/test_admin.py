@@ -38,15 +38,31 @@ class AdminHttpTest(unittest.TestCase):
   status,h,body=self.req('');self.assertEqual(status,200);self.assertIn('no-store',h['Cache-Control']);self.assertIn("frame-ancestors 'none'",h['Content-Security-Policy'])
  def test_idea_inbox(self):
   room='ideas.example'
-  stamp=int(time.time())
-  with sqlite3.connect(self.root/'db.sqlite3') as db:
-   db.execute('INSERT INTO ideas(room,account,request_id,nick,body,at) VALUES(?,?,?,?,?,?)',
-              (room,'account',str(uuid.uuid4()),'Tester','More sticker colors',stamp))
+  key=Ed25519PrivateKey.generate()
+  public=base64.b64encode(key.public_key().public_bytes(Encoding.DER,PublicFormat.SubjectPublicKeyInfo)).decode()
+  def send_idea(request_id,body):
+   stamp=int(time.time());nonce=str(uuid.uuid4())
+   payload=base64.b64encode(json.dumps(dict(room=room,op='idea',id=request_id,nick='Tester',body=body)).encode()).decode()
+   signature=base64.b64encode(key.sign(f'{stamp}\n{nonce}\n{payload}'.encode())).decode()
+   client=http.client.HTTPConnection('127.0.0.1',self.port,timeout=5)
+   try:
+    client.request('POST','/api',json.dumps(dict(timestamp=stamp,nonce=nonce,key=public,payload=payload,signature=signature)),
+                   {'Content-Type':'application/json'})
+    response=client.getresponse()
+    return response.status,json.loads(response.read())
+   finally:
+    client.close()
+  request_id=str(uuid.uuid4())
+  self.assertEqual(send_idea(request_id,'  More sticker colors  ')[1]['idea'],{'id':request_id})
+  self.assertEqual(send_idea(request_id,'Duplicate')[1]['idea'],{'id':request_id})
+  self.assertIn('error',send_idea(str(uuid.uuid4()),'Another idea')[1]['idea'])
+  self.assertEqual(send_idea(str(uuid.uuid4()),'x'*501)[0],400)
   cookie,_=self.login('ideas')
+  self.assertIn('data-tab="ideas"',self.req('')[2])
   self.assertIn(room,self.req('api/rooms',cookie=cookie)[2]['rooms'])
   status,_,inbox=self.req('api/ideas?room='+room,cookie=cookie)
   self.assertEqual(status,200)
-  self.assertEqual(inbox['rows'],[dict(nick='Tester',body='More sticker colors',at=stamp)])
+  self.assertEqual([(row['nick'],row['body']) for row in inbox['rows']],[('Tester','More sticker colors')])
   self.assertEqual(self.req('api/ideas?room=other.example',cookie=cookie)[2]['rows'],[])
  def test_02_origin_csrf_logout(self):
   self.assertEqual(self.req('api/login',{},origin='https://evil.example')[0],403)

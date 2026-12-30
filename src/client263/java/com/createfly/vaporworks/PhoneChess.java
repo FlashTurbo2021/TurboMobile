@@ -39,6 +39,7 @@ public final class PhoneChess {
     }
 
     public int cell(int index) { return position.board[index]; }
+    public int turn() { return position.side > 0 ? 1 : 2; }
     public boolean finished() { return finished; }
     public int winner() { return winner; }
     public boolean check() { return inCheck(position); }

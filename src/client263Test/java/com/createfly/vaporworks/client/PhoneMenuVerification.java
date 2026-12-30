@@ -54,7 +54,8 @@ public final class PhoneMenuVerification implements ClientModInitializer {
                 if (done) return;
                 try {
                     if (peers.tick(client)) finish(client, "PASS: two clients, signed MAX relay, mounted camera, "
-                            + "flashlight, six melon designs and a painted popsocket, and independent Tab badge preferences\n");
+                            + "flashlight, six melon designs and a painted popsocket, independent Tab badge preferences, "
+                            + "manual Battleship fleets and the first hit\n");
                 } catch (Throwable error) {
                     error.printStackTrace();
                     finish(client, "FAIL: " + error + "\n");
@@ -185,6 +186,7 @@ public final class PhoneMenuVerification implements ClientModInitializer {
         phone.rebuildPhone();
         require(phone.getFocused() instanceof PhoneScrollList current && current.keyboardFocus().index() == last,
                 "settings row focus survived rebuild");
+        ((java.util.Map<?, ?>) field("listPositions").get(phone)).remove("settings");
 
         open(phone, "groupcreate");
         key(phone, InputConstants.KEY_DOWN);
@@ -220,6 +222,23 @@ public final class PhoneMenuVerification implements ClientModInitializer {
         }
         open(phone, "courierrace");
         checkTabCycle(phone, "courier mode selection");
+        if (Boolean.getBoolean("vaporworks.verify.foxBundle")) {
+            var loader = net.fabricmc.loader.api.FabricLoader.getInstance();
+            var fox = loader.getModContainer("svc-fox-mobile").orElseThrow();
+            require(fox.getContainingMod().orElseThrow().getMetadata().getId().equals("vaporworks"),
+                    "Fox Mobile is loaded from the TurboMobile JAR");
+            open(phone, "home");
+            method("launchApp", String.class).invoke(phone, FoxMobileApp.ID);
+            if (loader.isModLoaded("voicechat")) {
+                var screen = client.gui.screen();
+                require(screen != null && screen.getClass().getName().startsWith("dev.yukiinotenshi.simplephonepromax."),
+                        "Fox Mobile opens its bundled screen");
+                client.gui.setScreen(phone);
+            } else {
+                require(client.gui.screen() == phone && ((String) field("status").get(phone)).contains("Simple Voice Chat"),
+                        "bundled Fox preserves access to TurboMobile without voice chat");
+            }
+        }
         return phone;
     }
 

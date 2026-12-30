@@ -83,25 +83,63 @@ class SeaBattleMatch(Match):
     lengths = (3, 2, 2, 1)
 
     def __post_init__(self):
-        rng = SystemRandom()
-        self.fleets = (self.place_fleet(rng), self.place_fleet(rng))
+        self.fleets = [[0] * (self.width * self.height) for _ in self.players]
         self.shots = (set(), set())
+        self.wants_setup = False
+        self.ready = [False, False]
+
+    def accept(self, manual):
+        if self.wants_setup and manual:
+            self.state = 'setup'
+        else:
+            rng = SystemRandom()
+            self.fleets = [self.place_fleet(rng) for _ in self.players]
+            self.state = 'playing'
+
+    def ship_tiles(self, sea, cell, vertical, length):
+        row, col = divmod(cell, self.width)
+        if (row + length > self.height if vertical else col + length > self.width):
+            return []
+        step = self.width if vertical else 1
+        pieces = [cell + part * step for part in range(length)]
+        return [] if any(sea[tile] for tile in pieces) else pieces
 
     def place_fleet(self, rng):
         sea = [0] * (self.width * self.height)
         for ship, length in enumerate(self.lengths, 1):
             spots = []
             for cell in range(len(sea)):
-                row, col = divmod(cell, self.width)
-                for step, fits in ((1, col + length <= self.width),
-                                   (self.width, length > 1 and row + length <= self.height)):
-                    if fits:
-                        pieces = [cell + part * step for part in range(length)]
-                        if all(sea[tile] == 0 for tile in pieces):
-                            spots.append(pieces)
+                for vertical in ((False, True) if length > 1 else (False,)):
+                    pieces = self.ship_tiles(sea, cell, vertical, length)
+                    if pieces:
+                        spots.append(pieces)
             for tile in rng.choice(spots):
                 sea[tile] = ship
         return sea
+
+    def confirm_fleet(self, seat, placements):
+        if type(placements) is not list or len(placements) != len(self.lengths):
+            raise ValueError('Расставьте весь флот')
+        sea = [0] * (self.width * self.height)
+        for ship, (code, length) in enumerate(zip(placements, self.lengths), 1):
+            if type(code) is not int or not 0 <= code < 2 * len(sea):
+                raise ValueError('Корабль вне поля')
+            cell, vertical = divmod(code, 2)
+            tiles = self.ship_tiles(sea, cell, vertical, length)
+            if not tiles:
+                raise ValueError('Корабли должны помещаться на поле и не перекрываться')
+            for tile in tiles:
+                sea[tile] = ship
+        side = seat - 1
+        if self.ready[side] and sea == self.fleets[side] and self.state in ('setup', 'playing'):
+            return False
+        if self.state != 'setup' or self.ready[side]:
+            raise ValueError('Расстановка уже завершена')
+        self.fleets[side] = sea
+        self.ready[side] = True
+        if all(self.ready):
+            self.state = 'playing'
+        return True
 
     def move(self, seat, cell):
         if self.state != 'playing' or self.turn != seat:
@@ -135,7 +173,7 @@ class SeaBattleMatch(Match):
         seat = self.players.index(actor) + 1
         return dict(id=self.id, peer=self.players[2-seat], seat=seat, turn=self.turn,
                     winner=self.winner, state=self.state, board=self.fleet_view(2-seat, False),
-                    fleet=self.fleet_view(seat-1, True), revision=self.revision)
+                    fleet=self.fleet_view(seat-1, True), revision=self.revision, ready=self.ready[seat-1])
 
 
 class FourGames:
@@ -166,7 +204,15 @@ class FourGames:
                     if len(self.matches) >= 2048:
                         raise ValueError('Все игровые столы заняты')
                     match = self.match_type((actor, target))
+                    if isinstance(match, SeaBattleMatch):
+                        match.wants_setup = request.get('fleetSetup') is True
                     self.matches[key] = self.matches[(room, target)] = match
+                elif action == 'fleet' and isinstance(match, SeaBattleMatch):
+                    if request.get('id') != match.id:
+                        raise ValueError('Партия уже изменилась')
+                    if match.confirm_fleet(match.players.index(actor) + 1, request.get('placements')):
+                        match.updated = now
+                        match.revision += 1
                 elif action in ('accept', 'decline', 'cancel', self.match_type.move_action, 'resign', 'close'):
                     if not match or request.get('id') != match.id:
                         raise ValueError('Партия уже изменилась')
@@ -175,13 +221,16 @@ class FourGames:
                         raise ValueError('Партия уже изменилась')
                     seat = match.players.index(actor) + 1
                     if action == 'accept' and match.state == 'invited' and seat == 2:
-                        match.state = 'playing'
+                        if isinstance(match, SeaBattleMatch):
+                            match.accept(request.get('fleetSetup') is True)
+                        else:
+                            match.state = 'playing'
                     elif match.state == 'invited' and ((action == 'decline' and seat == 2) or (action == 'cancel' and seat == 1)):
                         match.state = 'finished'
                         match.winner = 0
                     elif action == self.match_type.move_action:
                         match.move(seat, request.get(self.match_type.move_field))
-                    elif action == 'resign' and match.state == 'playing':
+                    elif action == 'resign' and match.state in ('setup', 'playing'):
                         match.state, match.winner = 'finished', 3 - seat
                     elif action == 'close' and match.state == 'finished':
                         del self.matches[key]

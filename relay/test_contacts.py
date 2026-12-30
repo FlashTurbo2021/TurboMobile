@@ -129,6 +129,39 @@ class ContactTests(unittest.TestCase):
   self.assertEqual(second['fleet'][0],first['board'][0])
   self.assertIn('error',self.req('a','battleship',action='fire',id=match['id'],cell=0)['battleship'])
 
+ def test_battleship_manual_setup(self):
+  self.invite();self.accept()
+  game=self.req('a','battleship',action='invite',target=self.ids['b'],fleetSetup=True)['battleship']['match']
+  game_id=game['id']
+  match=self.req('b','battleship',action='accept',id=game_id,fleetSetup=True)['battleship']['match']
+  self.assertEqual((match['state'],match['ready'],match['fleet']),('setup',False,[0]*36))
+  revision=match['revision']
+  def place(actor,placements):
+   return self.req(actor,'battleship',action='fleet',id=game_id,revision=revision,placements=placements)['battleship']
+  self.assertIn('error',place('a',[8,13,20,68]))
+  self.assertIn('error',place('a',[0,2,20,68]))
+  self.assertIn('error',place('a',[False,13,20,68]))
+  self.assertIn('error',place('c',[0,13,20,68]))
+  self.assertIn('error',self.req('a','battleship',action='fire',id=game_id,cell=0)['battleship'])
+  fleet_a=[0,13,20,68]
+  waiting=place('a',fleet_a)['match']
+  self.assertEqual((waiting['state'],waiting['ready'],waiting['fleet'].count(3)),('setup',True,8))
+  self.assertEqual(place('a',fleet_a)['match']['revision'],waiting['revision'])
+  self.assertIn('error',place('a',[0,13,20,70]))
+  other=self.req('b')['battleship']['match']
+  self.assertEqual((other['board'],other['fleet'],other['ready']),([0]*36,[0]*36,False))
+  # Both confirmations can use the same setup revision.
+  playing=place('b',[1,6,40,70])['match']
+  self.assertEqual((playing['state'],playing['seat'],playing['turn']),('playing',2,1))
+  shot=self.req('a','battleship',action='fire',id=game_id,cell=0,revision=playing['revision'])['battleship']['match']
+  self.assertEqual((shot['board'][0],shot['board'].count(0),shot['turn']),(2,35,2))
+
+ def test_battleship_new_invite_to_old_client(self):
+  self.invite();self.accept()
+  game=self.req('a','battleship',action='invite',target=self.ids['b'],fleetSetup=True)['battleship']['match']
+  match=self.req('b','battleship',action='accept',id=game['id'])['battleship']['match']
+  self.assertEqual((match['state'],match['fleet'].count(3)),('playing',8))
+
  def test_chess_fools_mate(self):
   match=self.start_game('chess')
   self.assertEqual(len(self.req('a')['chess']['match']['moves']),20)
