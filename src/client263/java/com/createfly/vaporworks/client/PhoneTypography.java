@@ -102,24 +102,83 @@ final class PhoneTypography {
     /** Center the visible glyph bounds and preserve the typeface proportions. */
     static void centered(GuiGraphicsExtractor g,Font font,String text,int center,int y,int height,int maxWidth,int color){aligned(g,font,text,center,y,height,maxWidth,color,true);}
     static void left(GuiGraphicsExtractor g,Font font,String text,int x,int y,int height,int maxWidth,int color){aligned(g,font,text,x,y,height,maxWidth,color,false);}
-    private static void aligned(GuiGraphicsExtractor g,Font font,String text,int center,int y,int height,int maxWidth,int color,boolean centered){
-        try{
-            String key="ink:"+text;Line line=CACHE.get(key);
-            if(line==null){
-                try(var source=rasterImage(text,8)){
-                    int x0=source.getWidth(),y0=source.getHeight(),x1=-1,y1=-1;
-                    for(int py=0;py<source.getHeight();py++)for(int px=0;px<source.getWidth();px++)if((source.getPixel(px,py)>>>24)>8){x0=Math.min(x0,px);y0=Math.min(y0,py);x1=Math.max(x1,px);y1=Math.max(y1,py);}
-                    if(x1<x0)return;
-                    var crop=new NativeImage(x1-x0+1,y1-y0+1,true);
-                    for(int py=0;py<crop.getHeight();py++)for(int px=0;px<crop.getWidth();px++)crop.setPixel(px,py,source.getPixel(x0+px,y0+py));
-                    var id=Identifier.fromNamespaceAndPath("vaporworks","phone_type/"+(serial++));
-                    Minecraft.getInstance().getTextureManager().register(id,new PhoneSmoothTexture("Centered phone text",crop));
-                    line=new Line(id,crop.getWidth(),crop.getHeight(),System.currentTimeMillis());CACHE.put(key,line);
+    static int controlWidth(Font font, String text) {
+        try {
+            Line line = ink(text);
+            return line == null ? 0 : (int) Math.ceil(line.width() * CONTROL_SCALE);
+        } catch (java.io.IOException error) {
+            return font.width(text);
+        }
+    }
+
+    // The font is rasterized at 8x. Use the same em size for every editor control.
+    private static final float CONTROL_SCALE = .75f / 8;
+
+    static void control(GuiGraphicsExtractor g, Font font, String text, int x, int y, int width, int height, int color) {
+        try {
+            Line line = ink(text);
+            if (line == null) return;
+            float left = x + (width - line.width() * CONTROL_SCALE) / 2;
+            float top = y + (height - line.height() * CONTROL_SCALE) / 2;
+            drawInk(g, line, left, top, CONTROL_SCALE, color);
+        } catch (java.io.IOException error) {
+            g.text(font, text, x + (width - font.width(text)) / 2, y + (height - font.lineHeight) / 2, color, false);
+        }
+    }
+
+    static void fixedLeft(GuiGraphicsExtractor g, Font font, String text, int x, int y, int height, int width, int color) {
+        String label = text;
+        while (!label.isEmpty() && controlWidth(font, label) > width) {
+            int cut = label.endsWith("…") ? label.length() - 2 : label.length() - 1;
+            if (cut <= 0) return;
+            label = label.substring(0, cut) + "…";
+        }
+        control(g, font, label, x, y, controlWidth(font, label), height, color);
+    }
+
+    private static Line ink(String text) throws java.io.IOException {
+        if (text.isEmpty()) return null;
+        String key = "ink:" + text;
+        Line line = CACHE.get(key);
+        if (line != null) return line;
+        try (var source = rasterImage(text, 8)) {
+            int x0 = source.getWidth(), y0 = source.getHeight(), x1 = -1, y1 = -1;
+            for (int y = 0; y < source.getHeight(); y++) {
+                for (int x = 0; x < source.getWidth(); x++) {
+                    if ((source.getPixel(x, y) >>> 24) <= 8) continue;
+                    x0 = Math.min(x0, x);
+                    x1 = Math.max(x1, x);
+                    y0 = Math.min(y0, y);
+                    y1 = Math.max(y1, y);
                 }
             }
+            if (x1 < x0) return null;
+            var crop = new NativeImage(x1 - x0 + 1, y1 - y0 + 1, true);
+            for (int y = 0; y < crop.getHeight(); y++) {
+                for (int x = 0; x < crop.getWidth(); x++) crop.setPixel(x, y, source.getPixel(x0 + x, y0 + y));
+            }
+            var id = Identifier.fromNamespaceAndPath("vaporworks", "phone_type/" + serial++);
+            Minecraft.getInstance().getTextureManager().register(id, new PhoneSmoothTexture("Centered phone text", crop));
+            line = new Line(id, crop.getWidth(), crop.getHeight(), System.currentTimeMillis());
+            CACHE.put(key, line);
+            return line;
+        }
+    }
+
+    private static void drawInk(GuiGraphicsExtractor g, Line line, float x, float y, float scale, int color) {
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
+        g.pose().scale(scale, scale);
+        g.blit(RenderPipelines.GUI_TEXTURED, line.texture(), 0, 0, 0, 0, line.width(), line.height(), line.width(), line.height(), line.width(), line.height(), color);
+        g.pose().popMatrix();
+    }
+
+    private static void aligned(GuiGraphicsExtractor g,Font font,String text,int center,int y,int height,int maxWidth,int color,boolean centered){
+        try{
+            Line line=ink(text);
+            if(line==null)return;
             float scale=Math.min(height/(float)line.height(),maxWidth/(float)line.width());
-            g.pose().pushMatrix();g.pose().translate(center-(centered?line.width()*scale/2f:0),y);g.pose().scale(scale,scale);
-            g.blit(RenderPipelines.GUI_TEXTURED,line.texture(),0,0,0,0,line.width(),line.height(),line.width(),line.height(),line.width(),line.height(),color);g.pose().popMatrix();
+            drawInk(g,line,center-(centered?line.width()*scale/2f:0),y,scale,color);
         }catch(java.io.IOException error){draw(g,font,PhoneTheme.label(text),center-(centered?font.width(PhoneTheme.label(text))/2:0),y,color);}
     }
     static void clear(){for(var line:CACHE.values())Minecraft.getInstance().getTextureManager().release(line.texture());CACHE.clear();}

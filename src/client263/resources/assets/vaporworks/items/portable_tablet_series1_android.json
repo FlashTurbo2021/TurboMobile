@@ -1,6 +1,12 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "vaporworks:item/portable/tablet_series1_android"
+    "model": "vaporworks:item/portable/tablet_series1_android",
+    "tints": [
+      {
+        "type": "minecraft:constant",
+        "value": 8492987
+      }
+    ]
   }
 }

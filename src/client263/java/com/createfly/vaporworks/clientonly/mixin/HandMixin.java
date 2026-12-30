@@ -40,28 +40,37 @@ public abstract class HandMixin {
             ci.cancel();
             return;
         }
+        var mc = Minecraft.getInstance();
         var handset = PhoneCallView.itemHandset(stack);
-        if (handset != null) {
+        boolean emitter = handset == null && mc.player != null && !mc.player.isUsingItem()
+                && !(ClientSmoke.drawing() && ClientSmoke.hand() == hand) && PhoneTricks.isEmitter(stack);
+        if (handset != null || emitter) {
             float direction = arm == HumanoidArm.LEFT ? -1 : 1;
             float stride = (float) Math.sin(Math.sqrt(swing) * Math.PI);
-            var mc = Minecraft.getInstance();
-            var motion = PhoneTricks.motion(mc, false, hand, dt);
-            boolean unfolded = PhoneHandMode.openByDefault(handset.model());
-            var accessories = PhoneAccessoryRender.handset(mc.player, handset, unfolded);
+            var motion = emitter ? PhoneTricks.emitterMotion(mc, hand, dt) : PhoneTricks.motion(mc, false, hand, dt);
+            boolean unfolded = handset != null && PhoneHandMode.openByDefault(handset.model());
+            var accessories = emitter ? null : PhoneAccessoryRender.handset(mc.player, handset, unfolded);
+            var model = emitter ? CallHandsetVisual.emitterModel(stack) : null;
             pose.pushPose();
             pose.translate(direction * -.025f * stride, -.27f * equip + .042f * stride, -.035f * stride);
-            float scale = CallHandsetVisual.positionHandset(pose, arm, handset, unfolded, true, accessories);
+            float scale = emitter ? CallHandsetVisual.positionEmitter(pose, arm)
+                    : CallHandsetVisual.positionHandset(pose, arm, handset, unfolded, true, accessories);
             float grip = motion == null ? 0 : motion.grip();
+            float wrist = motion == null ? 0 : motion.wrist();
             if (grip > 0) motion.positionGrip(pose, arm);
             pose.pushPose();
             if (motion != null) motion.moveArm(pose, scale);
-            CallHandsetVisual.positionArm(pose, arm, handset, unfolded, scale, grip, motion == null ? 0 : motion.wrist());
+            if (emitter) CallHandsetVisual.positionEmitterArm(pose, arm, model, scale, grip, wrist);
+            else CallHandsetVisual.positionArm(pose, arm, handset, unfolded, scale, grip, wrist);
             renderPlayerHand(pose, collector, light, arm, player);
             pose.popPose();
-            CallHandsetVisual.submitGripFingers(pose, collector, light, player.avatarRenderState.skin.body().texturePath(),
-                    arm, handset, unfolded, grip);
-            if (motion != null) motion.movePhone(pose, arm, scale, false);
-            CallHandsetVisual.submitLowered(pose, collector, light, handset, unfolded, accessories);
+            var skin = player.avatarRenderState.skin.body().texturePath();
+            if (emitter) CallHandsetVisual.submitEmitter(pose, collector, light, arm, model, motion, skin, scale, false);
+            else {
+                CallHandsetVisual.submitGripFingers(pose, collector, light, skin, arm, handset, unfolded, grip);
+                if (motion != null) motion.moveItem(pose, arm, scale, false);
+                CallHandsetVisual.submitLowered(pose, collector, light, handset, unfolded, accessories);
+            }
             pose.popPose();
             ci.cancel();
             return;
@@ -89,7 +98,6 @@ public abstract class HandMixin {
         float side=(hand==InteractionHand.MAIN_HAND?player.avatarRenderState.mainArm:player.avatarRenderState.mainArm.getOpposite())==net.minecraft.world.entity.HumanoidArm.RIGHT?1:-1;
         if(!ClientSmoke.drawing()||ClientSmoke.hand()!=hand){
             if(hose)HookahHoses.captureMouthpiece(hand,side,pose);
-            PhoneTricks.moveInspectedProp(Minecraft.getInstance(), hand, stack, pose, side, dt);
             return;
         }
         float rise=Math.min(1,(ClientSmoke.ticks()+dt)/8f);rise=rise*rise*(3-2*rise);
@@ -129,7 +137,7 @@ public abstract class HandMixin {
         pose.popPose();
         CallHandsetVisual.submitGripFingers(pose, collector, light, player.avatarRenderState.skin.body().texturePath(),
                 arm, handset, unfolded, grip);
-        if (motion != null) motion.movePhone(pose, arm, scale, false);
+        if (motion != null) motion.moveItem(pose, arm, scale, false);
         CallHandsetVisual.submit(pose, collector, light, handset, unfolded, accessories);
         pose.popPose();
     }

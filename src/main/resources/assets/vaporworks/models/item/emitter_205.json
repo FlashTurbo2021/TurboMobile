@@ -1,1 +1,165 @@
-{"credit":"VaperWorks original block geometry","ambientocclusion":true,"textures":{"body":"vaporworks:item/neutral/emitter_205_body","particle":"vaporworks:item/neutral/emitter_205_body","metal":"vaporworks:item/neutral/emitter_205_metal","dark":"vaporworks:item/neutral/emitter_205_dark","black":"vaporworks:item/neutral/emitter_205_black","panel":"vaporworks:item/neutral/emitter_205_body","light":"vaporworks:item/neutral/emitter_205_light"},"display":{"gui":{"rotation":[25,145,0],"translation":[0,0,0],"scale":[0.72,0.72,0.72]},"ground":{"rotation":[0,0,0],"translation":[0,1,0],"scale":[0.38,0.38,0.38]},"firstperson_righthand":{"rotation":[0,-60,15],"translation":[1,-1,-2],"scale":[0.3,0.3,0.3]},"thirdperson_righthand":{"rotation":[0,90,0],"translation":[0,1,-1.5],"scale":[0.34,0.34,0.34]},"firstperson_lefthand":{"rotation":[0,-60,15],"translation":[1,-1,-2],"scale":[0.3,0.3,0.3]},"thirdperson_lefthand":{"rotation":[0,90,0],"translation":[0,1,-1.5],"scale":[0.34,0.34,0.34]}},"elements":[{"name":"central shell","from":[6.1,1.3,6.25],"to":[9.9,12.3,9.75],"faces":{"north":{"texture":"#body","uv":[0,0,16,16]},"south":{"texture":"#body","uv":[0,0,16,16]},"east":{"texture":"#body","uv":[0,0,16,16]},"west":{"texture":"#body","uv":[0,0,16,16]},"up":{"texture":"#body","uv":[0,0,16,16]},"down":{"texture":"#body","uv":[0,0,16,16]}}},{"name":"left bevel","from":[5.8,1.6,6.6],"to":[6.1,12,9.4],"faces":{"north":{"texture":"#body","uv":[0,0,16,16]},"south":{"texture":"#body","uv":[0,0,16,16]},"east":{"texture":"#body","uv":[0,0,16,16]},"west":{"texture":"#body","uv":[0,0,16,16]},"up":{"texture":"#body","uv":[0,0,16,16]},"down":{"texture":"#body","uv":[0,0,16,16]}}},{"name":"right bevel","from":[9.9,1.6,6.6],"to":[10.2,12,9.4],"faces":{"north":{"texture":"#body","uv":[0,0,16,16]},"south":{"texture":"#body","uv":[0,0,16,16]},"east":{"texture":"#body","uv":[0,0,16,16]},"west":{"texture":"#body","uv":[0,0,16,16]},"up":{"texture":"#body","uv":[0,0,16,16]},"down":{"texture":"#body","uv":[0,0,16,16]}}},{"name":"lower cap","from":[6,1.1,6.2],"to":[10,1.7,9.8],"faces":{"north":{"texture":"#metal","uv":[0,0,16,16]},"south":{"texture":"#metal","uv":[0,0,16,16]},"east":{"texture":"#metal","uv":[0,0,16,16]},"west":{"texture":"#metal","uv":[0,0,16,16]},"up":{"texture":"#metal","uv":[0,0,16,16]},"down":{"texture":"#metal","uv":[0,0,16,16]}}},{"name":"upper cap","from":[6,12.1,6.2],"to":[10,12.6,9.8],"faces":{"north":{"texture":"#metal","uv":[0,0,16,16]},"south":{"texture":"#metal","uv":[0,0,16,16]},"east":{"texture":"#metal","uv":[0,0,16,16]},"west":{"texture":"#metal","uv":[0,0,16,16]},"up":{"texture":"#metal","uv":[0,0,16,16]},"down":{"texture":"#metal","uv":[0,0,16,16]}}},{"name":"mouthpiece base","from":[6.4,12.6,6.6],"to":[9.6,13.4,9.4],"faces":{"north":{"texture":"#dark","uv":[0,0,16,16]},"south":{"texture":"#dark","uv":[0,0,16,16]},"east":{"texture":"#dark","uv":[0,0,16,16]},"west":{"texture":"#dark","uv":[0,0,16,16]},"up":{"texture":"#dark","uv":[0,0,16,16]},"down":{"texture":"#dark","uv":[0,0,16,16]}}},{"name":"mouthpiece","from":[6.8,13.4,6.95],"to":[9.2,15,9.05],"faces":{"north":{"texture":"#dark","uv":[0,0,16,16]},"south":{"texture":"#dark","uv":[0,0,16,16]},"east":{"texture":"#dark","uv":[0,0,16,16]},"west":{"texture":"#dark","uv":[0,0,16,16]},"up":{"texture":"#dark","uv":[0,0,16,16]},"down":{"texture":"#dark","uv":[0,0,16,16]}}},{"name":"mouth opening","from":[7.15,15,7.45],"to":[8.85,15.04,8.55],"faces":{"north":{"texture":"#black","uv":[0,0,16,16]},"south":{"texture":"#black","uv":[0,0,16,16]},"east":{"texture":"#black","uv":[0,0,16,16]},"west":{"texture":"#black","uv":[0,0,16,16]},"up":{"texture":"#black","uv":[0,0,16,16]},"down":{"texture":"#black","uv":[0,0,16,16]}}},{"name":"front inset","from":[6.5,2,6.18],"to":[9.5,11.8,6.25],"faces":{"north":{"texture":"#panel","uv":[0,0,16,16]},"south":{"texture":"#panel","uv":[0,0,16,16]},"east":{"texture":"#panel","uv":[0,0,16,16]},"west":{"texture":"#panel","uv":[0,0,16,16]},"up":{"texture":"#panel","uv":[0,0,16,16]},"down":{"texture":"#panel","uv":[0,0,16,16]}}},{"name":"indicator bezel","from":[7.35,10.1,6.1],"to":[8.65,11.4,6.2],"faces":{"north":{"texture":"#metal","uv":[0,0,16,16]},"south":{"texture":"#metal","uv":[0,0,16,16]},"east":{"texture":"#metal","uv":[0,0,16,16]},"west":{"texture":"#metal","uv":[0,0,16,16]},"up":{"texture":"#metal","uv":[0,0,16,16]},"down":{"texture":"#metal","uv":[0,0,16,16]}}},{"name":"indicator","from":[7.6,10.35,6.06],"to":[8.4,11.15,6.11],"faces":{"north":{"texture":"#light","uv":[0,0,16,16]},"south":{"texture":"#light","uv":[0,0,16,16]},"east":{"texture":"#light","uv":[0,0,16,16]},"west":{"texture":"#light","uv":[0,0,16,16]},"up":{"texture":"#light","uv":[0,0,16,16]},"down":{"texture":"#light","uv":[0,0,16,16]}}},{"name":"vertical grip","from":[6.75,2.4,6.12],"to":[6.85,9.7,6.18],"faces":{"north":{"texture":"#metal","uv":[0,0,16,16]},"south":{"texture":"#metal","uv":[0,0,16,16]},"east":{"texture":"#metal","uv":[0,0,16,16]},"west":{"texture":"#metal","uv":[0,0,16,16]},"up":{"texture":"#metal","uv":[0,0,16,16]},"down":{"texture":"#metal","uv":[0,0,16,16]}}},{"name":"vertical grip","from":[7.25,2.4,6.12],"to":[7.35,9.7,6.18],"faces":{"north":{"texture":"#metal","uv":[0,0,16,16]},"south":{"texture":"#metal","uv":[0,0,16,16]},"east":{"texture":"#metal","uv":[0,0,16,16]},"west":{"texture":"#metal","uv":[0,0,16,16]},"up":{"texture":"#metal","uv":[0,0,16,16]},"down":{"texture":"#metal","uv":[0,0,16,16]}}},{"name":"vertical grip","from":[7.75,2.4,6.12],"to":[7.85,9.7,6.18],"faces":{"north":{"texture":"#metal","uv":[0,0,16,16]},"south":{"texture":"#metal","uv":[0,0,16,16]},"east":{"texture":"#metal","uv":[0,0,16,16]},"west":{"texture":"#metal","uv":[0,0,16,16]},"up":{"texture":"#metal","uv":[0,0,16,16]},"down":{"texture":"#metal","uv":[0,0,16,16]}}},{"name":"vertical grip","from":[8.25,2.4,6.12],"to":[8.35,9.7,6.18],"faces":{"north":{"texture":"#metal","uv":[0,0,16,16]},"south":{"texture":"#metal","uv":[0,0,16,16]},"east":{"texture":"#metal","uv":[0,0,16,16]},"west":{"texture":"#metal","uv":[0,0,16,16]},"up":{"texture":"#metal","uv":[0,0,16,16]},"down":{"texture":"#metal","uv":[0,0,16,16]}}},{"name":"vertical grip","from":[8.75,2.4,6.12],"to":[8.85,9.7,6.18],"faces":{"north":{"texture":"#metal","uv":[0,0,16,16]},"south":{"texture":"#metal","uv":[0,0,16,16]},"east":{"texture":"#metal","uv":[0,0,16,16]},"west":{"texture":"#metal","uv":[0,0,16,16]},"up":{"texture":"#metal","uv":[0,0,16,16]},"down":{"texture":"#metal","uv":[0,0,16,16]}}},{"name":"vertical grip","from":[9.25,2.4,6.12],"to":[9.35,9.7,6.18],"faces":{"north":{"texture":"#metal","uv":[0,0,16,16]},"south":{"texture":"#metal","uv":[0,0,16,16]},"east":{"texture":"#metal","uv":[0,0,16,16]},"west":{"texture":"#metal","uv":[0,0,16,16]},"up":{"texture":"#metal","uv":[0,0,16,16]},"down":{"texture":"#metal","uv":[0,0,16,16]}}}]}
+{
+  "credit": "VaperWorks original block geometry",
+  "ambientocclusion": true,
+  "textures": {
+    "body": "vaporworks:item/neutral/emitter_205_body",
+    "particle": "vaporworks:item/neutral/emitter_205_body",
+    "metal": "vaporworks:item/neutral/emitter_205_metal",
+    "dark": "vaporworks:item/neutral/emitter_205_dark",
+    "black": "vaporworks:item/neutral/emitter_205_black",
+    "panel": "vaporworks:item/neutral/emitter_205_body",
+    "light": "vaporworks:item/neutral/emitter_205_light",
+    "finish": "vaporworks:item/device_finish"
+  },
+  "display": {
+    "gui": {
+      "rotation": [
+        25,
+        145,
+        0
+      ],
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        0.72,
+        0.72,
+        0.72
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        1,
+        0
+      ],
+      "scale": [
+        0.38,
+        0.38,
+        0.38
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        -60,
+        15
+      ],
+      "translation": [
+        1,
+        -1,
+        -2
+      ],
+      "scale": [
+        0.3,
+        0.3,
+        0.3
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "translation": [
+        0,
+        1,
+        -1.5
+      ],
+      "scale": [
+        0.31,
+        0.31,
+        0.31
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        -60,
+        15
+      ],
+      "translation": [
+        1,
+        -1,
+        -2
+      ],
+      "scale": [
+        0.3,
+        0.3,
+        0.3
+      ]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "translation": [
+        0,
+        1,
+        -1.5
+      ],
+      "scale": [
+        0.31,
+        0.31,
+        0.31
+      ]
+    }
+  },
+  "elements": [
+    {"name":"Radiused chassis","from":[6.26663,1.3,6.25],"to":[9.73337,12.3,6.33075],"faces":{"west":{"texture":"#body","uv":[0,0,16,16]},"east":{"texture":"#body","uv":[0,0,16,16]},"up":{"texture":"#body","uv":[0.70159,15.63086,15.29841,16.0]},"down":{"texture":"#body","uv":[0.70159,15.63086,15.29841,16.0]},"north":{"texture":"#body","uv":[0.70159,0,15.29841,16]}}},
+    {"name":"Radiused chassis","from":[6.17086,1.3,6.33075],"to":[9.82914,12.3,6.4115],"faces":{"west":{"texture":"#body","uv":[0,0,16,16]},"east":{"texture":"#body","uv":[0,0,16,16]},"up":{"texture":"#body","uv":[0.29835,15.26171,15.70165,15.63086]},"down":{"texture":"#body","uv":[0.29835,15.26171,15.70165,15.63086]},"north":{"texture":"#finish","uv":[0.1875,12.1875,3.8125,15.8125]}}},
+    {"name":"Radiused chassis","from":[6.12357,1.3,6.4115],"to":[9.87643,12.3,6.49225],"faces":{"west":{"texture":"#body","uv":[0,0,16,16]},"east":{"texture":"#body","uv":[0,0,16,16]},"up":{"texture":"#body","uv":[0.09925,14.89257,15.90075,15.26171]},"down":{"texture":"#body","uv":[0.09925,14.89257,15.90075,15.26171]},"north":{"texture":"#finish","uv":[0.1875,12.1875,3.8125,15.8125]}}},
+    {"name":"Radiused chassis","from":[6.10253,1.3,6.49225],"to":[9.89747,12.3,6.573],"faces":{"west":{"texture":"#body","uv":[0,0,16,16]},"east":{"texture":"#body","uv":[0,0,16,16]},"up":{"texture":"#body","uv":[0.01067,14.52343,15.98933,14.89257]},"down":{"texture":"#body","uv":[0.01067,14.52343,15.98933,14.89257]},"north":{"texture":"#finish","uv":[0.1875,12.1875,3.8125,15.8125]}}},
+    {"name":"Radiused chassis","from":[6.1,1.3,6.573],"to":[9.9,12.3,9.427],"faces":{"west":{"texture":"#body","uv":[0,0,16,16]},"east":{"texture":"#body","uv":[0,0,16,16]},"up":{"texture":"#body","uv":[0.0,1.47657,16.0,14.52343]},"down":{"texture":"#body","uv":[0.0,1.47657,16.0,14.52343]},"north":{"texture":"#finish","uv":[0.1875,12.1875,3.8125,15.8125]},"south":{"texture":"#finish","uv":[0.1875,12.1875,3.8125,15.8125]}}},
+    {"name":"Radiused chassis","from":[6.10253,1.3,9.427],"to":[9.89747,12.3,9.50775],"faces":{"west":{"texture":"#body","uv":[0,0,16,16]},"east":{"texture":"#body","uv":[0,0,16,16]},"up":{"texture":"#body","uv":[0.01067,1.10743,15.98933,1.47657]},"down":{"texture":"#body","uv":[0.01067,1.10743,15.98933,1.47657]},"south":{"texture":"#finish","uv":[0.1875,12.1875,3.8125,15.8125]}}},
+    {"name":"Radiused chassis","from":[6.12357,1.3,9.50775],"to":[9.87643,12.3,9.5885],"faces":{"west":{"texture":"#body","uv":[0,0,16,16]},"east":{"texture":"#body","uv":[0,0,16,16]},"up":{"texture":"#body","uv":[0.09925,0.73829,15.90075,1.10743]},"down":{"texture":"#body","uv":[0.09925,0.73829,15.90075,1.10743]},"south":{"texture":"#finish","uv":[0.1875,12.1875,3.8125,15.8125]}}},
+    {"name":"Radiused chassis","from":[6.17086,1.3,9.5885],"to":[9.82914,12.3,9.66925],"faces":{"west":{"texture":"#body","uv":[0,0,16,16]},"east":{"texture":"#body","uv":[0,0,16,16]},"up":{"texture":"#body","uv":[0.29835,0.36914,15.70165,0.73829]},"down":{"texture":"#body","uv":[0.29835,0.36914,15.70165,0.73829]},"south":{"texture":"#finish","uv":[0.1875,12.1875,3.8125,15.8125]}}},
+    {"name":"Radiused chassis","from":[6.26663,1.3,9.66925],"to":[9.73337,12.3,9.75],"faces":{"west":{"texture":"#body","uv":[0,0,16,16]},"east":{"texture":"#body","uv":[0,0,16,16]},"up":{"texture":"#body","uv":[0.70159,0.0,15.29841,0.36914]},"down":{"texture":"#body","uv":[0.70159,0.0,15.29841,0.36914]},"south":{"texture":"#body","uv":[0.70159,0,15.29841,16]}}},
+    {"name":"Satin gasket seam","from":[6.3625,1.905,6.228],"to":[9.6375,1.98,6.2926],"faces":{"west":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"east":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"up":{"texture":"#finish","uv":[0.32394,11.74642,3.67606,11.8125]},"down":{"texture":"#finish","uv":[0.32394,11.74642,3.67606,11.8125]},"north":{"texture":"#finish","uv":[0.32394,8.1875,3.67606,11.8125]}}},
+    {"name":"Satin gasket seam","from":[6.28589,1.905,6.2926],"to":[9.71411,1.98,6.3572],"faces":{"west":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"east":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"up":{"texture":"#finish","uv":[0.24552,11.68035,3.75448,11.74642]},"down":{"texture":"#finish","uv":[0.24552,11.68035,3.75448,11.74642]},"north":{"texture":"#finish","uv":[0.1875,12.1875,3.8125,15.8125]}}},
+    {"name":"Satin gasket seam","from":[6.24806,1.905,6.3572],"to":[9.75194,1.98,6.4218],"faces":{"west":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"east":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"up":{"texture":"#finish","uv":[0.2068,11.61427,3.7932,11.68035]},"down":{"texture":"#finish","uv":[0.2068,11.61427,3.7932,11.68035]},"north":{"texture":"#finish","uv":[0.1875,12.1875,3.8125,15.8125]}}},
+    {"name":"Satin gasket seam","from":[6.23123,1.905,6.4218],"to":[9.76877,1.98,6.4864],"faces":{"west":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"east":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"up":{"texture":"#finish","uv":[0.18957,11.54819,3.81043,11.61427]},"down":{"texture":"#finish","uv":[0.18957,11.54819,3.81043,11.61427]},"north":{"texture":"#finish","uv":[0.1875,12.1875,3.8125,15.8125]}}},
+    {"name":"Satin gasket seam","from":[6.2292,1.905,6.4864],"to":[9.7708,1.98,9.5136],"faces":{"west":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"east":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"up":{"texture":"#finish","uv":[0.1875,8.45181,3.8125,11.54819]},"down":{"texture":"#finish","uv":[0.1875,8.45181,3.8125,11.54819]},"north":{"texture":"#finish","uv":[0.1875,12.1875,3.8125,15.8125]},"south":{"texture":"#finish","uv":[0.1875,12.1875,3.8125,15.8125]}}},
+    {"name":"Satin gasket seam","from":[6.23123,1.905,9.5136],"to":[9.76877,1.98,9.5782],"faces":{"west":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"east":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"up":{"texture":"#finish","uv":[0.18957,8.38573,3.81043,8.45181]},"down":{"texture":"#finish","uv":[0.18957,8.38573,3.81043,8.45181]},"south":{"texture":"#finish","uv":[0.1875,12.1875,3.8125,15.8125]}}},
+    {"name":"Satin gasket seam","from":[6.24806,1.905,9.5782],"to":[9.75194,1.98,9.6428],"faces":{"west":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"east":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"up":{"texture":"#finish","uv":[0.2068,8.31965,3.7932,8.38573]},"down":{"texture":"#finish","uv":[0.2068,8.31965,3.7932,8.38573]},"south":{"texture":"#finish","uv":[0.1875,12.1875,3.8125,15.8125]}}},
+    {"name":"Satin gasket seam","from":[6.28589,1.905,9.6428],"to":[9.71411,1.98,9.7074],"faces":{"west":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"east":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"up":{"texture":"#finish","uv":[0.24552,8.25358,3.75448,8.31965]},"down":{"texture":"#finish","uv":[0.24552,8.25358,3.75448,8.31965]},"south":{"texture":"#finish","uv":[0.1875,12.1875,3.8125,15.8125]}}},
+    {"name":"Satin gasket seam","from":[6.3625,1.905,9.7074],"to":[9.6375,1.98,9.772],"faces":{"west":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"east":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"up":{"texture":"#finish","uv":[0.32394,8.1875,3.67606,8.25358]},"down":{"texture":"#finish","uv":[0.32394,8.1875,3.67606,8.25358]},"south":{"texture":"#finish","uv":[0.32394,8.1875,3.67606,11.8125]}}},
+    {"name":"Satin gasket seam","from":[6.3625,11.695,6.228],"to":[9.6375,11.77,6.2926],"faces":{"west":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"east":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"up":{"texture":"#finish","uv":[0.32394,11.74642,3.67606,11.8125]},"down":{"texture":"#finish","uv":[0.32394,11.74642,3.67606,11.8125]},"north":{"texture":"#finish","uv":[0.32394,8.1875,3.67606,11.8125]}}},
+    {"name":"Satin gasket seam","from":[6.28589,11.695,6.2926],"to":[9.71411,11.77,6.3572],"faces":{"west":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"east":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"up":{"texture":"#finish","uv":[0.24552,11.68035,3.75448,11.74642]},"down":{"texture":"#finish","uv":[0.24552,11.68035,3.75448,11.74642]},"north":{"texture":"#finish","uv":[0.1875,12.1875,3.8125,15.8125]}}},
+    {"name":"Satin gasket seam","from":[6.24806,11.695,6.3572],"to":[9.75194,11.77,6.4218],"faces":{"west":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"east":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"up":{"texture":"#finish","uv":[0.2068,11.61427,3.7932,11.68035]},"down":{"texture":"#finish","uv":[0.2068,11.61427,3.7932,11.68035]},"north":{"texture":"#finish","uv":[0.1875,12.1875,3.8125,15.8125]}}},
+    {"name":"Satin gasket seam","from":[6.23123,11.695,6.4218],"to":[9.76877,11.77,6.4864],"faces":{"west":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"east":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"up":{"texture":"#finish","uv":[0.18957,11.54819,3.81043,11.61427]},"down":{"texture":"#finish","uv":[0.18957,11.54819,3.81043,11.61427]},"north":{"texture":"#finish","uv":[0.1875,12.1875,3.8125,15.8125]}}},
+    {"name":"Satin gasket seam","from":[6.2292,11.695,6.4864],"to":[9.7708,11.77,9.5136],"faces":{"west":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"east":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"up":{"texture":"#finish","uv":[0.1875,8.45181,3.8125,11.54819]},"down":{"texture":"#finish","uv":[0.1875,8.45181,3.8125,11.54819]},"north":{"texture":"#finish","uv":[0.1875,12.1875,3.8125,15.8125]},"south":{"texture":"#finish","uv":[0.1875,12.1875,3.8125,15.8125]}}},
+    {"name":"Satin gasket seam","from":[6.23123,11.695,9.5136],"to":[9.76877,11.77,9.5782],"faces":{"west":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"east":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"up":{"texture":"#finish","uv":[0.18957,8.38573,3.81043,8.45181]},"down":{"texture":"#finish","uv":[0.18957,8.38573,3.81043,8.45181]},"south":{"texture":"#finish","uv":[0.1875,12.1875,3.8125,15.8125]}}},
+    {"name":"Satin gasket seam","from":[6.24806,11.695,9.5782],"to":[9.75194,11.77,9.6428],"faces":{"west":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"east":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"up":{"texture":"#finish","uv":[0.2068,8.31965,3.7932,8.38573]},"down":{"texture":"#finish","uv":[0.2068,8.31965,3.7932,8.38573]},"south":{"texture":"#finish","uv":[0.1875,12.1875,3.8125,15.8125]}}},
+    {"name":"Satin gasket seam","from":[6.28589,11.695,9.6428],"to":[9.71411,11.77,9.7074],"faces":{"west":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"east":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"up":{"texture":"#finish","uv":[0.24552,8.25358,3.75448,8.31965]},"down":{"texture":"#finish","uv":[0.24552,8.25358,3.75448,8.31965]},"south":{"texture":"#finish","uv":[0.1875,12.1875,3.8125,15.8125]}}},
+    {"name":"Satin gasket seam","from":[6.3625,11.695,9.7074],"to":[9.6375,11.77,9.772],"faces":{"west":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"east":{"texture":"#finish","uv":[0.1875,8.1875,3.8125,11.8125]},"up":{"texture":"#finish","uv":[0.32394,8.1875,3.67606,8.25358]},"down":{"texture":"#finish","uv":[0.32394,8.1875,3.67606,8.25358]},"south":{"texture":"#finish","uv":[0.32394,8.1875,3.67606,11.8125]}}},
+    {"name":"left bevel","from":[5.8,1.6,6.6],"to":[6.1,12,9.4],"faces":{"north":{"texture":"#body","uv":[0,0,16,16]},"south":{"texture":"#body","uv":[0,0,16,16]},"east":{"texture":"#body","uv":[0,0,16,16]},"west":{"texture":"#body","uv":[0,0,16,16]},"up":{"texture":"#body","uv":[0,0,16,16]},"down":{"texture":"#body","uv":[0,0,16,16]}}},
+    {"name":"right bevel","from":[9.9,1.6,6.6],"to":[10.2,12,9.4],"faces":{"north":{"texture":"#body","uv":[0,0,16,16]},"south":{"texture":"#body","uv":[0,0,16,16]},"east":{"texture":"#body","uv":[0,0,16,16]},"west":{"texture":"#body","uv":[0,0,16,16]},"up":{"texture":"#body","uv":[0,0,16,16]},"down":{"texture":"#body","uv":[0,0,16,16]}}},
+    {"name":"lower cap","from":[6,1.1,6.2],"to":[10,1.7,9.8],"faces":{"north":{"texture":"#finish","uv":[0.1875,4.1875,3.8125,7.8125]},"south":{"texture":"#finish","uv":[0.1875,4.1875,3.8125,7.8125]},"east":{"texture":"#finish","uv":[0.1875,4.1875,3.8125,7.8125]},"west":{"texture":"#finish","uv":[0.1875,4.1875,3.8125,7.8125]},"up":{"texture":"#finish","uv":[0.1875,4.1875,3.8125,7.8125]},"down":{"texture":"#finish","uv":[0.1875,4.1875,3.8125,7.8125]}}},
+    {"name":"upper cap","from":[6,12.1,6.2],"to":[10,12.6,9.8],"faces":{"north":{"texture":"#finish","uv":[0.1875,4.1875,3.8125,7.8125]},"south":{"texture":"#finish","uv":[0.1875,4.1875,3.8125,7.8125]},"east":{"texture":"#finish","uv":[0.1875,4.1875,3.8125,7.8125]},"west":{"texture":"#finish","uv":[0.1875,4.1875,3.8125,7.8125]},"up":{"texture":"#finish","uv":[0.1875,4.1875,3.8125,7.8125]},"down":{"texture":"#finish","uv":[0.1875,4.1875,3.8125,7.8125]}}},
+    {"name":"mouthpiece base","from":[6.4,12.6,6.6],"to":[9.6,13.4,9.4],"faces":{"north":{"texture":"#finish","uv":[12.1875,0.1875,15.8125,3.8125]},"south":{"texture":"#finish","uv":[12.1875,0.1875,15.8125,3.8125]},"east":{"texture":"#finish","uv":[12.1875,0.1875,15.8125,3.8125]},"west":{"texture":"#finish","uv":[12.1875,0.1875,15.8125,3.8125]},"up":{"texture":"#finish","uv":[12.1875,0.1875,15.8125,3.8125]},"down":{"texture":"#finish","uv":[12.1875,0.1875,15.8125,3.8125]}}},
+    {"name":"mouthpiece","from":[6.8,13.4,6.95],"to":[9.2,15,9.05],"faces":{"north":{"texture":"#finish","uv":[12.1875,0.1875,15.8125,3.8125]},"south":{"texture":"#finish","uv":[12.1875,0.1875,15.8125,3.8125]},"east":{"texture":"#finish","uv":[12.1875,0.1875,15.8125,3.8125]},"west":{"texture":"#finish","uv":[12.1875,0.1875,15.8125,3.8125]},"up":{"texture":"#finish","uv":[12.1875,0.1875,15.8125,3.8125]},"down":{"texture":"#finish","uv":[12.1875,0.1875,15.8125,3.8125]}}},
+    {"name":"mouth opening","from":[7.15,15,7.45],"to":[8.85,15.04,8.55],"faces":{"north":{"texture":"#black","uv":[0,0,16,16]},"south":{"texture":"#black","uv":[0,0,16,16]},"east":{"texture":"#black","uv":[0,0,16,16]},"west":{"texture":"#black","uv":[0,0,16,16]},"up":{"texture":"#black","uv":[0,0,16,16]},"down":{"texture":"#black","uv":[0,0,16,16]}}},
+    {"name":"front inset","from":[6.5,2,6.18],"to":[9.5,11.8,6.25],"faces":{"north":{"texture":"#panel","uv":[0,0,16,16]},"south":{"texture":"#panel","uv":[0,0,16,16]},"east":{"texture":"#panel","uv":[0,0,16,16]},"west":{"texture":"#panel","uv":[0,0,16,16]},"up":{"texture":"#panel","uv":[0,0,16,16]},"down":{"texture":"#panel","uv":[0,0,16,16]}}},
+    {"name":"indicator bezel","from":[7.35,10.1,6.1],"to":[8.65,11.4,6.2],"faces":{"north":{"texture":"#metal","uv":[0,0,16,16]},"south":{"texture":"#metal","uv":[0,0,16,16]},"east":{"texture":"#metal","uv":[0,0,16,16]},"west":{"texture":"#metal","uv":[0,0,16,16]},"up":{"texture":"#metal","uv":[0,0,16,16]},"down":{"texture":"#metal","uv":[0,0,16,16]}}},
+    {"name":"indicator","from":[7.6,10.35,6.06],"to":[8.4,11.15,6.11],"faces":{"north":{"texture":"#light","uv":[0,0,16,16]},"south":{"texture":"#light","uv":[0,0,16,16]},"east":{"texture":"#light","uv":[0,0,16,16]},"west":{"texture":"#light","uv":[0,0,16,16]},"up":{"texture":"#light","uv":[0,0,16,16]},"down":{"texture":"#light","uv":[0,0,16,16]}}},
+    {"name":"vertical grip","from":[6.75,2.4,6.12],"to":[6.85,9.7,6.18],"faces":{"north":{"texture":"#metal","uv":[0,0,16,16]},"south":{"texture":"#metal","uv":[0,0,16,16]},"east":{"texture":"#metal","uv":[0,0,16,16]},"west":{"texture":"#metal","uv":[0,0,16,16]},"up":{"texture":"#metal","uv":[0,0,16,16]},"down":{"texture":"#metal","uv":[0,0,16,16]}}},
+    {"name":"vertical grip","from":[7.25,2.4,6.12],"to":[7.35,9.7,6.18],"faces":{"north":{"texture":"#metal","uv":[0,0,16,16]},"south":{"texture":"#metal","uv":[0,0,16,16]},"east":{"texture":"#metal","uv":[0,0,16,16]},"west":{"texture":"#metal","uv":[0,0,16,16]},"up":{"texture":"#metal","uv":[0,0,16,16]},"down":{"texture":"#metal","uv":[0,0,16,16]}}},
+    {"name":"vertical grip","from":[7.75,2.4,6.12],"to":[7.85,9.7,6.18],"faces":{"north":{"texture":"#metal","uv":[0,0,16,16]},"south":{"texture":"#metal","uv":[0,0,16,16]},"east":{"texture":"#metal","uv":[0,0,16,16]},"west":{"texture":"#metal","uv":[0,0,16,16]},"up":{"texture":"#metal","uv":[0,0,16,16]},"down":{"texture":"#metal","uv":[0,0,16,16]}}},
+    {"name":"vertical grip","from":[8.25,2.4,6.12],"to":[8.35,9.7,6.18],"faces":{"north":{"texture":"#metal","uv":[0,0,16,16]},"south":{"texture":"#metal","uv":[0,0,16,16]},"east":{"texture":"#metal","uv":[0,0,16,16]},"west":{"texture":"#metal","uv":[0,0,16,16]},"up":{"texture":"#metal","uv":[0,0,16,16]},"down":{"texture":"#metal","uv":[0,0,16,16]}}},
+    {"name":"vertical grip","from":[8.75,2.4,6.12],"to":[8.85,9.7,6.18],"faces":{"north":{"texture":"#metal","uv":[0,0,16,16]},"south":{"texture":"#metal","uv":[0,0,16,16]},"east":{"texture":"#metal","uv":[0,0,16,16]},"west":{"texture":"#metal","uv":[0,0,16,16]},"up":{"texture":"#metal","uv":[0,0,16,16]},"down":{"texture":"#metal","uv":[0,0,16,16]}}},
+    {"name":"vertical grip","from":[9.25,2.4,6.12],"to":[9.35,9.7,6.18],"faces":{"north":{"texture":"#metal","uv":[0,0,16,16]},"south":{"texture":"#metal","uv":[0,0,16,16]},"east":{"texture":"#metal","uv":[0,0,16,16]},"west":{"texture":"#metal","uv":[0,0,16,16]},"up":{"texture":"#metal","uv":[0,0,16,16]},"down":{"texture":"#metal","uv":[0,0,16,16]}}},
+    {"name":"Recessed end fastener","from":[6.844,1.265,7.86],"to":[7.104,1.31,8.14],"faces":{"down":{"texture":"#finish","uv":[8.1875,12.1875,11.8125,15.8125]}}},
+    {"name":"Recessed end fastener","from":[8.972,1.265,7.86],"to":[9.232,1.31,8.14],"faces":{"down":{"texture":"#finish","uv":[8.1875,12.1875,11.8125,15.8125]}}}
+  ]
+}

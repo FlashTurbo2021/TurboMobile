@@ -31,7 +31,7 @@ import java.nio.file.Path;
 import java.util.EnumMap;
 import java.util.UUID;
 
-/** Timing, animations and independent local skill records for handset tricks. */
+/** Timing, animations and independent local skill records for held-item tricks. */
 public final class PhoneTricks {
     private static final int[] LEVEL_XP = {0, 5, 12, 23, 37, 55, 77, 105};
     private static final int FALL_TICKS = 5;
@@ -96,32 +96,30 @@ public final class PhoneTricks {
         }
     }
 
-    private record Source(int slot, InteractionHand hand, boolean raised) {}
+    private enum ItemKind { PHONE, EMITTER }
+
+    private record Source(int slot, InteractionHand hand, boolean raised, ItemKind kind) {}
 
     private static final class Inspection {
         final ClientLevel world;
         final LocalPlayer player;
         final Source source;
         final ItemStack stack;
-        final boolean phone;
         final float startAngle, startSpeed;
         int elapsed, releaseTick = -1, settleTicks;
         float releaseAngle;
 
-        Inspection(Minecraft mc, Source source, boolean phone, float startAngle, float startSpeed) {
+        Inspection(Minecraft mc, Source source, float startAngle, float startSpeed) {
             world = mc.level;
             player = mc.player;
             this.source = source;
-            this.phone = phone;
             stack = player.getInventory().getItem(source.slot).copy();
             this.startAngle = startAngle;
             this.startSpeed = startSpeed;
         }
 
         boolean valid(Minecraft mc) {
-            return world == mc.level && player == mc.player && available(mc)
-                    && source.equals(phone ? source(mc) : propSource(mc))
-                    && (phone || !PhoneHandMode.raised() && !ClientSmoke.drawing())
+            return world == mc.level && player == mc.player && available(mc) && source.equals(source(mc))
                     && ItemStack.matches(stack, player.getInventory().getItem(source.slot));
         }
 
@@ -147,7 +145,7 @@ public final class PhoneTricks {
         Motion motion(float partialTick) {
             double time = Math.max(0, elapsed - 1 + (double) partialTick);
             float settle = releaseTick < 0 ? 0 : (float) Math.clamp((time - releaseTick) / settleTicks, 0, 1);
-            float grip = (phone ? 1 : ease((float) time / 5)) * (1 - ease(settle));
+            float grip = 1 - ease(settle);
             float roll = settle > 0 ? 360 - (360 - releaseAngle) * (1 - settle) * (1 - settle) : heldAngle(time);
             return new Motion(0, 0, 0, roll, 0, 0, grip);
         }
@@ -158,7 +156,7 @@ public final class PhoneTricks {
         final ClientLevel world;
         final LocalPlayer player;
         final Source source;
-        final ItemStack phone;
+        final ItemStack stack;
         final int level, duration, contact, target, window;
         int elapsed;
         boolean pressed, caught;
@@ -168,7 +166,7 @@ public final class PhoneTricks {
             this.world = mc.level;
             this.player = mc.player;
             this.source = source;
-            this.phone = player.getInventory().getItem(source.slot).copy();
+            this.stack = player.getInventory().getItem(source.slot).copy();
             this.level = level;
             duration = trick.duration(level);
             contact = trick == Trick.TOSS ? duration - TOSS_SETTLE_TICKS : duration;
@@ -178,7 +176,7 @@ public final class PhoneTricks {
 
         boolean valid(Minecraft mc) {
             return world == mc.level && player == mc.player && available(mc) && source.equals(source(mc))
-                    && ItemStack.matches(phone, player.getInventory().getItem(source.slot));
+                    && ItemStack.matches(stack, player.getInventory().getItem(source.slot));
         }
     }
 
@@ -187,7 +185,7 @@ public final class PhoneTricks {
             pose.translate((arm == HumanoidArm.LEFT ? 1 : -1) * .17f * grip, .11f * grip, 0);
         }
 
-        public void movePhone(PoseStack pose, HumanoidArm arm, float scale, boolean followsAvatarArm) {
+        public void moveItem(PoseStack pose, HumanoidArm arm, float scale, boolean followsAvatarArm) {
             shiftUp(pose, (rise - (followsAvatarArm ? handRise : 0)) * scale);
             pose.translate((arm == HumanoidArm.LEFT ? 1 : -1) * inward, 0, 0);
             pose.rotate(Axis.ZP.rotationDegrees((arm == HumanoidArm.LEFT ? 1 : -1) * roll));
@@ -220,7 +218,8 @@ public final class PhoneTricks {
     private static boolean available(Minecraft mc) {
         var player = mc.player;
         return mc.level != null && mc.gameMode != null && player != null && player.isAlive()
-                && !player.isSpectator() && !player.isUsingItem() && player.containerMenu == player.inventoryMenu
+                && !player.isSpectator() && !player.isUsingItem() && !ClientSmoke.drawing()
+                && player.containerMenu == player.inventoryMenu
                 && mc.gui.screen() == null && !PhoneWallMount.mounted() && !PhoneWorldPhoto.active()
                 && !PhoneHandDisplay.active() && PhoneClient.comms.state.phase().equals("idle");
     }
@@ -228,36 +227,33 @@ public final class PhoneTricks {
     private static Source source(Minecraft mc) {
         var heldPhone = PhoneHandMode.heldPhone();
         if (heldPhone != null) {
-            return heldPhone.stillHeld(mc) ? new Source(heldPhone.slot(), heldPhone.hand(), true) : null;
+            return heldPhone.stillHeld(mc) ? new Source(heldPhone.slot(), heldPhone.hand(), true, ItemKind.PHONE) : null;
         }
         var inventory = mc.player.getInventory();
         int main = inventory.getSelectedSlot();
         boolean raised = PhoneHandMode.raised();
-        if (PhoneHandMode.smartphone(inventory.getItem(main))) {
-            return new Source(main, raised ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, raised);
+        if (!raised) {
+            var held = heldSource(inventory, main, InteractionHand.MAIN_HAND);
+            return held != null ? held : heldSource(inventory, Inventory.SLOT_OFFHAND, InteractionHand.OFF_HAND);
         }
-        if (PhoneHandMode.smartphone(inventory.getItem(Inventory.SLOT_OFFHAND))) {
-            return new Source(Inventory.SLOT_OFFHAND, InteractionHand.OFF_HAND, raised);
-        }
-        if (raised) {
-            for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
-                if (PhoneHandMode.smartphone(inventory.getItem(i))) return new Source(i, InteractionHand.OFF_HAND, true);
+        for (int slot : new int[]{main, Inventory.SLOT_OFFHAND}) {
+            if (PhoneHandMode.smartphone(inventory.getItem(slot))) {
+                return new Source(slot, InteractionHand.OFF_HAND, true, ItemKind.PHONE);
             }
         }
-        return null;
-    }
-
-    private static Source propSource(Minecraft mc) {
-        var inventory = mc.player.getInventory();
-        int main = inventory.getSelectedSlot();
-        if (spinningProp(inventory.getItem(main))) return new Source(main, InteractionHand.MAIN_HAND, false);
-        if (spinningProp(inventory.getItem(Inventory.SLOT_OFFHAND))) {
-            return new Source(Inventory.SLOT_OFFHAND, InteractionHand.OFF_HAND, false);
+        for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
+            if (PhoneHandMode.smartphone(inventory.getItem(i))) return new Source(i, InteractionHand.OFF_HAND, true, ItemKind.PHONE);
         }
         return null;
     }
 
-    private static boolean spinningProp(ItemStack stack) {
+    private static Source heldSource(Inventory inventory, int slot, InteractionHand hand) {
+        var stack = inventory.getItem(slot);
+        if (PhoneHandMode.smartphone(stack)) return new Source(slot, hand, false, ItemKind.PHONE);
+        return isEmitter(stack) ? new Source(slot, hand, false, ItemKind.EMITTER) : null;
+    }
+
+    public static boolean isEmitter(ItemStack stack) {
         var device = ClientMod.device(stack);
         return device != null && device.model().kind().equals("emitter");
     }
@@ -283,7 +279,7 @@ public final class PhoneTricks {
                 && spinKey.isDown() && attempt.elapsed == SPIN_HOLD_TICKS) {
             float angle = spinAngle(attempt, attempt.elapsed - 1);
             float speed = spinAngle(attempt, attempt.elapsed) - angle;
-            inspection = new Inspection(mc, attempt.source, true, angle, speed);
+            inspection = new Inspection(mc, attempt.source, angle, speed);
             current = null;
             return;
         }
@@ -296,13 +292,6 @@ public final class PhoneTricks {
         if (!available(mc) || inspection != null) return;
         if (current == null) {
             var source = source(mc);
-            if (trick == Trick.SPIN && !PhoneHandMode.raised() && !ClientSmoke.drawing()) {
-                var prop = propSource(mc);
-                if (prop != null && (source == null || prop.hand == InteractionHand.MAIN_HAND)) {
-                    inspection = new Inspection(mc, prop, false, 0, 12);
-                    return;
-                }
-            }
             if (source != null) {
                 current = new Attempt(mc, trick, source, skill(mc, trick).level());
                 mc.gui.hud.setOverlayMessage(Component.empty(), false);
@@ -319,8 +308,7 @@ public final class PhoneTricks {
     public static boolean ignoresRepeat(int action, KeyEvent event) {
         if (action != InputConstants.REPEAT) return false;
         var client = Minecraft.getInstance();
-        return available(client) && (KEYS.get(Trick.SPIN).matches(event) && propSource(client) != null
-                || source(client) != null && KEYS.values().stream().anyMatch(key -> key.matches(event)));
+        return available(client) && source(client) != null && KEYS.values().stream().anyMatch(key -> key.matches(event));
     }
 
     static float chance(int level, int distance, int window) {
@@ -341,7 +329,7 @@ public final class PhoneTricks {
             mc.gui.hud.setOverlayMessage(Component.literal("Не удалось сохранить навык трюка"), false);
             return;
         }
-        String result = attempt.caught ? attempt.trick == Trick.TOSS ? "Поймано" : "Вращение остановлено" : "Телефон упал";
+        String result = attempt.caught ? attempt.trick == Trick.TOSS ? "Поймано" : "Вращение остановлено" : "Предмет упал";
         String level = before.level() == after.level() ? "" : " · Уровень " + after.level();
         int earned = after.xp - before.xp;
         mc.gui.hud.setOverlayMessage(Component.literal(result + (earned == 0 ? "" : " · +" + earned + " XP") + level), false);
@@ -361,7 +349,7 @@ public final class PhoneTricks {
                 }
             }
         }
-        return inventory.getItem(attempt.source.slot).getCount() < attempt.phone.getCount();
+        return inventory.getItem(attempt.source.slot).getCount() < attempt.stack.getCount();
     }
 
     static Skill skill(Minecraft mc, Trick trick) {
@@ -390,11 +378,20 @@ public final class PhoneTricks {
     private static Path path(UUID account) { return RelayClient.DIR.resolve("phone-tricks-" + account + ".json"); }
 
     public static Motion motion(Minecraft mc, boolean raised, InteractionHand hand, float partialTick) {
+        return motion(mc, raised, hand, ItemKind.PHONE, partialTick);
+    }
+
+    public static Motion emitterMotion(Minecraft mc, InteractionHand hand, float partialTick) {
+        return motion(mc, false, hand, ItemKind.EMITTER, partialTick);
+    }
+
+    private static Motion motion(Minecraft mc, boolean raised, InteractionHand hand, ItemKind kind, float partialTick) {
         var inspect = inspection;
-        if (inspect != null && inspect.phone && inspect.source.raised == raised && inspect.source.hand == hand
+        if (inspect != null && inspect.source.kind == kind && inspect.source.raised == raised && inspect.source.hand == hand
                 && inspect.valid(mc)) return inspect.motion(partialTick);
         var attempt = current;
-        if (attempt == null || !attempt.valid(mc) || attempt.source.raised != raised || attempt.source.hand != hand) return null;
+        if (attempt == null || attempt.source.kind != kind || attempt.source.raised != raised
+                || attempt.source.hand != hand || !attempt.valid(mc)) return null;
         float time = time(attempt, partialTick);
         if (attempt.trick == Trick.TOSS) return toss(attempt, time);
 
@@ -408,17 +405,6 @@ public final class PhoneTricks {
     private static float spinAngle(Attempt attempt, float time) {
         int rotations = 5 + (attempt.level - 1) / 2;
         return 360 * rotations * ease(time / attempt.duration);
-    }
-
-    public static void moveInspectedProp(Minecraft mc, InteractionHand hand, ItemStack stack,
-                                         PoseStack pose, float armSide, float partialTick) {
-        var inspect = inspection;
-        if (inspect == null || inspect.phone || inspect.source.hand != hand
-                || !ItemStack.matches(stack, inspect.stack) || !inspect.valid(mc)) return;
-        var motion = inspect.motion(partialTick);
-        pose.translate(-armSide * .15f * motion.grip(), .07f * motion.grip(), -.08f * motion.grip());
-        pose.rotate(Axis.ZP.rotationDegrees(armSide * motion.roll()));
-        pose.rotate(Axis.XP.rotationDegrees(18 * motion.grip() * (float) Math.sin(Math.toRadians(motion.roll()))));
     }
 
     private static Motion toss(Attempt attempt, float time) {
@@ -470,9 +456,9 @@ public final class PhoneTricks {
     public static AvatarMotion avatarMotion(Minecraft mc, float partialTick) {
         var attempt = current;
         var inspect = inspection;
-        var source = attempt != null ? attempt.source : inspect != null && inspect.phone ? inspect.source : null;
+        var source = attempt != null ? attempt.source : inspect != null ? inspect.source : null;
         if (source == null) return null;
-        var motion = motion(mc, source.raised, source.hand, partialTick);
+        var motion = motion(mc, source.raised, source.hand, source.kind, partialTick);
         return motion == null ? null : new AvatarMotion(source.hand, motion);
     }
 

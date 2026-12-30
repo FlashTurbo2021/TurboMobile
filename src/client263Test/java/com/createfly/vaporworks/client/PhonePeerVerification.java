@@ -44,7 +44,7 @@ final class PhonePeerVerification {
             placement(PhoneAccessories.Design.RESIN_MELON, PhoneAccessories.Face.POS_Z, 120, 159, 137, 0, PhoneAccessories.Paint.ORIGINAL),
             placement(PhoneAccessories.Design.GRIP_FLOWER, PhoneAccessories.Face.POS_Z, 128, 128, 137, 1, PhoneAccessories.Paint.BLUE),
             placement(PhoneAccessories.Design.CHARM_MELON_SLICE, PhoneAccessories.Face.POS_Y, 161, 190, 130, 1, PhoneAccessories.Paint.PEACH),
-            placement(PhoneAccessories.Design.VINYL_MELON_BLOCK, PhoneAccessories.Face.POS_Z, 161, 160, 137, 1, PhoneAccessories.Paint.ORIGINAL));
+            placement(PhoneAccessories.Design.FOIL_COMPASS, PhoneAccessories.Face.POS_Z, 161, 160, 137, 1, PhoneAccessories.Paint.FOREST));
 
     private static PhoneAccessories.Placement placement(PhoneAccessories.Design design, PhoneAccessories.Face face,
                                                          int x, int y, int z, int option, PhoneAccessories.Paint paint) {
@@ -94,7 +94,7 @@ final class PhonePeerVerification {
             require(ModRoster.toggleShowOthers() && !ModRoster.visible(id, OWNER), "viewer can hide other badges");
             require(ModRoster.toggleShowOthers() && ModRoster.visible(id, OWNER), "viewer can restore other badges");
             seen = true;
-            System.out.println("PEER CHECK: live wall viewfinder, flashlight, six melon designs, popsocket and the owner's Tab badge");
+            System.out.println("PEER CHECK: live wall viewfinder, flashlight, five melon designs, painted foil, popsocket and the owner's Tab badge");
         }
         if (!checkSeaBattle(false, id)) return false;
         return PhoneWallMount.mountedHandset(id) == null && !ModRoster.visible(id, OWNER);

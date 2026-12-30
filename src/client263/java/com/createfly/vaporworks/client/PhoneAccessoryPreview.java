@@ -22,7 +22,7 @@ final class PhoneAccessoryPreview {
     private static final Identifier THUMBNAILS = Identifier.fromNamespaceAndPath("vaporworks", "phone_accessory_thumbnails");
     private static final int THUMB = 64;
     private static final int ATLAS_COLUMNS = 8;
-    private static final int MAX_EDGE = 1664;
+    private static final int MAX_EDGE = 1920;
     private static final float PERSPECTIVE = .46f;
     private static final float CHARM_CLEARANCE = .34f;
     private static final Vector3f LIGHT = new Vector3f(-.51f, .58f, 1).normalize();
@@ -75,8 +75,8 @@ final class PhoneAccessoryPreview {
         this.width = Math.max(1, width);
         this.height = Math.max(1, height);
         float guiScale = Minecraft.getInstance().getWindow().getGuiScale();
-        float resolution = Math.min(guiScale * 1.15f, MAX_EDGE / (float) Math.max(this.width, this.height));
-        resolution = Math.min(resolution, (float) Math.sqrt(1_350_000.0 / (this.width * (double) this.height)));
+        float resolution = Math.min(guiScale * 1.40f, MAX_EDGE / (float) Math.max(this.width, this.height));
+        resolution = Math.min(resolution, (float) Math.sqrt(1_900_000.0 / (this.width * (double) this.height)));
         int w = Math.max(1, Math.round(this.width * resolution));
         int h = Math.max(1, Math.round(this.height * resolution));
         if (frame == null || w != frame.width || h != frame.height) {
@@ -301,22 +301,24 @@ final class PhoneAccessoryPreview {
             System.arraycopy(backdrop, 0, shell.pixels, 0, backdrop.length);
             return;
         }
-        int step = Math.max(8, shell.height / 12);
+        int step = Math.max(8, Math.round(fit / 16));
+        int pen = Math.max(1, shell.width / 540);
         for (int yy = 0; yy < shell.height; yy++) {
-            float dy = 1 - yy * 2f / shell.height;
+            float dy = (yy - .40f * shell.height) * 2 / shell.height;
             int row = yy * shell.width;
             for (int xx = 0; xx < shell.width; xx++) {
-                float dx = 1 - xx * 2f / shell.width;
-                float glow = Math.max(0, 1 - .65f * dx * dx - .75f * dy * dy);
-                boolean mark = (xx - shell.width / 2) % step == 0 && (yy - shell.height / 2) % step == 0;
-                int light = (int)(glow * 12) + (mark ? grid ? 27 : 12 : 0);
-                shell.pixels[row + xx] = 0xff000000 | (14 + light) << 16 | (20 + light) << 8 | (31 + light * 2);
+                float dx = (xx - .44f * shell.width) * 2 / shell.width;
+                float glow = Math.max(0, 1 - .60f * dx * dx - .56f * dy * dy);
+                boolean mark = grid && Math.floorMod(xx - shell.width / 2, step) < pen
+                        && Math.floorMod(yy - shell.height / 2, step) < pen;
+                int light = (int)(glow * glow * 22) + (mark ? 19 : 0);
+                shell.pixels[row + xx] = 0xff000000 | (19 + light) << 16 | (22 + light) << 8 | (30 + light);
             }
         }
         if (grid) {
             int middleX = shell.width / 2, middleY = shell.height / 2;
-            for (int i = 0; i < shell.width; i++) shell.pixels[middleY * shell.width + i] = 0xff2e465d;
-            for (int i = 0; i < shell.height; i++) shell.pixels[i * shell.width + middleX] = 0xff2e465d;
+            for (int i = 0; i < shell.width; i++) shell.pixels[middleY * shell.width + i] = 0xff455674;
+            for (int i = 0; i < shell.height; i++) shell.pixels[i * shell.width + middleX] = 0xff455674;
         }
         backdrop = shell.pixels.clone();
     }

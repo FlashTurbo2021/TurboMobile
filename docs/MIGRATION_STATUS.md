@@ -1733,3 +1733,49 @@ API. Резервная копия кода и базы реле сохране�
 HTTPS получил 2.2.69 для 26.3 и выбрал отдельную ссылку для каждой
 редакции. Для 1.21.11 лента возвращает выпуск 2.2.35. Резервная копия
 страниц и ленты хранится в `/var/backups/turbomobile-2.2.69.WG0txi`.
+
+## TurboMobile 2.2.70 — Fabric 26.3
+
+Mi 9T Pro задаёт масштаб предмета в хвате от третьего лица. Для
+раскрытых корпусов ширина учитывается отдельно. Геометрия и материалы
+обновлены у остальных телефонов, вэйпов, портативных компьютеров,
+бумбоксов, аккумуляторов и других моделей устройств. Габариты и
+расположение камер сверены с данными производителей. Для Duo использованы
+пропорции раскрытого корпуса Surface Duo 2 и сохранена пара круглых
+камер из дизайна TurboMobile.
+
+- [iPhone 18 Pro и Pro Max](https://www.apple.com/iphone-18-pro/specs/), [чертёж Pro Max](https://developer-mdn.apple.com/download/files/accessories/dimensional-drawings/iphone-18-pro-max.pdf#page=2), [iPhone 13](https://support.apple.com/en-us/111872)
+- [Galaxy Z Fold7](https://news.samsung.com/global/samsung-galaxy-z-fold7-raising-the-bar-for-smartphones), [Galaxy Z Flip6](https://images.samsung.com/is/content/samsung/assets/us/business/mobile/phones/galaxy-z-flip6/specs-pdf/B2B_Galaxy_Z_Flip6_Spec_Sheet.pdf#page=2), [Surface Duo 2](https://www.microsoft.com/content/dam/microsoft/final/en-ca/microsoft-product-and-services/surface/surface-duo/Ecoprofile_SurfaceDuo2.pdf#page=2)
+- [Pixel 10](https://store.google.com/us/product/pixel_10_specs?hl=en-US), [OnePlus 15](https://www.oneplus.com/us/oneplus-15/specs), [Xiaomi 17 Ultra](https://www.mi.com/global/product/xiaomi-17-ultra/specs/), [Find X8 Ultra](https://www.oppo.com/cn/smartphones/series-find-x/find-x8-ultra/specs/), [Honor Magic7 Pro](https://www.honor.com/cn/phones/honor-magic7-pro/spec/), [Mi 9T Pro](https://www.mi.com/es/mi-9-t-pro/specs/)
+
+Редактор использует графитовые панели и единый размер текста на кнопках.
+Каталог включает 56 дизайнов, фильтры по типу и 16 образцов цвета.
+Предпросмотр использует форму выбранного аксессуара. Координаты
+сохранённых креплений пересчитываются по размерам нового корпуса.
+F9 и F10 используют общие анимации и навыки у телефонов и вэйпов.
+Удержание F10 продолжает вращение до отпускания клавиши.
+
+Сборка прошла 65 892 проверки client-only, 2 146 проверок игр и 500
+карточных партий. На OpenGL с Simple Voice Chat проверены 85 состояний
+меню и 443 элемента управления. В игре проверены обе руки от третьего
+лица для всех 14 телефонов и 207 моделей вэйпов. Проверены габариты
+ноутбуков и планшетов, подписи и расположение кнопок при ширине GUI
+320 пикселей, выбор и окраска аксессуаров, камеры и крепления Duo в
+обоих положениях, движение брелков, подброс с промахом и непрерывное
+вращение. Снимки редактора и F5 просмотрены. Выпуск собран для 26.3.
+
+Авторский JAR прошёл тот же набор из 85 состояний меню на Vulkan.
+Обычный JAR с отдельно включённым авторским ZIP прошёл 85 состояний
+на OpenGL. Проверка подтвердила, что корпус Тамагочи загрузился из ZIP.
+В локальной сессии из двух клиентов отдельно проверена передача пяти
+арбузных дизайнов, окрашенных холо-стикера и попсокета, изображения со
+стены, фонарика и значка Tab. Оба клиента также расставили корабли и
+получили результат первого выстрела. Серверный процесс после выхода
+клиентов остановлен тестовым скриптом после тайм-аута сохранения мира.
+
+30 декабря 2026 года обе сборки, отдельный авторский ресурспак и
+снимки из игры опубликованы на [nefthelp.ru](https://nefthelp.ru/vaperworks.html#release).
+SHA-256 скачанных файлов совпали с файлами публикации. Клиентский
+`UpdateFeed` получил версию 2.2.70 по HTTPS с отдельными ссылками для
+обычной и авторской редакций. Резервная копия страниц и ленты хранится
+в `/var/backups/turbomobile-2.2.70.Mqa5Gw`.

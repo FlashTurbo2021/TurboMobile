@@ -94,7 +94,8 @@ final class TurboMobileFeatureVerification {
         ITEM_LAUNCHER, ITEM_FOLD, ITEM_SWING, ITEM_APP, ITEM_SWITCH, ITEM_OFFHAND, ITEM_RELEASE, WALL,
         PREVIEW, MOUNTED, WALL_SHUTTER, WALL_CAPTURE, WALL_ARM, WALL_VIDEO, WALL_STOP, WALL_FILE, WALL_REMOVED,
         TOSS, RAISED_TOSS_READY, RAISED_TOSS, TOSS_MISS, SPIN, TRICK_DROP, SPIN_HELD, SPIN_RELEASE,
-        FLIP_OPEN, FLIP_CLOSED, FLIP_REOPEN, PROP_INSPECT, PROP_RELEASE,
+        FLIP_OPEN, FLIP_CLOSED, FLIP_REOPEN, PROP_INSPECT, PROP_RELEASE, PROP_TOSS, PROP_MISS, PROP_DROP,
+        F5_MI, F5_PRO, PRO_EDITOR, F5_RETURN,
         FLASHLIGHT_OFF, FLASHLIGHT_ON, FLASHLIGHT_FLOOR_OFF, FLASHLIGHT_FLOOR_ON, FLASHLIGHT_COMPARE
     }
 
@@ -107,13 +108,14 @@ final class TurboMobileFeatureVerification {
                 + "manual Battleship setup and first shot, textured chess board and legal move, Klondike victory and undo, "
                 + "solo and friend courier controls, courier tap, lane swipes, jump, slide and a roof landing, "
                 + "offline orb arena, orbit, aim and release, chain bursts, solo swift, "
-                + "Tamagotchi shell button; rounded baked shells for all 14 phones, 35 catalog meshes, six melon designs, "
+                + "Tamagotchi shell button; baked shells and F5 sizes for all 14 phones and 207 props, "
+                + PhoneAccessories.Design.CATALOG.size() + " catalog meshes, six melon designs, "
                 + "phone and accessory paint, orbit, pan, zoom, fold, "
                 + "mesh placement preview, alignment, blocked overlap and glass, vanilla melon block and slice quads, "
                 + "filmed charm motion while walking, sprinting, jumping and landing, charm motion on folds and swings, "
                 + "main-hand launcher and app, offhand launcher, item switch and removal, "
                 + "quick tumbling same-hand toss with a timed catch, raised toss and a missed catch, "
-                + "fingertip spinner, held rotation past the timed limit, Flip screens in open and closed poses, released prop inspection, "
+                + "fingertip spinner, held rotation past the timed limit, Flip screens in open and closed poses, prop spinner, catch and drop, "
                 + "separate trick skill progress, "
                 + "clock island, Tab preferences, PNG markup and sharing screen, camera controls, "
                 + "both handheld poses, wall viewfinder, broad shutter targets, handheld and wall PNG/AVI, "
@@ -887,21 +889,97 @@ final class TurboMobileFeatureVerification {
                 next(Step.PROP_INSPECT);
             }
             case PROP_INSPECT -> {
-                if (ticks < 22) return false;
-                var pose = new PoseStack();
-                PhoneTricks.moveInspectedProp(client, InteractionHand.MAIN_HAND, inspectedProp, pose, 1, 1);
-                require(Math.abs(pose.last().pose().m30()) > .1f && Math.abs(pose.last().pose().m01()) > .05f,
-                        "the prop model changes position and orientation during inspection");
+                if (ticks < 110) return false;
+                var motion = PhoneTricks.emitterMotion(client, InteractionHand.MAIN_HAND, 1);
+                var previous = PhoneTricks.emitterMotion(client, InteractionHand.MAIN_HAND, 0);
+                require(motion != null && previous != null && motion.grip() == 1
+                        && Math.abs(net.minecraft.util.Mth.wrapDegrees(motion.roll() - previous.roll()) - 54) < .001f
+                        && motion.rise() == 0 && PhoneTricks.motion(client, false, InteractionHand.MAIN_HAND, 1) == null,
+                        "the prop uses the same sustained spinner speed and grip as the phone");
                 capture = "turbomobile-prop-inspect.png";
                 holdSpin(false);
                 next(Step.PROP_RELEASE);
             }
             case PROP_RELEASE -> {
                 if (ticks < 16) return false;
-                var pose = new PoseStack();
-                PhoneTricks.moveInspectedProp(client, InteractionHand.MAIN_HAND, inspectedProp, pose, 1, 1);
-                require(pose.last().pose().m30() == 0 && pose.last().pose().m01() == 0
+                require(PhoneTricks.emitterMotion(client, InteractionHand.MAIN_HAND, 1) == null
                         && ItemStack.matches(client.player.getMainHandItem(), inspectedProp), "the prop returns to its regular pose");
+                tossBefore = PhoneTricks.skill(client, PhoneTricks.Trick.TOSS);
+                clickTrick(PhoneTricks.Trick.TOSS);
+                next(Step.PROP_TOSS);
+            }
+            case PROP_TOSS -> {
+                var attempt = declared(PhoneTricks.class, "current").get(null);
+                if (attempt == null) {
+                    if (ticks < 2) return false;
+                    require(ItemStack.matches(client.player.getMainHandItem(), inspectedProp)
+                            && PhoneTricks.skill(client, PhoneTricks.Trick.TOSS).equals(tossBefore.completed(true)),
+                            "catching an emitter keeps the original item and trains the common toss skill");
+                    client.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+                    clickTrick(PhoneTricks.Trick.TOSS);
+                    next(Step.PROP_MISS);
+                    return false;
+                }
+                int elapsed = declared(attempt.getClass(), "elapsed").getInt(attempt);
+                int contact = declared(attempt.getClass(), "contact").getInt(attempt);
+                int target = declared(attempt.getClass(), "target").getInt(attempt);
+                if (elapsed == (PhoneTricks.TOSS_RELEASE_TICK + contact) / 2) {
+                    var motion = PhoneTricks.emitterMotion(client, InteractionHand.MAIN_HAND, 1);
+                    require(motion != null && motion.rise() - motion.handRise() > 1 && motion.tumble() > 115,
+                            "the emitter completes a vertical aerial tumble");
+                    verifyVerticalToss(motion);
+                    capture = "turbomobile-prop-toss.png";
+                }
+                if (elapsed == target - 1) clickTrick(PhoneTricks.Trick.TOSS);
+            }
+            case PROP_MISS -> {
+                var attempt = declared(PhoneTricks.class, "current").get(null);
+                if (attempt == null) {
+                    if (ticks < 2) return false;
+                    require(client.player.getMainHandItem().isEmpty()
+                            && PhoneTricks.skill(client, PhoneTricks.Trick.TOSS).equals(tossBefore.completed(true).completed(false)),
+                            "missing with an emitter drops the same inventory item");
+                    next(Step.PROP_DROP);
+                    return false;
+                }
+                if (ticks == 10) capture = "turbomobile-prop-f5.png";
+            }
+            case PROP_DROP -> {
+                if (!removeFixtureDrop(client, inspectedProp)) return false;
+                if (!client.gui.hud.isHidden()) client.gui.hud.toggle();
+                equipInspectionStack(client, new PhoneHandset(PhoneHandset.MI_9T, null, null).stack(PhoneHandset.MI_9T));
+                next(Step.F5_MI);
+            }
+            case F5_MI -> {
+                if (ticks < 10) return false;
+                capture = "turbomobile-f5-mi9t.png";
+                next(Step.F5_PRO);
+            }
+            case F5_PRO -> {
+                if (ticks == 1) equipInspectionStack(client, new PhoneHandset("handset_005", 0x7d3851, null).stack("handset_005"));
+                if (ticks < 10) return false;
+                capture = "turbomobile-f5-pro.png";
+                next(Step.PRO_EDITOR);
+            }
+            case PRO_EDITOR -> {
+                if (ticks == 1) {
+                    if (client.gui.hud.isHidden()) client.gui.hud.toggle();
+                    client.options.setCameraType(CameraType.FIRST_PERSON);
+                    var pro = new PhoneHandset("handset_005", 0x7d3851, null).stack("handset_005");
+                    pro.set(DataComponents.CUSTOM_NAME, Component.literal("handset_005"));
+                    equipInspectionStack(client, pro);
+                    PhoneAccessoryEditor.open(phone);
+                    require(client.gui.screen() instanceof PhoneAccessoryEditor, "opened the iPhone 18 Pro Max in the editor");
+                    var editor = (PhoneAccessoryEditor) client.gui.screen();
+                    pressEditor(editor, "Крышка");
+                    pressEditor(editor, "Стикеры");
+                }
+                if (ticks < 8) return false;
+                capture = "turbomobile-pro-editor.png";
+                next(Step.F5_RETURN);
+            }
+            case F5_RETURN -> {
+                client.gui.setScreen(null);
                 equipInspectionStack(client, trickHandset);
                 if (PhoneWallMount.lightOn()) PhoneWallMount.toggleLight();
                 prepareFlashlightWall(client);
@@ -1011,8 +1089,12 @@ final class TurboMobileFeatureVerification {
     }
 
     private boolean removeFixtureDrop(Minecraft client) {
+        return removeFixtureDrop(client, trickHandset);
+    }
+
+    private boolean removeFixtureDrop(Minecraft client, ItemStack stack) {
         var area = client.player.getBoundingBox().inflate(5);
-        var dropped = trickHandset.copy();
+        var dropped = stack.copy();
         if (client.level.getEntitiesOfClass(ItemEntity.class, area,
                 item -> ItemStack.matches(item.getItem(), dropped)).isEmpty()) return false;
         var server = client.getSingleplayerServer();
@@ -1029,7 +1111,7 @@ final class TurboMobileFeatureVerification {
         pose.scale(.31f, .31f, .31f);
         var matrix = pose.last().pose();
         float y = matrix.m31();
-        motion.movePhone(pose, HumanoidArm.RIGHT, .31f, false);
+        motion.moveItem(pose, HumanoidArm.RIGHT, .31f, false);
         require(matrix.m30() == .54f && matrix.m32() == -.8f && Math.abs(matrix.m31() - y - motion.rise() * .31f) < .001f,
                 "the tilted handset's toss moves along the view's vertical axis");
     }
@@ -1143,6 +1225,22 @@ final class TurboMobileFeatureVerification {
             var shell = PhoneAccessoryModel.load(model, new PhoneHandset(model, null, null));
             require(shell.surfaces().stream().map(PhoneAccessoryModel.Surface::normal)
                     .anyMatch(n -> Math.abs(n.x) > .12f && Math.abs(n.y) > .12f), "rounded edges are baked for " + model);
+            verifyHandheldSize(client, new PhoneHandset(model, null, null).stack(model), .49);
+            verifyHandheldSize(client, new PhoneHandset(model, bodyColor, caseColor).stack(model), .50);
+            if (PhoneHandMode.foldable(model)) {
+                verifyHandheldSize(client, new PhoneHandset(model, bodyColor, null).stack(model + "_open"), .48);
+            }
+        }
+        for (var entry : Catalog.MODELS) {
+            if (!entry.kind().equals("emitter")) continue;
+            var prop = new ItemStack(Items.IRON_INGOT);
+            prop.set(DataComponents.CUSTOM_NAME, Component.literal(entry.id()));
+            verifyHandheldSize(client, prop, .39);
+        }
+        for (var profile : com.createfly.vaporworks.clientonly.LaptopDevices.profiles()) {
+            var portable = new ItemStack(Items.IRON_INGOT);
+            portable.set(DataComponents.CUSTOM_NAME, Component.literal(profile.label()));
+            verifyHandheldSize(client, portable, .58);
         }
         var vanillaBlock = PhoneAccessoryModel.itemSurfaces(PhoneAccessories.VanillaItem.MELON);
         var vanillaSlice = PhoneAccessoryModel.itemSurfaces(PhoneAccessories.VanillaItem.SLICE);
@@ -1154,14 +1252,20 @@ final class TurboMobileFeatureVerification {
                                 .anyMatch(pixel -> (pixel >>> 24) == 0)),
                 "slice sticker and charm use the vanilla melon slice with a transparent silhouette");
 
-        int fullHeight = editor.height;
-        editor.resize(editor.width, Math.min(fullHeight, 260));
+        int fullHeight = editor.height, fullWidth = editor.width;
+        editor.resize(320, Math.min(fullHeight, 260));
+        verifyEditorControls(client, editor);
         var compact = catalog(editor);
-        require(compact.children().size() == 35, "all designs are available in the catalog");
+        require(compact.children().size() == PhoneAccessories.Design.CATALOG.size(), "all designs are available in the catalog");
         require(compact.maxScrollAmount() > 0 && editor.mouseScrolled(compact.getX() + 6, compact.getY() + 6, 0, -2)
                 && compact.scrollAmount() > 0, "wheel scrolls the clipped accessory catalog");
         compact.setScrollAmount(0);
-        editor.resize(editor.width, fullHeight);
+        editor.resize(fullWidth, fullHeight);
+        verifyEditorControls(client, editor);
+        pressEditor(editor, "Брелки");
+        require(catalog(editor).children().size() == PhoneAccessories.Design.CATALOG.stream()
+                .filter(design -> design.style == PhoneAccessories.Style.CHARM).count(), "charm filter shows only charms");
+        pressEditor(editor, "Все");
         pressEditor(editor, "Экран");
         for (var style : PhoneAccessories.Style.values()) {
             chooseAccessory(editor, style);
@@ -1170,6 +1274,19 @@ final class TurboMobileFeatureVerification {
         }
 
         pressEditor(editor, "Крышка");
+        pressEditor(editor, "Стикеры");
+        chooseAccessory(editor, PhoneAccessories.Design.FOIL_COMPASS);
+        pressEditor(editor, "Хвойный");
+        clickViewport(editor, viewport.screenPoint(origin));
+        var painted = PhoneAccessoryStore.local(accessoryProfile);
+        require(painted.size() == 1 && painted.getFirst().design() == PhoneAccessories.Design.FOIL_COMPASS
+                && painted.getFirst().paint() == PhoneAccessories.Paint.FOREST, "filtered new foil design keeps the chosen pigment");
+        editor.resize(320, Math.min(fullHeight, 240));
+        verifyEditorControls(client, editor);
+        editor.resize(fullWidth, fullHeight);
+        pressEditor(editor, "Удалить");
+        pressEditor(editor, "Все");
+        require(PhoneAccessoryStore.local(accessoryProfile).isEmpty(), "new tinted foil can be removed");
         var center = viewport.screenPoint(origin);
         require(editor.mouseScrolled(center.x, center.y, 0, 2) && viewport.zoomPercent() > 100, "wheel zooms around the pointer");
         int left = InputConstants.MOUSE_BUTTON_LEFT, right = InputConstants.MOUSE_BUTTON_RIGHT;
@@ -1208,7 +1325,8 @@ final class TurboMobileFeatureVerification {
         pressEditor(editor, "Раскрыть упор");
         pressEditor(editor, "Розовый");
         var socket = PhoneAccessoryStore.local(accessoryProfile).getLast();
-        require(Math.abs(socket.x() - 128) <= 1 && Math.abs(socket.y() - 128) <= 1
+        var caseCenter = ((PhoneAccessoryModel) modelField.get(editor)).center();
+        require(Math.abs(socket.point().x - caseCenter.x) <= .0053f && Math.abs(socket.point().y - caseCenter.y) <= .0053f
                         && socket.option() == 1 && socket.paint() == PhoneAccessories.Paint.PINK,
                 "popsocket centered, expanded and recolored");
 
@@ -1237,9 +1355,10 @@ final class TurboMobileFeatureVerification {
         profile.setAccessible(true);
         float closedSize = ((PhoneAccessoryModel) modelField.get(editor)).fitSize();
         pressEditor(editor, "Разложить");
+        float openSize = ((PhoneAccessoryModel) modelField.get(editor)).fitSize();
         require(profile.get(editor).equals(accessoryProfile + "_open")
-                        && ((PhoneAccessoryModel) modelField.get(editor)).fitSize() > closedSize * 1.3,
-                "unfolded the actual Duo model");
+                        && Math.abs(openSize / closedSize - 184.5f / 145.2f) < .035f,
+                "unfolded the Duo to the calibrated width");
         var openCharms = PhoneAccessoryStore.local(accessoryProfile + "_open");
         require(openCharms.stream().map(PhoneAccessories.Placement::design).toList().equals(List.of(
                 PhoneAccessories.Design.CHARM_MELON_BLOCK, PhoneAccessories.Design.CHARM_MELON_SLICE)),
@@ -1263,6 +1382,39 @@ final class TurboMobileFeatureVerification {
         return model.surfaces().stream().anyMatch(surface -> (surface.quad().color() & 0xffffff) == rgb);
     }
 
+    private static void verifyEditorControls(Minecraft client, PhoneAccessoryEditor editor) {
+        var buttons = editor.children().stream().filter(Button.class::isInstance)
+                .map(Button.class::cast).filter(button -> button.visible && button.getHeight() >= 13).toList();
+        for (int i = 0; i < buttons.size(); i++) {
+            var button = buttons.get(i);
+            String label = button.getMessage().getString();
+            require(PhoneTypography.controlWidth(client.font, label) <= button.getWidth() - 4,
+                    "editor label fits at " + editor.width + " GUI pixels: " + label);
+            require(button.getX() >= 0 && button.getX() + button.getWidth() <= editor.width
+                            && button.getY() >= 0 && button.getY() + button.getHeight() <= editor.height,
+                    "editor button stays inside the screen: " + label);
+            for (var other : buttons.subList(0, i)) {
+                boolean overlap = button.getX() < other.getX() + other.getWidth()
+                        && other.getX() < button.getX() + button.getWidth()
+                        && button.getY() < other.getY() + other.getHeight()
+                        && other.getY() < button.getY() + button.getHeight();
+                require(!overlap, "editor controls are separated: " + label + " / " + other.getMessage().getString());
+            }
+        }
+    }
+
+    private static void verifyHandheldSize(Minecraft client, ItemStack stack, double maximum) {
+        var state = new net.minecraft.client.renderer.item.ItemStackRenderState();
+        for (var hand : List.of(net.minecraft.world.item.ItemDisplayContext.THIRD_PERSON_LEFT_HAND,
+                net.minecraft.world.item.ItemDisplayContext.THIRD_PERSON_RIGHT_HAND)) {
+            client.getItemModelResolver().updateForTopItem(state, stack, hand, client.level, client.player, 0);
+            var bounds = state.getModelBoundingBox();
+            double span = Math.max(bounds.getXsize(), Math.max(bounds.getYsize(), bounds.getZsize()));
+            require(!state.isEmpty() && span > .15 && span <= maximum,
+                    "hand-sized baked " + hand + " model for " + stack.getHoverName().getString() + " (" + span + ")");
+        }
+    }
+
     private static ObjectSelectionList<?> catalog(PhoneAccessoryEditor editor) {
         return editor.children().stream().filter(ObjectSelectionList.class::isInstance)
                 .map(item -> (ObjectSelectionList<?>)item).findFirst().orElseThrow();
@@ -1277,7 +1429,7 @@ final class TurboMobileFeatureVerification {
         for (int i = 0; i < list.children().size(); i++) {
             var card = (ObjectSelectionList.Entry<?>)list.children().get(i);
             if (!card.getNarration().getString().startsWith(design.label + ".")) continue;
-            list.setScrollAmount(Math.min(i * 37, list.maxScrollAmount()));
+            list.setScrollAmount(Math.min(i * PhoneAccessoryEditor.CATALOG_ROW, list.maxScrollAmount()));
             var point = new Vector3f(card.getX() + 12, card.getY() + 16, 0);
             require(editor.mouseClicked(mouse(point, InputConstants.MOUSE_BUTTON_LEFT), false), "catalog selected " + design);
             editor.mouseReleased(mouse(point, InputConstants.MOUSE_BUTTON_LEFT));

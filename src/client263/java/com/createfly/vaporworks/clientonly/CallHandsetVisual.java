@@ -6,6 +6,7 @@ import com.createfly.vaporworks.client.PhoneCallView;
 import com.createfly.vaporworks.client.PhoneHandDisplay;
 import com.createfly.vaporworks.client.PhoneHandMode;
 import com.createfly.vaporworks.client.PhoneHandset;
+import com.createfly.vaporworks.client.PhoneModelDimensions;
 import com.createfly.vaporworks.client.PhoneTricks;
 import com.createfly.vaporworks.client.PhoneWorldPhoto;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -19,6 +20,7 @@ import net.minecraft.network.chat.FontDescription;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -63,6 +65,13 @@ public final class CallHandsetVisual {
     }
 
     private static Screen screen(String model, boolean unfolded) {
+        Screen stock = stockScreen(model, unfolded);
+        var scale = PhoneModelDimensions.of(model, unfolded);
+        return new Screen(scale.x(stock.left), scale.y(stock.bottom), scale.x(stock.right), scale.y(stock.top),
+                scale.z(stock.depth), stock.corner * Math.min(scale.xFactor(), scale.yFactor()));
+    }
+
+    private static Screen stockScreen(String model, boolean unfolded) {
         if (PhoneHandMode.openByDefault(model)) {
             return unfolded ? new Screen(4.1f, .43f, 11.9f, 15.57f, 7.30f, .72f)
                     : new Screen(4.27f, 5.76f, 11.73f, 11.63f, 6.09f, .67f);
@@ -131,7 +140,8 @@ public final class CallHandsetVisual {
     }
     private static final float SCREEN_LEFT = -.415f, SCREEN_RIGHT = .415f;
     private static final float SCREEN_BOTTOM = -.754f, SCREEN_TOP = .787f;
-    public static final float AVATAR_HANDSET_SCALE = .23f;
+    public static final float AVATAR_HANDSET_SCALE = .18f;
+    private static final PhoneAccessoryRender.Visual EMPTY_ACCESSORIES = new PhoneAccessoryRender.Visual(java.util.List.of());
 
     private CallHandsetVisual() {}
 
@@ -292,17 +302,19 @@ public final class CallHandsetVisual {
         boolean notch = model.equals("handset_013");
         boolean island = model.equals("handset_001") || model.equals("handset_004") || model.equals("handset_005");
         boolean duoCover = model.equals(DUO);
-        float width = notch ? .24f : island ? .169f : .053f;
+        float width = notch ? .24f : island ? .126f : .053f;
         float y = notch ? .786f : duoCover ? .665f : .763f;
         float x = duoCover ? .323f : 0;
         if (duoCover) {
             tile(pose, out, SHELL, 0xff040609, x, y, .031f, .010f, .009f);
             tile(pose, out, SHELL, 0xff040609, x, y - .010f, width, .023f, .009f);
             tile(pose, out, SHELL, 0xff040609, x, y - .033f, .031f, .010f, .009f);
+        } else if (island) {
+            roundedPanel(pose, out, SHELL, 0xff040609, x, y - .017f, width / 2, .017f, .016f, pixelAspect(screen(model, false)), .009f);
         } else {
             tile(pose, out, SHELL, 0xff040609, x, y, width, .043f, .009f);
         }
-        tile(pose, out, SHELL, 0xff253750, x + (island || notch ? .035f : 0), y - .013f, .019f, .017f, .010f);
+        tile(pose, out, SHELL, 0xff253750, x + (island ? .033f : notch ? .050f : 0), y - .010f, .015f, .014f, .010f);
     }
 
     private static void tile(PoseStack pose, SubmitNodeCollector out, Identifier texture, int color,
@@ -344,9 +356,55 @@ public final class CallHandsetVisual {
         if (motion != null) {
             pose.translate(0, -.26f * motion.grip(), 0);
             submitGripFingers(pose, out, light, skin, arm, handset, unfolded, motion.grip());
-            motion.movePhone(pose, arm, AVATAR_HANDSET_SCALE, true);
+            motion.moveItem(pose, arm, AVATAR_HANDSET_SCALE, true);
         }
         shell(pose, out, light, handset == null ? PhoneHandset.DEFAULT : handset, extension, unfolded, accessories);
+    }
+
+    public static float positionEmitter(PoseStack pose, HumanoidArm arm) {
+        return positionHandset(pose, arm, PhoneHandset.DEFAULT, false, true, EMPTY_ACCESSORIES);
+    }
+
+    public static ItemStackRenderState emitterModel(ItemStack stack) {
+        var client = Minecraft.getInstance();
+        var model = new ItemStackRenderState();
+        client.getItemModelResolver().updateForTopItem(model, stack, ItemDisplayContext.NONE, client.level, client.player, 0);
+        return model;
+    }
+
+    public static void positionEmitterArm(PoseStack pose, HumanoidArm arm, ItemStackRenderState model,
+                                         float scale, float grip, float wrist) {
+        var bounds = model.getModelBoundingBox();
+        float side = arm == HumanoidArm.LEFT ? 1 : -1;
+        float edge = (float) -(side > 0 ? bounds.maxX : bounds.minX) * MODEL_SCALE;
+        float bottom = (float) bounds.minY * MODEL_SCALE + .16f;
+        positionArm(pose, side, scale, grip, wrist, edge, bottom);
+    }
+
+    public static void submitEmitter(PoseStack pose, SubmitNodeCollector out, int light, HumanoidArm arm,
+                                     ItemStackRenderState model, PhoneTricks.Motion motion, Identifier skin,
+                                     float scale, boolean followsAvatarArm) {
+        if (motion != null) {
+            var bounds = model.getModelBoundingBox();
+            submitGripFingers(pose, out, light, skin, arm, motion.grip(),
+                    (float) -bounds.minZ * MODEL_SCALE, (float) -bounds.maxZ * MODEL_SCALE);
+            motion.moveItem(pose, arm, scale, followsAvatarArm);
+        }
+        pose.scale(MODEL_SCALE, MODEL_SCALE, MODEL_SCALE);
+        pose.rotate(Axis.YP.rotationDegrees(180));
+        model.submit(pose, out, light, OverlayTexture.NO_OVERLAY, 0);
+    }
+
+    public static void submitEmitterInHand(PoseStack pose, SubmitNodeCollector out, int light, HumanoidArm arm,
+                                           ItemStack stack, PhoneTricks.Motion motion, Identifier skin) {
+        float side = arm == HumanoidArm.LEFT ? 1 : -1;
+        pose.translate(side * .025f, .52f, -.10f);
+        pose.rotate(Axis.XP.rotationDegrees(66));
+        pose.rotate(Axis.YP.rotationDegrees(side * 12));
+        pose.rotate(Axis.ZP.rotationDegrees(180));
+        pose.scale(AVATAR_HANDSET_SCALE, AVATAR_HANDSET_SCALE, AVATAR_HANDSET_SCALE);
+        pose.translate(0, .52f - .26f * motion.grip(), 0);
+        submitEmitter(pose, out, light, arm, emitterModel(stack), motion, skin, AVATAR_HANDSET_SCALE, true);
     }
 
     private static void moveWithHinge(PoseStack pose, PhoneHandset handset, float side, float speed) {
@@ -550,6 +608,11 @@ public final class CallHandsetVisual {
         float side = arm == HumanoidArm.LEFT ? 1 : -1;
         float edge = (8 - (arm == HumanoidArm.LEFT ? face.right : face.left)) * MODEL_SCALE / 16;
         float bottom = (face.bottom - 8) * MODEL_SCALE / 16 + .07f;
+        positionArm(pose, side, scale, grip, wrist, edge, bottom);
+    }
+
+    private static void positionArm(PoseStack pose, float side, float scale, float grip, float wrist,
+                                    float edge, float bottom) {
         pose.translate(Mth.lerp(grip, edge + side * .025f, -side * .26f), Mth.lerp(grip, bottom, -.29f), -.24f);
         if (wrist != 0) pose.rotate(Axis.XP.rotationDegrees(wrist));
         pose.scale(1 / scale, 1 / scale, 1 / scale);
@@ -560,19 +623,25 @@ public final class CallHandsetVisual {
 
     public static void submitGripFingers(PoseStack pose, SubmitNodeCollector out, int light, Identifier skin,
                                          HumanoidArm arm, PhoneHandset handset, boolean unfolded, float grip) {
+        float glass = (8 - screen(handset.model(), unfolded).depth) * MODEL_SCALE / 16;
+        float rear = PhoneModelDimensions.of(handset.model(), unfolded).rear();
+        submitGripFingers(pose, out, light, skin, arm, grip, glass, (8 - rear) * MODEL_SCALE / 16);
+    }
+
+    private static void submitGripFingers(PoseStack pose, SubmitNodeCollector out, int light, Identifier skin,
+                                          HumanoidArm arm, float grip, float front, float back) {
         if (grip <= 0) return;
         float side = arm == HumanoidArm.LEFT ? 1 : -1;
-        float glass = (8 - screen(handset.model(), unfolded).depth) * MODEL_SCALE / 16;
         float loosen = (1 - grip) * .16f;
         var type = RenderTypes.entityCutout(skin);
         var cube = arm == HumanoidArm.LEFT ? LEFT_FINGER : RIGHT_FINGER;
         // The finger tips hold either side of the screen's spin axis.
-        var knuckle = new Vector3f(-side * .20f, -.14f, glass + .084f);
+        var knuckle = new Vector3f(-side * .20f, -.14f, front + .084f);
         finger(pose, out, type, cube, light, new Vector3f(-side * .34f, -.37f, -.10f), knuckle, .115f * grip);
-        finger(pose, out, type, cube, light, knuckle, new Vector3f(0, -.016f, glass + .038f + loosen), .092f * grip);
-        var index = new Vector3f(-side * .12f, -.15f, -.19f);
+        finger(pose, out, type, cube, light, knuckle, new Vector3f(0, -.016f, front + .038f + loosen), .092f * grip);
+        var index = new Vector3f(-side * .12f, -.15f, back - .045f);
         finger(pose, out, type, cube, light, new Vector3f(-side * .27f, -.33f, -.24f), index, .108f * grip);
-        finger(pose, out, type, cube, light, index, new Vector3f(0, -.015f, -.145f - loosen), .085f * grip);
+        finger(pose, out, type, cube, light, index, new Vector3f(0, -.015f, back - loosen), .085f * grip);
     }
 
     private static ModelPart.Cube fingerCube(int u, int v) {

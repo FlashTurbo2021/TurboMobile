@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 
 public final class PhoneAccessoryStore {
+    private static final int GEOMETRY_VERSION = 2;
     private static Path file;
     private static JsonObject designs = new JsonObject();
     private static final Map<String, List<PhoneAccessories.Placement>> FOLD_LAYOUTS = new HashMap<>();
@@ -113,6 +114,24 @@ public final class PhoneAccessoryStore {
         } catch (IOException | RuntimeException error) {
             ClientMod.LOG.warn("Cannot load phone accessories", error);
         }
+        migrateGeometry();
+    }
+
+    private static void migrateGeometry() {
+        var version = designs.get("geometry");
+        if (version != null && version.isJsonPrimitive() && version.getAsJsonPrimitive().isNumber()
+                && version.getAsInt() >= GEOMETRY_VERSION) return;
+        for (String profile : designs.keySet()) {
+            if (!supported(profile)) continue;
+            var scale = PhoneModelDimensions.of(profile);
+            var placements = saved(profile).stream()
+                    .map(entry -> PhoneAccessories.Placement.at(entry.design(), entry.face(),
+                            entry.point().mul(scale.xFactor(), scale.yFactor(), scale.zFactor()),
+                            entry.option(), entry.paint()))
+                    .toList();
+            designs.addProperty(profile, PhoneAccessories.encode(placements));
+        }
+        designs.addProperty("geometry", GEOMETRY_VERSION);
     }
 
     private PhoneAccessoryStore() {}

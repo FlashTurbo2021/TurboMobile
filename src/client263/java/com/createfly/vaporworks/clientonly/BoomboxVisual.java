@@ -26,7 +26,7 @@ public final class BoomboxVisual {
   pose.pushPose();
   switch(context){
    case GROUND->{pose.translate(0,2/16f,0);pose.scale(.6f,.6f,.6f);}
-   case THIRD_PERSON_LEFT_HAND,THIRD_PERSON_RIGHT_HAND->{pose.translate(0,-3/16f,1/16f);pose.scale(.75f,.75f,.75f);}
+   case THIRD_PERSON_LEFT_HAND,THIRD_PERSON_RIGHT_HAND->{pose.translate(0,-3/16f,1/16f);pose.scale(.58f,.58f,.58f);}
    case FIRST_PERSON_LEFT_HAND,FIRST_PERSON_RIGHT_HAND->{pose.translate(0,-1/16f,0);pose.rotate(com.mojang.math.Axis.YP.rotationDegrees(context==ItemDisplayContext.FIRST_PERSON_LEFT_HAND?185:175));pose.scale(.8f,.8f,.8f);}
    default->{}
   }

@@ -54,7 +54,7 @@ public final class PhoneMenuVerification implements ClientModInitializer {
                 if (done) return;
                 try {
                     if (peers.tick(client)) finish(client, "PASS: two clients, signed MAX relay, mounted camera, "
-                            + "flashlight, six melon designs and a painted popsocket, independent Tab badge preferences, "
+                            + "flashlight, five melon designs, painted foil and popsocket, independent Tab badge preferences, "
                             + "manual Battleship fleets and the first hit\n");
                 } catch (Throwable error) {
                     error.printStackTrace();

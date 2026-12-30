@@ -10,13 +10,25 @@
         ],
         "model": {
           "type": "minecraft:model",
-          "model": "vaporworks:item/portable/old_laptop_left_hand"
+          "model": "vaporworks:item/portable/old_laptop_left_hand",
+          "tints": [
+            {
+              "type": "minecraft:constant",
+              "value": 11184552
+            }
+          ]
         }
       }
     ],
     "fallback": {
       "type": "minecraft:model",
-      "model": "vaporworks:item/portable/old_laptop"
+      "model": "vaporworks:item/portable/old_laptop",
+      "tints": [
+        {
+          "type": "minecraft:constant",
+          "value": 11184552
+        }
+      ]
     }
   }
 }

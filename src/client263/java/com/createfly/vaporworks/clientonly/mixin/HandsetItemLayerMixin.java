@@ -2,6 +2,7 @@ package com.createfly.vaporworks.clientonly.mixin;
 
 import com.createfly.vaporworks.client.PhoneCallView;
 import com.createfly.vaporworks.client.PhoneHandMode;
+import com.createfly.vaporworks.client.PhoneTricks;
 import com.createfly.vaporworks.client.PhoneWallMount;
 import com.createfly.vaporworks.clientonly.CallHandsetVisual;
 import com.createfly.vaporworks.clientonly.HandsetAvatarState;
@@ -45,13 +46,17 @@ abstract class HandsetItemLayerMixin extends ItemInHandLayer<AvatarRenderState, 
         if (hand == null) {
             if (motion != null) {
                 var model = PhoneCallView.itemHandset(stack);
-                if (model != null) {
+                boolean emitter = model == null && PhoneTricks.isEmitter(stack);
+                if (model != null || emitter) {
                     pose.pushPose();
                     getParentModel().translateToHand(state, arm, pose);
-                    boolean unfolded = PhoneHandMode.openByDefault(model.model());
-                    var accessories = PhoneAccessoryRender.handset(Minecraft.getInstance().player, model, unfolded);
-                    CallHandsetVisual.submitInHand(pose, collector, light, arm, model, 0, unfolded, accessories, motion,
-                            state.skin.body().texturePath());
+                    var skin = state.skin.body().texturePath();
+                    if (emitter) CallHandsetVisual.submitEmitterInHand(pose, collector, light, arm, stack, motion, skin);
+                    else {
+                        boolean unfolded = PhoneHandMode.openByDefault(model.model());
+                        var accessories = PhoneAccessoryRender.handset(Minecraft.getInstance().player, model, unfolded);
+                        CallHandsetVisual.submitInHand(pose, collector, light, arm, model, 0, unfolded, accessories, motion, skin);
+                    }
                     pose.popPose();
                     ci.cancel();
                 }

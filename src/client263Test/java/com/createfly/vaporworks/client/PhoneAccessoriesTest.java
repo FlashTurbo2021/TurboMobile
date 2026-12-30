@@ -38,7 +38,7 @@ public final class PhoneAccessoriesTest {
                 "an older local or relayed design loses screen stickers and keeps rear placements");
 
         for (var design : PhoneAccessories.Design.CATALOG) {
-            var paint = design.style.paintable() ? PhoneAccessories.Paint.PINK : PhoneAccessories.Paint.ORIGINAL;
+            var paint = design.paintable() ? PhoneAccessories.Paint.FOREST : PhoneAccessories.Paint.ORIGINAL;
             var entry = PhoneAccessories.Placement.at(design, rear, new Vector3f(), 0, paint);
             String saved = PhoneAccessories.encode(List.of(entry));
             require(PhoneAccessories.decode(saved).equals(List.of(entry)), "load variant and paint for " + design);
