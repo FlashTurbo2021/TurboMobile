@@ -6,6 +6,7 @@ import net.minecraft.client.model.geom.builders.UVPair;
 import net.minecraft.client.renderer.block.dispatch.ModelState;
 import net.minecraft.client.resources.model.ModelBaker;
 import net.minecraft.client.resources.model.ModelDebugName;
+import net.minecraft.client.resources.model.cuboid.CuboidFace;
 import net.minecraft.client.resources.model.cuboid.CuboidModel;
 import net.minecraft.client.resources.model.cuboid.CuboidModelElement;
 import net.minecraft.client.resources.model.cuboid.UnbakedCuboidGeometry;
@@ -46,19 +47,22 @@ final class HandsetShellGeometry {
         var remainder = new ArrayList<>(original.elements());
         var details = new ArrayList<CuboidModelElement>();
         var result = new QuadCollection.Builder();
+        boolean authored = remainder.stream().anyMatch(HandsetShellGeometry::authoredOutline);
         while (!remainder.isEmpty()) {
             var group = rows(remainder);
             var first = group.getFirst();
-            if (group.size() >= 3 || group.size() == 1 && roundCameraPlate(first)) {
+            if (group.size() >= 3 || !authored && group.size() == 1 && roundCameraPlate(first)) {
                 var middle = group.stream().max(Comparator.comparingDouble(e -> e.to().x() - e.from().x())).orElseThrow();
                 var last = group.getLast();
                 var textures = new EnumMap<>(middle.faces());
                 if (group.size() > 1) {
-                    // Legacy lens slices omit internal caps and keep only the top or bottom face they expose.
                     textures.remove(Direction.DOWN);
                     textures.remove(Direction.UP);
                     if (first.faces().containsKey(Direction.DOWN)) textures.put(Direction.DOWN, first.faces().get(Direction.DOWN));
                     if (last.faces().containsKey(Direction.UP)) textures.put(Direction.UP, last.faces().get(Direction.UP));
+                    for (var face : List.of(Direction.NORTH, Direction.SOUTH)) {
+                        if (outlineTexture(textures.get(face))) textures.put(face, planarFace(group, face));
+                    }
                 }
                 var merged = new CuboidModelElement(new Vector3f(middle.from().x(), first.from().y(), first.from().z()),
                         new Vector3f(middle.to().x(), last.to().y(), first.to().z()),
@@ -101,10 +105,39 @@ final class HandsetShellGeometry {
     private static boolean sameLayer(CuboidModelElement first, CuboidModelElement other) {
         return other.rotation() == null && near(first.from().z(), other.from().z()) && near(first.to().z(), other.to().z())
                 && other.to().y() - other.from().y() >= JOIN
-                && (first.faces().containsKey(Direction.NORTH) || first.faces().containsKey(Direction.SOUTH))
+                && (authoredOutline(first) || first.faces().containsKey(Direction.NORTH) || first.faces().containsKey(Direction.SOUTH))
                 && first.lightEmission() == other.lightEmission()
                 && Objects.equals(first.shadeDirectionOverride(), other.shadeDirectionOverride())
-                && HORIZONTAL.stream().allMatch(face -> Objects.equals(first.faces().get(face), other.faces().get(face)));
+                && HORIZONTAL.stream().allMatch(face -> sameMaterial(first.faces().get(face), other.faces().get(face)));
+    }
+
+    private static boolean authoredOutline(CuboidModelElement element) {
+        return element.faces().values().stream().anyMatch(HandsetShellGeometry::outlineTexture);
+    }
+
+    private static boolean outlineTexture(CuboidFace face) {
+        return face != null && face.texture().startsWith("#rounded_");
+    }
+
+    private static boolean sameMaterial(CuboidFace first, CuboidFace other) {
+        return Objects.equals(first, other) || outlineTexture(first) && other != null
+                && first.texture().equals(other.texture()) && first.tintIndex() == other.tintIndex()
+                && first.cullForDirection() == other.cullForDirection() && first.rotation() == other.rotation();
+    }
+
+    private static CuboidFace planarFace(List<CuboidModelElement> group, Direction side) {
+        var face = group.getFirst().faces().get(side);
+        float u0 = Float.POSITIVE_INFINITY, v0 = Float.POSITIVE_INFINITY;
+        float u1 = Float.NEGATIVE_INFINITY, v1 = Float.NEGATIVE_INFINITY;
+        for (var row : group) {
+            var part = row.faces().get(side).uvs();
+            u0 = Math.min(u0, part.minU());
+            v0 = Math.min(v0, part.minV());
+            u1 = Math.max(u1, part.maxU());
+            v1 = Math.max(v1, part.maxV());
+        }
+        return new CuboidFace(face.cullForDirection(), face.tintIndex(), face.texture(),
+                new CuboidFace.UVs(u0, v0, u1, v1), face.rotation());
     }
 
     private static boolean nested(CuboidModelElement a, CuboidModelElement b) {

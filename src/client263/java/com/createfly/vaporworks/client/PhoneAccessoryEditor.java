@@ -168,9 +168,11 @@ final class PhoneAccessoryEditor extends Screen {
         hinge = null;
         if (folding) {
             hinge = button(foldLabel(), viewX + frontWidth + rearWidth + 2 * GAP, TOP + 4, hingeWidth + tabExtra, BUTTON_HEIGHT, () -> {
+                var previous = model;
+                var previousDesign = List.copyOf(placements);
                 unfolded = !unfolded;
                 load();
-                viewport.moveHinge(unfolded);
+                viewport.moveHinge(unfolded, previous, unfolded ? placements : previousDesign);
                 syncControls();
             });
         }

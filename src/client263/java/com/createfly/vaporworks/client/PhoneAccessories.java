@@ -935,15 +935,16 @@ public final class PhoneAccessories {
 
         public void target(boolean open) { this.open = open; }
         public boolean moving() { return travel != (open ? 1 : 0) || speed != 0; }
+        float openness() { return PhoneFold.hingeEase(travel); }
         public float speed() { return speed; }
 
         public void step(Pendulum cord, boolean flip, float dt) {
             dt = Math.clamp(dt, 0, .05f);
             if (dt == 0 || !moving()) return;
-            float previous = PhoneFold.hingeEase(travel);
+            float previous = openness();
             float distance = dt * 1000 / PhoneFold.HINGE_DURATION_MS;
             travel = Math.clamp(travel + (open ? distance : -distance), 0, 1);
-            float velocity = (PhoneFold.hingeEase(travel) - previous) / dt;
+            float velocity = (openness() - previous) / dt;
             float acceleration = velocity - speed;
             speed = velocity;
             cord.impulse(flip ? .35f * acceleration : 1.65f * acceleration,

@@ -42,13 +42,19 @@ final class PhoneAccessoryModel {
 
     record Surface(PhoneAccessories.Quad quad, PhoneAccessories.Face face, Material material,
                    Sprite sprite, Vector2f[] uv, Vector3f normal) {
+        boolean glass() { return material == Material.GLASS; }
+
+        Surface clipped(PhoneAccessories.Quad quad, Vector2f[] uv) {
+            return new Surface(quad, face, material, sprite, uv, normal);
+        }
+
         PhoneAccessories.Quad posed(PhoneAccessories.ItemAttachment item, int color) {
             return new PhoneAccessories.Quad(item.position(quad.a()), item.position(quad.b()),
                     item.position(quad.c()), item.position(quad.d()), color);
         }
     }
     record Hit(Surface surface, Vector3f point, float depth) {
-        boolean onScreen() { return surface.face == PhoneAccessories.Face.NEG_Z || surface.material == Material.GLASS; }
+        boolean onScreen() { return surface.face == PhoneAccessories.Face.NEG_Z || surface.glass(); }
     }
 
     private final List<Surface> surfaces;
@@ -144,6 +150,8 @@ final class PhoneAccessoryModel {
 
     float height() { return max.y - min.y; }
 
+    float frontDepth() { return min.z; }
+
     Hit pick(Vector3f origin, Vector3f towardsViewer) {
         Hit visible = null;
         for (var surface : surfaces) {
@@ -210,6 +218,11 @@ final class PhoneAccessoryModel {
         point.set(Mth.lerp(Math.clamp(point.x, .035f, .965f), min.x, max.x),
                 Mth.lerp(Math.clamp(point.y, .035f, .965f), min.y, max.y),
                 Mth.lerp(Math.clamp(point.z, .10f, .90f), min.z, max.z));
+        return refit(entry, point, occupied);
+    }
+
+    PhoneAccessories.Placement refit(PhoneAccessories.Placement entry, Vector3f point,
+                                    List<PhoneAccessories.Placement> occupied) {
         var normal = entry.face().normal();
         var up = entry.face().up();
         var right = up.cross(normal, new Vector3f());

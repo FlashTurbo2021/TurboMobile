@@ -37,6 +37,7 @@ final class PhoneAccessoryPreview {
     private Raster shell, frame;
     private int[] backdrop;
     private PhoneAccessoryModel model;
+    private FoldingView folding;
     private PhoneAccessories.Placement ghost;
     private boolean ghostBlocked;
     private Vector3f center = new Vector3f();
@@ -57,11 +58,16 @@ final class PhoneAccessoryPreview {
         hinge.reset(unfolded);
     }
 
-    void moveHinge(boolean unfolded) {
+    void moveHinge(boolean unfolded, PhoneAccessoryModel previous, List<PhoneAccessories.Placement> openDesign) {
+        var open = unfolded ? model : previous;
+        var closed = unfolded ? previous : model;
         hinge.target(unfolded);
+        folding = !hinge.moving() || open == null || closed == null ? null : FoldingView.of(open, closed, openDesign, flip);
         physicsAt = System.nanoTime();
-        dirty = true;
+        cameraChanged();
     }
+
+    boolean folding() { return hinge.moving(); }
 
     private void updateView() {
         view.set(rotation);
@@ -94,8 +100,12 @@ final class PhoneAccessoryPreview {
 
     private void reframe() {
         if (model == null || frame == null) return;
-        float height = Math.max(.60f, model.height()) + (hasCharm ? CHARM_CLEARANCE : 0);
-        fit = Math.min(frame.width * .78f / model.width(), frame.height * (hasCharm ? .89f : .81f) / height);
+        fit = fit(model, hasCharm);
+    }
+
+    private float fit(PhoneAccessoryModel shell, boolean charm) {
+        float height = Math.max(.60f, shell.height()) + (charm ? CHARM_CLEARANCE : 0);
+        return Math.min(frame.width * .78f / shell.width(), frame.height * (charm ? .89f : .81f) / height);
     }
 
     private float originY() { return (frame.height - (hasCharm ? fit * CHARM_CLEARANCE : 0)) / 2f; }
@@ -169,7 +179,7 @@ final class PhoneAccessoryPreview {
     private float pixelY(double my) { return (float)((my - y) * frame.height / height); }
 
     PhoneAccessoryModel.Hit pick(double mx, double my) {
-        if (model == null || !contains(mx, my)) return null;
+        if (model == null || folding() || !contains(mx, my)) return null;
         var ray = ray(mx, my);
         return model.pick(ray.origin, ray.direction);
     }
@@ -184,7 +194,7 @@ final class PhoneAccessoryPreview {
     }
 
     int accessoryAt(double mx, double my, List<PhoneAccessories.Placement> placements) {
-        if (model == null || !contains(mx, my)) return -1;
+        if (model == null || folding() || !contains(mx, my)) return -1;
         var ray = ray(mx, my);
         var surface = model.pick(ray.origin, ray.direction);
         float depth = surface == null ? Float.NEGATIVE_INFINITY : surface.depth();
@@ -255,6 +265,7 @@ final class PhoneAccessoryPreview {
             float dt = (now - physicsAt) / 1_000_000_000f;
             if (hinge.moving()) {
                 hinge.step(pendulum, flip, dt);
+                if (!hinge.moving()) folding = null;
                 updateView();
                 shellDirty = true;
             }
@@ -275,24 +286,45 @@ final class PhoneAccessoryPreview {
             texture = new PhoneSmoothTexture("Phone accessory editor", new NativeImage(frame.width, frame.height, true));
             Minecraft.getInstance().getTextureManager().register(IMAGE, texture);
         }
-        var scene = scene();
+        var pose = folding;
+        var scene = pose == null ? scene() : foldScene(pose);
+        var movingScene = pose == null ? null : scene.rotateAround(pose.rotation(hinge.openness()), pose.hinge());
         if (shellDirty) {
             background();
             var transparent = new ArrayList<Projected>();
-            if (model != null) {
-                for (var surface : model.surfaces()) {
-                    shell.paint(scene, surface.quad(), surface.sprite(), surface.uv(), transparent);
-                }
+            if (pose != null) {
+                paintShell(scene, pose.stationary(), transparent);
+                paintShell(movingScene, pose.moving(), transparent);
+            } else if (model != null) {
+                paintShell(scene, model.surfaces(), transparent);
             }
             shell.finish(transparent);
             shellDirty = false;
         }
         System.arraycopy(shell.pixels, 0, frame.pixels, 0, shell.pixels.length);
         System.arraycopy(shell.depth, 0, frame.depth, 0, shell.depth.length);
-        frame.accessories(scene, placements, pendulum, now, itemModels);
-        if (ghost != null) frame.ghost(scene, ghost, ghostBlocked, now, itemModels);
+        if (pose == null) {
+            frame.accessories(scene, placements, pendulum, now, itemModels);
+            if (ghost != null) frame.ghost(scene, ghost, ghostBlocked, now, itemModels);
+        } else {
+            frame.accessories(scene, pose.stationaryDesign(), pendulum, now, itemModels);
+            frame.accessories(movingScene, pose.movingDesign(), pendulum, now, itemModels);
+        }
         frame.copyTo(texture.getPixels(), 0, 0);
         texture.upload();
+    }
+
+    private void paintShell(Scene scene, List<PhoneAccessoryModel.Surface> surfaces, List<Projected> transparent) {
+        for (var face : surfaces) shell.paint(scene, face.quad(), face.sprite(), face.uv(), transparent);
+    }
+
+    private Scene foldScene(FoldingView pose) {
+        float open = hinge.openness();
+        boolean charm = hasCharm || pose.hasCharm();
+        var origin = new Vector3f(pose.open().center()).lerp(pose.closedCenter(), 1 - open);
+        float scale = fit(pose.closed(), charm) * (1 - open) + fit(pose.open(), charm) * open;
+        float y = (frame.height - (charm ? scale * CHARM_CLEARANCE : 0)) / 2f + panY;
+        return new Scene(view, origin, frame.width / 2f + panX, y, scale * zoom);
     }
 
     private void background() {
@@ -350,6 +382,11 @@ final class PhoneAccessoryPreview {
     private record Vertex(float x, float y, float q) {}
 
     private record Scene(Matrix3f rotation, Vector3f center, float cx, float cy, float scale) {
+        Scene rotateAround(Quaternionf leaf, Vector3f hinge) {
+            var localCenter = leaf.transformInverse(center.sub(hinge, new Vector3f())).add(hinge);
+            return new Scene(new Matrix3f(rotation).rotate(leaf), localCenter, cx, cy, scale);
+        }
+
         Vertex project(Vector3f point) {
             var camera = rotation.transform(point.sub(center, new Vector3f()));
             float q = 1 / (1 - camera.z * PERSPECTIVE);

@@ -17,58 +17,6 @@ MATERIALS = (
     "gasket", "pearl", "vent", "display", "hardened", "matte", "fastener", "ceramic",
 )
 FACES = ("north", "south", "west", "east", "up", "down")
-IPHONE_18 = {"001", "005"}  # handset_004 resolves to handset_005 via its item definition.
-MM = 16 / 156.7  # The Mi 9T Pro shell is the handheld scale reference.
-# Width × height × depth for the physical shell, excluding lenses and keys.
-PHONE_DIMENSIONS = {
-    "001": (71.90, 150.00, 8.75),   # iPhone 18 Pro
-    "003": (72.00, 152.80, 8.60),   # Pixel 10
-    "005": (77.98, 163.43, 8.75),   # iPhone 18 Pro Max
-    "006": (76.67, 161.42, 8.20),   # OnePlus 15
-    "007": (77.60, 162.90, 8.29),   # Xiaomi 17 Ultra
-    "008": (92.10, 145.20, 11.0),  # Original Duo, based on the Surface Duo 2 proportions
-    "008_open": (184.50, 145.20, 5.50),
-    "009": (71.90, 85.10, 14.90),   # Galaxy Z Flip6
-    "009_open": (71.90, 165.10, 6.90),
-    "010": (72.80, 158.40, 8.90),  # Galaxy Z Fold7
-    "010_open": (143.20, 158.40, 4.20),
-    "011": (76.80, 163.09, 8.78),  # OPPO Find X8 Ultra
-    "012": (77.10, 162.70, 8.80),  # Honor Magic7 Pro
-    "013": (71.50, 146.70, 7.65),  # iPhone 13
-}
-ORIGINAL_FOLDS = {
-    "008": (8.28, 11.60858, 1.65165), "008_open": (15.8304, 11.5922, .91291),
-    "009": (8.70, 8.65, 2.50), "009_open": (8.26, 15.56, 1.43),
-    "010": (9.75, 16.4, 3.25), "010_open": (15.52, 15.56, 1.43),
-}
-REAR_PLANES = {"008": 8.72087, "008_open": 8.51005, "009": 8.80, "009_open": 9.02,
-               "010": 10.15, "010_open": 9.02}
-PHONE_RAILS = (
-    "oversized metal frame", "front aluminium leaf", "rear folded panel",
-    "lower folded half", "upper folded half", "left aluminium leaf",
-    "right aluminium leaf", "open aluminium shell",
-)
-
-
-def shell_profile(name):
-    key = name.removeprefix("handset_")
-    if key.startswith("004"):
-        key = "005" + key[3:]
-    return key.removesuffix("_cased").removesuffix("_case")
-
-
-def shell_scale(profile):
-    dimensions = PHONE_DIMENSIONS.get(profile)
-    if dimensions is None:
-        return (1, 1, 1)
-    original = ORIGINAL_FOLDS.get(profile, (9, 16.4, 2.2))
-    return tuple(round(size * MM / before, 6) for size, before in zip(dimensions, original))
-
-
-def scaled_point(point, scale):
-    return coords(8 + (value - 8) * axis for value, axis in zip(point, scale))
-
-
 def make_atlas():
     """Each tile is 64px square with its edge color extended past the UV inset."""
     image = Image.new("RGB", (256, 256))
@@ -207,196 +155,6 @@ def handheld(model, fraction, translation=None):
             pose["scale"] = [fraction] * 3
             if translation is not None:
                 pose["translation"] = translation
-
-
-def phone_surface(name):
-    if name.startswith(("case ", "back ")):
-        return "rubber" if "back" not in name else "matte"
-    if "pearl glass" in name:
-        return "pearl"
-    if "camera island" in name or "camera housing" in name:
-        return "alloy"
-    if "camera bar" in name:
-        return "hardened"
-    if "optical glass" in name or "front optics" in name:
-        return "optic"
-    if any(label in name for label in ("lens", "camera", "face id")):
-        return "bezel"
-    if "flash" in name:
-        return "flash"
-    if any(label in name for label in ("speaker", "port", "earpiece", "front sensor", "depth sensor")):
-        return "vent"
-    if any(label in name for label in ("key", "switch", "volume")):
-        return "steel"
-    if "hinge" in name:
-        return "hardened"
-    return "alloy"
-
-
-def disc(name, x, y, z, radius, depth, material, tint=None, outward="south", trim=None):
-    z0, z1 = (z - depth, z) if outward == "north" else (z, z + depth)
-    return plate(name, (x - radius, y - radius, z0), (x + radius, y + radius, z1),
-                 radius, material, tint, outward, steps=14, trim=trim)
-
-
-def camera_lens(name, x, y, base, radius, outward="south", tint=None):
-    direction = 1 if outward == "south" else -1
-    collar = radius * .25
-    yield from disc(name + " metal collar", x, y, base, radius, collar, "steel", tint, outward, "hardened")
-    yield from disc(name + " inner gasket", x, y, base + direction * collar,
-                    radius * .83, .035, "bezel", outward=outward)
-    yield from disc(name + " optical glass", x, y, base + direction * (collar + .035),
-                    radius * .65, .025, "optic", outward=outward)
-
-
-def iphone_optics(scale):
-    deck_bottom = scaled_point((8, 8, 9.08), scale)[2]
-    deck_top = deck_bottom + .27
-    left, bottom, _ = scaled_point((3.60, 10.77, 8), scale)
-    right, top, _ = scaled_point((12.40, 15.62, 8), scale)
-    yield from plate("Aluminium camera plateau", (left, bottom, deck_bottom), (right, top, deck_top - .04),
-                     .50, "alloy", 0, trim="hardened")
-    yield from plate("Satin plateau face", (left + .043, bottom + .043, deck_top - .055),
-                     (right - .043, top - .043, deck_top), .46, "pearl", 0)
-    for name, x, y in (("Main camera", 5.19, 14.23), ("Ultra wide camera", 5.19, 12.02),
-                       ("Telephoto camera", 7.24, 13.13)):
-        x, y, _ = scaled_point((x, y, 8), scale)
-        yield from camera_lens(name, x, y, deck_top, 16.58 * MM / 2, tint=0)
-    for name, x, y, radius, material in (
-        ("Flash diffuser", 10.99, 14.27, 6.90 * MM / 2, "flash"),
-        ("Depth scanner", 10.99, 11.99, 6.90 * MM / 2, "optic"),
-        ("Rear microphone", 10.99, 13.02, 1.15 * MM / 2, "vent"),
-    ):
-        x, y, _ = scaled_point((x, y, 8), scale)
-        yield from disc(name, x, y, deck_top, radius, .033, material)
-    yield from plate("Compact front camera island", scaled_point((7.47, 15.24, 6.531), scale),
-                     scaled_point((8.53, 15.49, 6.61), scale), .125 * scale[1], "bezel", outward="north", steps=7)
-    x, y, z = scaled_point((8.305, 15.368, 6.53), scale)
-    yield from disc("TrueDepth front glass", x, y, z, .068, .009, "optic", outward="north")
-
-
-LENS_BODY = re.compile(r"lens \d+|main lens|wide camera|ultra-wide camera|upper camera|lower camera|"
-                       r"upper lens|lower lens|rear wide lens|rear ultra-wide lens|outer selfie camera|inner lens")
-ROUND_MODULE = {"007", "011", "012"}
-
-
-def circular_module(profile, scale):
-    x, y, back = scaled_point((8.0, 12.25, 9.09), scale)
-    radius = 2.64 if profile == "011" else 2.53
-    rim = "alloy" if profile == "012" else "steel"
-    yield from disc("Circular camera bezel", x, y, back, radius, .27, rim, 0, trim="hardened")
-    yield from disc("Inset camera glass", x, y, back + .265, radius - .14, .065, "bezel")
-    z = back + .33
-    if profile == "007":  # Three cameras and a smaller separate sensor.
-        lenses = [(-.98, .83, .73), (.99, .83, .65), (.08, -1.02, .90)]
-        yield from disc("Auxiliary sensor", x + 1.53, y - .92, z, .25, .048, "optic")
-    elif profile == "012":
-        lenses = [(-.90, .88, .68), (.90, .88, .68), (-.90, -.90, .73)]
-        yield from disc("In-module flash", x + .91, y - .90, z, .35, .048, "flash")
-    else:
-        lenses = [(u * .97, v * .90, .69) for u, v in ((-1, 1), (1, 1), (-1, -1), (1, -1))]
-        yield from disc("Color sensor", x, y - .25, z, .21, .044, "optic")
-    for i, (dx, dy, r) in enumerate(lenses, 1):
-        yield from camera_lens(f"Rear camera {i}", x + dx, y + dy, z, r)
-    if profile != "012":
-        dx = -3.08 if profile == "011" else 2.98
-        yield from disc("Separate rear flash", x + dx, y + 1.86, back, .30, .055, "flash")
-
-
-def fold_optics(profile, scale):
-    opened = profile.endswith("_open")
-    x, y, z = scaled_point((2.30 if opened else 5.26, 13.04, REAR_PLANES[profile]), scale)
-    yield from plate("Vertical three-camera housing", (x - .77, y - 2.32, z - .02),
-                     (x + .77, y + 2.32, z + .22), .74, "alloy", 0, trim="hardened")
-    for i, delta in enumerate((1.45, 0, -1.45), 1):
-        yield from camera_lens(f"Rear camera {i}", x, y + delta, z + .22, .58)
-    yield from disc("Rear flash", x + 1.20, y + 1.38, z, .20, .09, "flash")
-
-
-def lens_parts(element, scale, profile):
-    name = element["name"]
-    x, y, z = scaled_point([(a + b) / 2 for a, b in zip(element["from"], element["to"])], scale)
-    dx = (element["to"][0] - element["from"][0]) * scale[0]
-    if name in ("outer selfie camera", "inner lens"):
-        yield from disc(name, x, y, z, dx * .46, .027, "optic", outward="north")
-        return
-    cover = profile == "009"
-    outward = "north" if cover else "south"
-    # Pin the round barrel to the original housing, above the glass on the Flip.
-    base = scaled_point(element["to"] if cover else element["from"], scale)[2]
-    yield from camera_lens(name, x, y, base, dx * .48, outward)
-
-
-def handset(model, path):
-    key = path.stem.split("_")[1]
-    open_fold = path.stem in ("handset_008_open", "handset_010_open")
-    handheld(model, .36 if path.stem == "handset_008_open" else .40 if open_fold else .45, [0, 3, 1])
-    if key == "014":
-        return  # The Mi 9T Pro sets the finish and scale for the rest of the catalog.
-    profile = shell_profile(path.stem)
-    scale = shell_scale(profile)
-    has_shell = not path.stem.endswith("_case")
-    camera_plateau = key in IPHONE_18 and has_shell
-    round_module = key in ROUND_MODULE and has_shell
-    fold_module = key == "010" and has_shell
-    lens_mounts = []
-    recolored = []
-    rails = [e for e in model["elements"] if e.get("name", "").startswith(PHONE_RAILS)]
-    for element in model["elements"]:
-        name = element.get("name", "").lower()
-        if key in IPHONE_18:
-            if name in {"back above camera", "back left camera", "back right camera"}:
-                continue
-            if name == "back below camera":
-                element["to"][1] = min(element["to"][1], 10.73)
-        if camera_plateau and re.match(r"pro camera island|lens |rear depth sensor|hardware/(flash|front sensor|front optics)", name):
-            continue
-        if round_module and re.match(r"round camera island|camera center|centered camera island|lens |hardware/flash", name):
-            continue
-        if fold_module and re.match(r"rear camera (?:island|housing)|upper camera|lower camera|main lens|hardware/flash", name):
-            continue
-        lens = LENS_BODY.match(name)
-        if lens and (name == lens[0] or name[len(lens[0]):].startswith(" ")):
-            if name == lens[0]:
-                lens_mounts.extend(lens_parts(element, scale, profile))
-            continue
-        if any(f["texture"] == "#display" for f in element["faces"].values()):
-            recolored.append(element)
-            continue
-        if name.startswith(PHONE_RAILS):
-            apply_material(element, "alloy")
-            # Leave the pickable back plane where it is for existing decorations.
-            if name.startswith("oversized metal frame") and key != "010":
-                element["to"][2] -= .11
-                element["name"] = name.replace("oversized metal frame", "Satin midframe")
-        else:
-            apply_material(element, phone_surface(name))
-        recolored.append(element)
-
-    shell_plates = [e for e in rails if e.get("name", "").startswith("Satin midframe")]
-    if shell_plates:
-        left = min(e["from"][0] for e in shell_plates)
-        right = max(e["to"][0] for e in shell_plates)
-        bottom = min(e["from"][1] for e in shell_plates)
-        top = max(e["to"][1] for e in shell_plates)
-        recolored.extend(plate("Frosted rear glass", (left + .11, bottom + .12, 8.98),
-                               (right - .11, 10.76 if camera_plateau else top - .12, 9.10),
-                               .83, "glass", 0, trim="hardened"))
-        recolored.extend(plate("Polished screen surround", (left + .026, bottom + .047, 6.815),
-                               (right - .026, top - .047, 6.91), .98, "steel", 0, outward="north"))
-    for element in recolored:
-        for endpoint in ("from", "to"):
-            element[endpoint] = scaled_point(element[endpoint], scale)
-        if "rotation" in element:
-            element["rotation"]["origin"] = scaled_point(element["rotation"]["origin"], scale)
-    recolored.extend(lens_mounts)
-    if camera_plateau:
-        recolored.extend(iphone_optics(scale))
-    if round_module:
-        recolored.extend(circular_module(profile, scale))
-    if fold_module:
-        recolored.extend(fold_optics(profile, scale))
-    model["elements"] = recolored
 
 
 def bevel_slices(name, original, bevel, cap_material):
@@ -638,10 +396,6 @@ def finish_model(model, path):
         portable(model, path)
     elif not model.get("elements"):
         return False
-    elif re.fullmatch(r"handset_\d{3}(?:_open|_case|_cased)?", path.stem):
-        if path.stem == "handset_014":
-            return False
-        handset(model, path)
     elif re.fullmatch(r"emitter_\d{3}", path.stem):
         emitter(model)
     elif path.stem in ("powerbank", "powerbank_pro"):
@@ -687,20 +441,6 @@ def portable_tints():
         path.write_text(json.dumps(definition, ensure_ascii=False, indent=2) + "\n")
 
 
-def write_phone_scales():
-    # Keep the live screen, finger grip and stored accessory anchors aligned with the mesh.
-    grip_rear = {"008": 8.74, "008_open": 8.5292, "009": 8.85,
-                 "009_open": 9.05, "010": 10.15, "010_open": 9.05}
-    profiles = [*PHONE_DIMENSIONS, "004"]
-    lines = []
-    for key in sorted(profiles):
-        profile = shell_profile(key)
-        scale = shell_scale(profile)
-        rear = scaled_point((8, 8, grip_rear.get(profile, 9.10)), scale)[2]
-        lines.append(f'  "handset_{key}": {json.dumps([*scale, rear])}')
-    (CLIENT / "phone_mesh_sizes.json").write_text("{\n" + ",\n".join(lines) + "\n}\n")
-
-
 def main():
     updated = 0
     paths = sorted(list((ASSETS / "models/item").glob("*.json"))
@@ -712,7 +452,6 @@ def main():
             path.write_bytes(encode_model(model))
             updated += 1
     portable_tints()
-    write_phone_scales()
     image_path = ASSETS / "textures/item/device_finish.png"
     make_atlas().save(image_path, optimize=True)
     print(f"Finished {updated} meshes; wrote {image_path.relative_to(ROOT)}")

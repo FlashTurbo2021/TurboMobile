@@ -11,14 +11,14 @@ import java.util.Map;
 
 /** Calibration generated alongside the handheld meshes. */
 public final class PhoneModelDimensions {
-    public record Scale(float xFactor, float yFactor, float zFactor, float rear) {
-        public float x(float value) { return 8 + (value - 8) * xFactor; }
-        public float y(float value) { return 8 + (value - 8) * yFactor; }
-        public float z(float value) { return 8 + (value - 8) * zFactor; }
-    }
+    public record Display(float left, float bottom, float right, float top, float depth, float corner) {}
 
-    private static final Scale STOCK = new Scale(1, 1, 1, 9.10f);
-    private static final Scale MI_9T = new Scale(1, 1, 1, 8.49f);
+    public record Scale(float xFactor, float yFactor, float zFactor, float rear, float handFit, Display display) {}
+
+    private static final Scale STOCK = new Scale(1, 1, 1, 9.10f, 1,
+            new Display(3.72f, .20f, 12.28f, 15.80f, 6.58f, .70f));
+    private static final Scale MI_9T = new Scale(1, 1, 1, 8.49f, 1,
+            new Display(4.57f, .44f, 11.43f, 15.70f, 7.51f, .55f));
     private static final Map<String, Scale> PROFILES = load();
 
     public static Scale of(String profile) {
@@ -38,8 +38,11 @@ public final class PhoneModelDimensions {
                 var json = JsonParser.parseReader(reader).getAsJsonObject();
                 for (var entry : json.entrySet()) {
                     var values = entry.getValue().getAsJsonArray();
+                    var display = new Display(values.get(6).getAsFloat(), values.get(7).getAsFloat(),
+                            values.get(8).getAsFloat(), values.get(9).getAsFloat(), values.get(4).getAsFloat(),
+                            values.get(10).getAsFloat());
                     profiles.put(entry.getKey(), new Scale(values.get(0).getAsFloat(), values.get(1).getAsFloat(),
-                            values.get(2).getAsFloat(), values.get(3).getAsFloat()));
+                            values.get(2).getAsFloat(), values.get(3).getAsFloat(), values.get(5).getAsFloat(), display));
                 }
             }
         } catch (IOException | RuntimeException error) {

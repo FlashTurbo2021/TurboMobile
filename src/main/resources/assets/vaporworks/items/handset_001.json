@@ -11,7 +11,7 @@
           "index": 0,
           "on_true": {
             "type": "minecraft:model",
-            "model": "vaporworks:item/handset_005_cased",
+            "model": "vaporworks:item/handset_001_cased",
             "tints": [
               {
                 "type": "minecraft:custom_model_data",
@@ -27,7 +27,7 @@
           },
           "on_false": {
             "type": "minecraft:model",
-            "model": "vaporworks:item/handset_005",
+            "model": "vaporworks:item/handset_001",
             "tints": [
               {
                 "type": "minecraft:custom_model_data",
@@ -45,7 +45,7 @@
       "index": 0,
       "on_true": {
         "type": "minecraft:model",
-        "model": "vaporworks:item/handset_005_cased",
+        "model": "vaporworks:item/handset_001_cased",
         "tints": [
           {
             "type": "minecraft:custom_model_data",
@@ -61,7 +61,7 @@
       },
       "on_false": {
         "type": "minecraft:model",
-        "model": "vaporworks:item/handset_005",
+        "model": "vaporworks:item/handset_001",
         "tints": [
           {
             "type": "minecraft:custom_model_data",

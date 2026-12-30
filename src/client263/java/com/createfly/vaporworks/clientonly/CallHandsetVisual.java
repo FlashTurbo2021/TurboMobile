@@ -65,37 +65,8 @@ public final class CallHandsetVisual {
     }
 
     private static Screen screen(String model, boolean unfolded) {
-        Screen stock = stockScreen(model, unfolded);
-        var scale = PhoneModelDimensions.of(model, unfolded);
-        return new Screen(scale.x(stock.left), scale.y(stock.bottom), scale.x(stock.right), scale.y(stock.top),
-                scale.z(stock.depth), stock.corner * Math.min(scale.xFactor(), scale.yFactor()));
-    }
-
-    private static Screen stockScreen(String model, boolean unfolded) {
-        if (PhoneHandMode.openByDefault(model)) {
-            return unfolded ? new Screen(4.1f, .43f, 11.9f, 15.57f, 7.30f, .72f)
-                    : new Screen(4.27f, 5.76f, 11.73f, 11.63f, 6.09f, .67f);
-        }
-        if (unfolded) {
-            switch (model) {
-                case DUO: return new Screen(.2684f, 2.37525f, 15.7316f, 13.62475f, 7.412f, .66f);
-                case "handset_010": return new Screen(.42f, .45f, 15.58f, 15.55f, 7.30f, .84f);
-            }
-        }
-        return switch (model) {
-            case DUO -> new Screen(3.9994f, 2.35739f, 12.0006f, 13.64261f, 6.9066f, .67f);
-            case PhoneHandset.MI_9T -> new Screen(4.57f, .44f, 11.43f, 15.70f, 7.51f, .55f);
-            default -> new Screen(3.72f, .20f, 12.28f, 15.80f, 6.58f, switch (model) {
-                case "handset_001", "handset_004", "handset_005" -> .99f;
-                case "handset_003" -> .76f;
-                case "handset_006" -> .79f;
-                case "handset_007", "handset_011" -> .67f;
-                case "handset_010" -> .77f;
-                case "handset_012" -> .75f;
-                case "handset_013" -> .86f;
-                default -> .70f;
-            });
-        };
+        var face = PhoneModelDimensions.of(model, unfolded).display();
+        return new Screen(face.left(), face.bottom(), face.right(), face.top(), face.depth(), face.corner());
     }
 
     public static float displayAspect(String model, boolean unfolded) {
@@ -194,21 +165,13 @@ public final class CallHandsetVisual {
             menu(pose, out);
 
         }
-        if (handset.model().equals(DUO) && unfolded) {
-            foldCrease(pose, out);
-        } else if (!PhoneHandDisplay.hasClockIsland()) {
-            frontCamera(pose, out, handset.model());
-        }
+        if (unfolded && PhoneHandMode.foldable(handset.model())) foldCrease(pose, out, handset.model().equals("handset_009"));
+        if (!PhoneHandDisplay.hasClockIsland()) frontCamera(pose, out, handset.model(), unfolded, screen);
         pose.popPose();
     }
 
     private static boolean wideOpen(String model, boolean unfolded) {
         return unfolded && (model.equals(DUO) || model.equals("handset_010"));
-    }
-
-    private static float heldScale(String model, boolean unfolded) {
-        if (model.equals(DUO)) return unfolded ? .29f : .34f;
-        return wideOpen(model, unfolded) ? .27f : .31f;
     }
 
     public static float positionHandset(PoseStack pose, HumanoidArm arm, PhoneHandset handset, boolean unfolded,
@@ -220,7 +183,7 @@ public final class CallHandsetVisual {
         pose.rotate(Axis.XP.rotationDegrees(lowered ? -14 : -6));
         pose.rotate(Axis.ZP.rotationDegrees(side * (lowered ? -11 : -6)));
         moveWithHinge(pose, handset, side, accessories.hingeSpeed());
-        float scale = heldScale(handset.model(), unfolded) * (lowered ? .80f : 1);
+        float scale = .31f * PhoneModelDimensions.of(handset.model(), unfolded).handFit() * (lowered ? .80f : 1);
         pose.scale(scale, scale, scale);
         fitCharmInFrame(pose, scale, accessories);
         return scale;
@@ -256,16 +219,21 @@ public final class CallHandsetVisual {
         face.position(pose);
         display(pose, out, SHELL, 0xff101923, face, 0, false);
         roundedPanel(pose, out, SHELL, 0x7562788c, 0, -.68f, .125f, .010f, .010f, pixelAspect(face), .005f);
-        frontCamera(pose, out, handset.model());
+        if (unfolded && PhoneHandMode.foldable(handset.model())) foldCrease(pose, out, handset.model().equals("handset_009"));
+        frontCamera(pose, out, handset.model(), unfolded, face);
         pose.popPose();
     }
 
-    private static void foldCrease(PoseStack pose, SubmitNodeCollector out) {
+    private static void foldCrease(PoseStack pose, SubmitNodeCollector out, boolean horizontal) {
         out.submitCustomGeometry(pose, RenderTypes.entityTranslucentEmissive(SHELL), (p, c) -> {
-            panel(c, p, 0xf000f0, 0x10050810, -.003f, SCREEN_BOTTOM, .001f, SCREEN_TOP,
-                    FRONT + .006f, 0, 1, 0, 1);
-            panel(c, p, 0xf000f0, 0x08d1dcf0, .001f, SCREEN_BOTTOM, .003f, SCREEN_TOP,
-                    FRONT + .006f, 0, 1, 0, 1);
+            float z = FRONT + .006f;
+            if (horizontal) {
+                panel(c, p, 0xf000f0, 0x10050810, SCREEN_LEFT, -.004f, SCREEN_RIGHT, .001f, z, 0, 1, 0, 1);
+                panel(c, p, 0xf000f0, 0x08d1dcf0, SCREEN_LEFT, .001f, SCREEN_RIGHT, .004f, z, 0, 1, 0, 1);
+            } else {
+                panel(c, p, 0xf000f0, 0x10050810, -.003f, SCREEN_BOTTOM, .001f, SCREEN_TOP, z, 0, 1, 0, 1);
+                panel(c, p, 0xf000f0, 0x08d1dcf0, .001f, SCREEN_BOTTOM, .003f, SCREEN_TOP, z, 0, 1, 0, 1);
+            }
         });
     }
 
@@ -297,24 +265,26 @@ public final class CallHandsetVisual {
 
     private static float v(float fromBottom, boolean topDown) { return topDown ? 1 - fromBottom : fromBottom; }
 
-    private static void frontCamera(PoseStack pose, SubmitNodeCollector out, String model) {
-        if (model.equals(PhoneHandset.MI_9T)) return;
+    private static void frontCamera(PoseStack pose, SubmitNodeCollector out, String model, boolean unfolded, Screen face) {
+        if (model.equals(PhoneHandset.MI_9T) || model.equals("handset_009") && !unfolded) return;
         boolean notch = model.equals("handset_013");
-        boolean island = model.equals("handset_001") || model.equals("handset_004") || model.equals("handset_005");
-        boolean duoCover = model.equals(DUO);
-        float width = notch ? .24f : island ? .126f : .053f;
-        float y = notch ? .786f : duoCover ? .665f : .763f;
-        float x = duoCover ? .323f : 0;
-        if (duoCover) {
-            tile(pose, out, SHELL, 0xff040609, x, y, .031f, .010f, .009f);
-            tile(pose, out, SHELL, 0xff040609, x, y - .010f, width, .023f, .009f);
-            tile(pose, out, SHELL, 0xff040609, x, y - .033f, .031f, .010f, .009f);
-        } else if (island) {
-            roundedPanel(pose, out, SHELL, 0xff040609, x, y - .017f, width / 2, .017f, .016f, pixelAspect(screen(model, false)), .009f);
-        } else {
-            tile(pose, out, SHELL, 0xff040609, x, y, width, .043f, .009f);
-        }
-        tile(pose, out, SHELL, 0xff253750, x + (island ? .033f : notch ? .050f : 0), y - .010f, .015f, .014f, .010f);
+        boolean island = model.equals("handset_001") || model.equals("handset_004") || model.equals("handset_005")
+                || model.equals(DUO);
+        float cameraX = switch (model) {
+            case DUO -> face.right - (unfolded ? 2.17f : .88f);
+            case "handset_010" -> unfolded ? face.right - 1.73f : 8;
+            default -> 8;
+        };
+        float ux = (SCREEN_RIGHT - SCREEN_LEFT) / (face.right - face.left);
+        float uy = (SCREEN_TOP - SCREEN_BOTTOM) / (face.top - face.bottom);
+        float x = ((face.right + face.left) / 2 - cameraX) * ux;
+        float y = SCREEN_TOP - (notch ? .18f : .38f) * uy;
+        float halfWidth = (notch ? .945f : island ? .52f : .162f) * ux;
+        float halfHeight = (notch ? .165f : island ? .135f : .162f) * uy;
+        roundedPanel(pose, out, SHELL, 0xff040609, x, y, halfWidth, halfHeight,
+                halfHeight, pixelAspect(face), .009f);
+        roundedPanel(pose, out, SHELL, 0xff253750, x + (notch || island ? halfWidth * .546f : 0),
+                y, .072f * ux, .072f * uy, .072f * uy, pixelAspect(face), .010f);
     }
 
     private static void tile(PoseStack pose, SubmitNodeCollector out, Identifier texture, int color,
@@ -351,14 +321,16 @@ public final class CallHandsetVisual {
         pose.rotate(Axis.YP.rotationDegrees(side * 12));
         pose.rotate(Axis.ZP.rotationDegrees(180));
         moveWithHinge(pose, handset, side, accessories.hingeSpeed());
-        pose.scale(AVATAR_HANDSET_SCALE, AVATAR_HANDSET_SCALE, AVATAR_HANDSET_SCALE);
+        PhoneHandset shown = handset == null ? PhoneHandset.DEFAULT : handset;
+        float scale = AVATAR_HANDSET_SCALE * PhoneModelDimensions.of(shown.model(), unfolded).handFit();
+        pose.scale(scale, scale, scale);
         pose.translate(0, .52f, 0);
         if (motion != null) {
             pose.translate(0, -.26f * motion.grip(), 0);
-            submitGripFingers(pose, out, light, skin, arm, handset, unfolded, motion.grip());
-            motion.moveItem(pose, arm, AVATAR_HANDSET_SCALE, true);
+            submitGripFingers(pose, out, light, skin, arm, shown, unfolded, motion.grip());
+            motion.moveItem(pose, arm, scale, true);
         }
-        shell(pose, out, light, handset == null ? PhoneHandset.DEFAULT : handset, extension, unfolded, accessories);
+        shell(pose, out, light, shown, extension, unfolded, accessories);
     }
 
     public static float positionEmitter(PoseStack pose, HumanoidArm arm) {

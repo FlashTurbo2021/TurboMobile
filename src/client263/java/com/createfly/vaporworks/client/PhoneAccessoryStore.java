@@ -7,6 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomModelData;
+import org.joml.Vector3f;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -17,7 +18,7 @@ import java.util.List;
 import java.util.Map;
 
 public final class PhoneAccessoryStore {
-    private static final int GEOMETRY_VERSION = 2;
+    private static final int GEOMETRY_VERSION = 3;
     private static Path file;
     private static JsonObject designs = new JsonObject();
     private static final Map<String, List<PhoneAccessories.Placement>> FOLD_LAYOUTS = new HashMap<>();
@@ -118,18 +119,43 @@ public final class PhoneAccessoryStore {
     }
 
     private static void migrateGeometry() {
-        var version = designs.get("geometry");
-        if (version != null && version.isJsonPrimitive() && version.getAsJsonPrimitive().isNumber()
-                && version.getAsInt() >= GEOMETRY_VERSION) return;
+        var storedVersion = designs.get("geometry");
+        int version = storedVersion != null && storedVersion.isJsonPrimitive() && storedVersion.getAsJsonPrimitive().isNumber()
+                ? storedVersion.getAsInt() : 0;
+        if (version >= GEOMETRY_VERSION) return;
         for (String profile : designs.keySet()) {
             if (!supported(profile)) continue;
+            var entries = saved(profile);
+            if (entries.isEmpty()) continue;
+            String model = profile.substring(0, "handset_000".length());
+            if (model.equals(PhoneHandset.MI_9T)) continue;
             var scale = PhoneModelDimensions.of(profile);
-            var placements = saved(profile).stream()
-                    .map(entry -> PhoneAccessories.Placement.at(entry.design(), entry.face(),
-                            entry.point().mul(scale.xFactor(), scale.yFactor(), scale.zFactor()),
-                            entry.option(), entry.paint()))
-                    .toList();
-            designs.addProperty(profile, PhoneAccessories.encode(placements));
+            var ratio = new Vector3f(scale.xFactor(), scale.yFactor(), scale.zFactor());
+            if (version == 2) {
+                var previous = switch (profile.replace("_cased", "")) {
+                    // Version 2 used the Max mesh for both the Pro and the legacy alias.
+                    case "handset_001" -> new Vector3f(.884691f, 1.017511f, .406103f);
+                    case "handset_002" -> new Vector3f(1, 1, 1);
+                    case "handset_008" -> new Vector3f(1.135744f, 1.27714f, .680026f);
+                    case "handset_008_open" -> new Vector3f(1.190023f, 1.278945f, .615157f);
+                    default -> new Vector3f(ratio);
+                };
+                ratio.div(previous);
+            }
+            var placements = new ArrayList<PhoneAccessories.Placement>();
+            try {
+                Integer caseColor = profile.endsWith("_cased") ? 0xffffff : null;
+                var shell = PhoneAccessoryModel.load(profile, new PhoneHandset(model, null, caseColor));
+                for (var entry : entries) {
+                    var scaled = PhoneAccessories.Placement.at(entry.design(), entry.face(),
+                            entry.point().mul(ratio), entry.option(), entry.paint());
+                    var fitted = shell.refit(scaled, scaled.point(), placements);
+                    placements.add(fitted != null ? fitted : scaled);
+                }
+                designs.addProperty(profile, PhoneAccessories.encode(placements));
+            } catch (RuntimeException error) {
+                ClientMod.LOG.warn("Cannot migrate handset attachments for {}", profile, error);
+            }
         }
         designs.addProperty("geometry", GEOMETRY_VERSION);
     }

@@ -83,6 +83,11 @@ final class TurboMobileFeatureVerification {
     private ItemStack heldFixture;
     private float foldLift, swingBefore;
     private int orbShots, orbTargets;
+    private int shownHandset;
+    private boolean openEditorCaptured;
+
+    private static final List<String> HANDSET_GALLERY = List.of("001", "002", "003", "005", "006", "007",
+            "008", "008_open", "009", "009_open", "010", "010_open", "011", "012", "013", "014");
 
     private enum Step {
         START, LAUNCHER_GRID, LAUNCHER_CLOSE_GRID, LAUNCHER_DOCK, LAUNCHER_CLOSE_DOCK,
@@ -95,7 +100,7 @@ final class TurboMobileFeatureVerification {
         PREVIEW, MOUNTED, WALL_SHUTTER, WALL_CAPTURE, WALL_ARM, WALL_VIDEO, WALL_STOP, WALL_FILE, WALL_REMOVED,
         TOSS, RAISED_TOSS_READY, RAISED_TOSS, TOSS_MISS, SPIN, TRICK_DROP, SPIN_HELD, SPIN_RELEASE,
         FLIP_OPEN, FLIP_CLOSED, FLIP_REOPEN, PROP_INSPECT, PROP_RELEASE, PROP_TOSS, PROP_MISS, PROP_DROP,
-        F5_MI, F5_PRO, PRO_EDITOR, F5_RETURN,
+        F5_MI, F5_PRO, PRO_EDITOR, HANDSET_GALLERY, F5_RETURN,
         FLASHLIGHT_OFF, FLASHLIGHT_ON, FLASHLIGHT_FLOOR_OFF, FLASHLIGHT_FLOOR_ON, FLASHLIGHT_COMPARE
     }
 
@@ -108,7 +113,8 @@ final class TurboMobileFeatureVerification {
                 + "manual Battleship setup and first shot, textured chess board and legal move, Klondike victory and undo, "
                 + "solo and friend courier controls, courier tap, lane swipes, jump, slide and a roof landing, "
                 + "offline orb arena, orbit, aim and release, chain bursts, solo swift, "
-                + "Tamagotchi shell button; baked shells and F5 sizes for all 14 phones and 207 props, "
+                + "Tamagotchi shell button; separate Pro and Max shells, registered displays, "
+                + "F5 sizes for all 14 phones and 207 props, moving hinges and the covered outer screens, "
                 + PhoneAccessories.Design.CATALOG.size() + " catalog meshes, six melon designs, "
                 + "phone and accessory paint, orbit, pan, zoom, fold, "
                 + "mesh placement preview, alignment, blocked overlap and glass, vanilla melon block and slice quads, "
@@ -486,14 +492,21 @@ final class TurboMobileFeatureVerification {
             case ACCESSORIES -> {
                 if (capture != null || ticks < 3) return false;
                 var editor = (PhoneAccessoryEditor) client.gui.screen();
+                startFilm(client, "editor-hinge", 24);
                 pressEditor(editor, "Разложить");
+                require(editorView.folding(), "editor starts a hinge transition when the phone opens");
                 var list = catalog(editor);
                 list.setScrollAmount(list.maxScrollAmount());
                 next(Step.ACCESSORIES_OPEN);
             }
             case ACCESSORIES_OPEN -> {
-                if (ticks == 3) capture = "turbomobile-accessories-open.png";
-                if (capture != null || ticks < 3) return false;
+                if (editorView.folding() || capture != null) return false;
+                if (!openEditorCaptured) {
+                    openEditorCaptured = true;
+                    capture = "turbomobile-accessories-open.png";
+                    return false;
+                }
+                film = null;
                 client.gui.setScreen(null);
                 setPlayableCharm();
                 prepareTrack(client);
@@ -976,7 +989,21 @@ final class TurboMobileFeatureVerification {
                 }
                 if (ticks < 8) return false;
                 capture = "turbomobile-pro-editor.png";
-                next(Step.F5_RETURN);
+                next(Step.HANDSET_GALLERY);
+            }
+            case HANDSET_GALLERY -> {
+                if (capture != null) return false;
+                String profile = HANDSET_GALLERY.get(shownHandset);
+                if (ticks < 3) {
+                    if (ticks == 1) showHandset(client, profile);
+                    return false;
+                }
+                var editor = (PhoneAccessoryEditor) client.gui.screen();
+                var viewport = (PhoneAccessoryPreview) declared(PhoneAccessoryEditor.class, "viewport").get(editor);
+                if (viewport.folding()) return false;
+                capture = "turbomobile-handset-" + profile + ".png";
+                if (++shownHandset == HANDSET_GALLERY.size()) next(Step.F5_RETURN);
+                else ticks = 0;
             }
             case F5_RETURN -> {
                 client.gui.setScreen(null);
@@ -1220,17 +1247,7 @@ final class TurboMobileFeatureVerification {
         var modelField = PhoneAccessoryEditor.class.getDeclaredField("model");
         modelField.setAccessible(true);
         require(hasTint((PhoneAccessoryModel) modelField.get(editor), bodyColor), "editor uses the inventory phone's custom paint");
-        for (int id = 1; id <= 14; id++) {
-            String model = "handset_%03d".formatted(id);
-            var shell = PhoneAccessoryModel.load(model, new PhoneHandset(model, null, null));
-            require(shell.surfaces().stream().map(PhoneAccessoryModel.Surface::normal)
-                    .anyMatch(n -> Math.abs(n.x) > .12f && Math.abs(n.y) > .12f), "rounded edges are baked for " + model);
-            verifyHandheldSize(client, new PhoneHandset(model, null, null).stack(model), .49);
-            verifyHandheldSize(client, new PhoneHandset(model, bodyColor, caseColor).stack(model), .50);
-            if (PhoneHandMode.foldable(model)) {
-                verifyHandheldSize(client, new PhoneHandset(model, bodyColor, null).stack(model + "_open"), .48);
-            }
-        }
+        verifyHandsetCatalog(client, bodyColor, caseColor);
         for (var entry : Catalog.MODELS) {
             if (!entry.kind().equals("emitter")) continue;
             var prop = new ItemStack(Items.IRON_INGOT);
@@ -1242,6 +1259,75 @@ final class TurboMobileFeatureVerification {
             portable.set(DataComponents.CUSTOM_NAME, Component.literal(profile.label()));
             verifyHandheldSize(client, portable, .58);
         }
+        verifyAccessoryCatalog(client, editor, viewport, origin, modelField);
+    }
+
+    private static void verifyHandsetCatalog(Minecraft client, int bodyColor, int caseColor) {
+        var pro = handsetShell("handset_001", false, false);
+        var max = handsetShell("handset_005", false, false);
+        require(pro.width() + .028f < max.width() && pro.height() + .074f < max.height(),
+                "18 Pro and Pro Max resolve separate chassis");
+        var mi = new PhoneHandset(PhoneHandset.MI_9T, null, null).stack(PhoneHandset.MI_9T);
+        double limit = verifyHandheldSize(client, mi, .48) * 1.045;
+        for (int id = 1; id <= 14; id++) {
+            String model = "handset_%03d".formatted(id);
+            var shell = handsetShell(model, false, false);
+            require(shell.surfaces().stream().map(PhoneAccessoryModel.Surface::normal)
+                    .anyMatch(n -> Math.abs(n.x) > .12f && Math.abs(n.y) > .12f), "rounded edges are baked for " + model);
+            verifyHandheldSize(client, new PhoneHandset(model, null, null).stack(model), limit);
+            verifyHandheldSize(client, new PhoneHandset(model, bodyColor, caseColor).stack(model), limit);
+            verifyDisplayGeometry(model, false, false);
+            verifyDisplayGeometry(model, false, true);
+            if (PhoneHandMode.foldable(model)) {
+                verifyHandheldSize(client, new PhoneHandset(model, bodyColor, null).stack(model + "_open"), limit);
+                verifyDisplayGeometry(model, true, false);
+                var open = handsetShell(model, true, false);
+                boolean flip = model.equals("handset_009");
+                var hit = open.pick(new Vector3f(flip ? 0 : .20f, flip ? .32f : 0, 0), new Vector3f(0, 0, 1));
+                require(hit != null && hit.surface().glass() && open.place(PhoneAccessories.Style.RESIN, hit, 0, false) == null,
+                        "outer display glass is present and disallows stickers on " + model);
+                var folding = FoldingView.of(open, shell, List.of(), flip);
+                require(!folding.stationary().isEmpty() && !folding.moving().isEmpty()
+                                && folding.rotation(.5f).transform(flip ? new Vector3f(0, 1, 0) : new Vector3f(1, 0, 0)).z < -.99f,
+                        "the hinge can turn a separate physical leaf for " + model);
+            }
+        }
+    }
+
+    private static PhoneAccessoryModel handsetShell(String model, boolean unfolded, boolean cased) {
+        var handset = new PhoneHandset(model, null, cased ? 0x7b91cf : null);
+        return PhoneAccessoryModel.load(PhoneAccessoryStore.physical(model, cased, unfolded), handset);
+    }
+
+    private static void verifyDisplayGeometry(String model, boolean unfolded, boolean cased) {
+        var display = PhoneModelDimensions.of(model, unfolded).display();
+        var shell = handsetShell(model, unfolded, cased);
+        var origin = new Vector3f((display.left() + display.right() - 16) / 32,
+                (display.bottom() + display.top() - 16) / 32, (display.depth() - 8) / 16);
+        var hit = shell.pick(origin, new Vector3f(0, 0, -1));
+        require(hit != null && hit.surface().glass() && Math.abs(hit.depth()) < .006f,
+                "live display follows glass for " + model + " unfolded=" + unfolded + " case=" + cased);
+    }
+
+    private void showHandset(Minecraft client, String profile) throws Exception {
+        String model = "handset_" + profile.substring(0, 3);
+        var stack = new PhoneHandset(model, null, null).stack(model);
+        stack.set(DataComponents.CUSTOM_NAME, Component.literal(model));
+        equipInspectionStack(client, stack);
+        PhoneAccessoryEditor.open(phone);
+        require(client.gui.screen() instanceof PhoneAccessoryEditor, "opened the gallery model " + profile);
+        var editor = (PhoneAccessoryEditor) client.gui.screen();
+        boolean unfolded = profile.endsWith("_open");
+        if (declared(PhoneAccessoryEditor.class, "unfolded").getBoolean(editor) != unfolded) {
+            pressEditor(editor, unfolded ? "Разложить" : "Сложить");
+        }
+        pressEditor(editor, profile.equals("009") ? "Экран" : "Крышка");
+        var viewport = (PhoneAccessoryPreview) declared(PhoneAccessoryEditor.class, "viewport").get(editor);
+        dragViewport(editor, viewport.screenPoint(new Vector3f()), InputConstants.MOUSE_BUTTON_RIGHT, -22, -9);
+    }
+
+    private void verifyAccessoryCatalog(Minecraft client, PhoneAccessoryEditor editor, PhoneAccessoryPreview viewport,
+                                        Vector3f origin, Field modelField) throws Exception {
         var vanillaBlock = PhoneAccessoryModel.itemSurfaces(PhoneAccessories.VanillaItem.MELON);
         var vanillaSlice = PhoneAccessoryModel.itemSurfaces(PhoneAccessories.VanillaItem.SLICE);
         require(PhoneAccessories.VanillaItem.MELON.stack().is(Items.MELON)
@@ -1357,7 +1443,7 @@ final class TurboMobileFeatureVerification {
         pressEditor(editor, "Разложить");
         float openSize = ((PhoneAccessoryModel) modelField.get(editor)).fitSize();
         require(profile.get(editor).equals(accessoryProfile + "_open")
-                        && Math.abs(openSize / closedSize - 184.5f / 145.2f) < .035f,
+                        && Math.abs(openSize / closedSize - 164.6f / 117.8f) < .035f,
                 "unfolded the Duo to the calibrated width");
         var openCharms = PhoneAccessoryStore.local(accessoryProfile + "_open");
         require(openCharms.stream().map(PhoneAccessories.Placement::design).toList().equals(List.of(
@@ -1403,8 +1489,9 @@ final class TurboMobileFeatureVerification {
         }
     }
 
-    private static void verifyHandheldSize(Minecraft client, ItemStack stack, double maximum) {
+    private static double verifyHandheldSize(Minecraft client, ItemStack stack, double maximum) {
         var state = new net.minecraft.client.renderer.item.ItemStackRenderState();
+        double largest = 0;
         for (var hand : List.of(net.minecraft.world.item.ItemDisplayContext.THIRD_PERSON_LEFT_HAND,
                 net.minecraft.world.item.ItemDisplayContext.THIRD_PERSON_RIGHT_HAND)) {
             client.getItemModelResolver().updateForTopItem(state, stack, hand, client.level, client.player, 0);
@@ -1412,7 +1499,9 @@ final class TurboMobileFeatureVerification {
             double span = Math.max(bounds.getXsize(), Math.max(bounds.getYsize(), bounds.getZsize()));
             require(!state.isEmpty() && span > .15 && span <= maximum,
                     "hand-sized baked " + hand + " model for " + stack.getHoverName().getString() + " (" + span + ")");
+            largest = Math.max(largest, span);
         }
+        return largest;
     }
 
     private static ObjectSelectionList<?> catalog(PhoneAccessoryEditor editor) {
@@ -1491,8 +1580,10 @@ final class TurboMobileFeatureVerification {
     }
 
     private void setPlayableCharm() {
-        var model = PhoneAccessoryModel.load(accessoryProfile, PhoneHandset.local());
-        var rim = model.pick(new Vector3f(0, -1, 0), new Vector3f(0, -1, 0));
+        var handset = PhoneHandset.local();
+        var model = PhoneAccessoryModel.load(accessoryProfile, handset);
+        float rear = PhoneModelDimensions.of(handset.model(), false).rear();
+        var rim = model.pick(new Vector3f(.145f, -1, (rear - 8.22f) / 16), new Vector3f(0, -1, 0));
         var charm = model.place(PhoneAccessories.Design.CHARM_MELON_BLOCK, rim, 2, PhoneAccessories.Paint.ORIGINAL, false);
         require(charm != null && charm.face() == PhoneAccessories.Face.NEG_Y, "mounted the long charm on the bottom rim");
         var design = new ArrayList<>(PhoneAccessoryStore.local(accessoryProfile));
