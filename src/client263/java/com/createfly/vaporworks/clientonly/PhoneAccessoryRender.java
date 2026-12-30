@@ -192,15 +192,15 @@ public final class PhoneAccessoryRender implements SpecialModelRenderer<PhoneAcc
         submitMesh(pose, collector, RenderTypes.entityCutout(WHITE), opaque, light, overlay);
         submitMesh(pose, collector, RenderTypes.entityTranslucentEmissive(WHITE), highlights, 0xf000f0, overlay);
         var client = Minecraft.getInstance();
-        for (var pendant : mesh.pendants()) {
+        for (var item : mesh.items()) {
             var state = new ItemStackRenderState();
-            client.getItemModelResolver().updateForTopItem(state, pendant.item().stack(), ItemDisplayContext.NONE,
+            client.getItemModelResolver().updateForTopItem(state, item.item().stack(), ItemDisplayContext.NONE,
                     client.level, null, 0);
             pose.pushPose();
-            pose.translate(pendant.center().x, pendant.center().y, pendant.center().z);
-            var orientation = new Matrix3f().setColumn(0, pendant.right()).setColumn(1, pendant.up()).setColumn(2, pendant.front());
+            pose.translate(item.center().x, item.center().y, item.center().z);
+            var orientation = new Matrix3f().setColumn(0, item.right()).setColumn(1, item.up()).setColumn(2, item.front());
             pose.rotate(new Quaternionf().setFromNormalized(orientation));
-            pose.scale(pendant.scale(), pendant.scale(), pendant.scale());
+            pose.scale(item.size(), item.size(), item.depthScale());
             state.submit(pose, collector, light, overlay, outline);
             pose.popPose();
         }

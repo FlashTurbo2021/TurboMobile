@@ -84,6 +84,7 @@ public final class PhoneAccessoriesTest {
                 PhoneAccessories.Face.POS_Z, 128, 128, 128));
         require(PhoneAccessories.geometry(flat, 0, 0, viewer, 0).stream().allMatch(quad -> quad.c().z < .007f),
                 "2D vinyl stays flush with the surface");
+        verifyMelonStickers();
 
         var charm = new PhoneAccessories.Placement(PhoneAccessories.Style.CHARM, PhoneAccessories.Face.POS_Z, 128, 128, 128, 1);
         var shortCord = PhoneAccessories.geometry(List.of(charm), 0, 0, viewer, 0);
@@ -110,6 +111,33 @@ public final class PhoneAccessoriesTest {
         for (int i = 0; i < 150; i++) pendulum.step(0, 0, .02f);
         require(Math.abs(pendulum.swing) < .001f && Math.abs(pendulum.sway) < .001f
                 && Math.abs(pendulum.lift) < .001f, "pendulum settles");
+    }
+
+    private static void verifyMelonStickers() {
+        var oldIcePop = PhoneAccessories.decode("BYCAgA.kA").getFirst();
+        require(oldIcePop.design() == PhoneAccessories.Design.VINYL_MELON_BLOCK, "saved ice pop becomes the melon block sticker");
+        var viewer = new Vector3f(0, 0, 1);
+        var down = new Vector3f(0, -1, 0);
+        for (var design : List.of(PhoneAccessories.Design.VINYL_MELON, PhoneAccessories.Design.VINYL_MELON_BLOCK,
+                PhoneAccessories.Design.RESIN_MELON, PhoneAccessories.Design.FOIL_MELON)) {
+            var placement = PhoneAccessories.Placement.at(design, PhoneAccessories.Face.POS_Z, new Vector3f(), 2,
+                    PhoneAccessories.Paint.ORIGINAL);
+            var mesh = PhoneAccessories.mesh(List.of(placement), 0, 0, 0, viewer, down, 0);
+            require(mesh.items().size() == 1, "sticker has a single vanilla item surface");
+            var item = mesh.items().getFirst();
+            var expected = design == PhoneAccessories.Design.VINYL_MELON_BLOCK
+                    ? PhoneAccessories.VanillaItem.MELON : PhoneAccessories.VanillaItem.SLICE;
+            require(item.item() == expected && item.right().y > .99f, "vanilla sticker follows the saved rotation");
+            if (placement.style() == PhoneAccessories.Style.STICKER) {
+                require(mesh.quads().isEmpty() && item.center().z < .007f, "vinyl uses only the flush vanilla model");
+            } else if (placement.style() == PhoneAccessories.Style.RESIN) {
+                require(item.center().z > .015f && !mesh.quads().isEmpty(), "resin has thickness and a highlight");
+            } else {
+                var shifted = PhoneAccessories.mesh(List.of(placement), 0, 0, 0, viewer, down, 1_250_000_000L);
+                require(shifted.items().equals(mesh.items()) && shifted.quads().getFirst().color() != mesh.quads().getFirst().color(),
+                        "holographic flecks change while the Minecraft texture stays in place");
+            }
+        }
     }
 
     private static double lowest(List<PhoneAccessories.Quad> mesh) {

@@ -311,7 +311,7 @@ final class TurboMobileFeatureVerification {
                 verifyAccessoryPlacement(client);
                 var editor = (PhoneAccessoryEditor) client.gui.screen();
                 pressEditor(editor, "Крышка");
-                chooseAccessory(editor, PhoneAccessories.Design.VINYL_MELON_POP);
+                chooseAccessory(editor, PhoneAccessories.Design.VINYL_MELON_BLOCK);
                 movePointer(client, editorView.screenPoint(new Vector3f(.125f, .29f, .04f)));
                 next(Step.ACCESSORY_GHOST);
             }
@@ -319,7 +319,7 @@ final class TurboMobileFeatureVerification {
                 var previewPoint = editorView.screenPoint(new Vector3f(.125f, .29f, .04f));
                 var ghost = (PhoneAccessories.Placement) declared(PhoneAccessoryPreview.class, "ghost").get(editorView);
                 boolean blocked = declared(PhoneAccessoryPreview.class, "ghostBlocked").getBoolean(editorView);
-                if (ghost == null || ghost.design() != PhoneAccessories.Design.VINYL_MELON_POP || blocked) {
+                if (ghost == null || ghost.design() != PhoneAccessories.Design.VINYL_MELON_BLOCK || blocked) {
                     if (ticks < 20) {
                         movePointer(client, previewPoint);
                         return false;
@@ -344,8 +344,8 @@ final class TurboMobileFeatureVerification {
                 require(PhoneAccessoryStore.local(accessoryProfile).equals(fixtureDesign), "rejected placing vinyl over vinyl");
                 clickViewport(editor, editorView.screenPoint(new Vector3f(.125f, .29f, .04f)));
                 var placed = PhoneAccessoryStore.local(accessoryProfile);
-                require(placed.size() == PhoneAccessories.LIMIT && placed.getLast().design() == PhoneAccessories.Design.VINYL_MELON_POP,
-                        "placed the actual melon ice pop after showing its preview");
+                require(placed.size() == PhoneAccessories.LIMIT && placed.getLast().design() == PhoneAccessories.Design.VINYL_MELON_BLOCK,
+                        "placed the melon block sticker after showing its preview");
                 catalog(editor).setScrollAmount(5 * 37);
                 dragViewport(editor, editorView.screenPoint(new Vector3f()), InputConstants.MOUSE_BUTTON_RIGHT, -10, -5);
                 capture = "turbomobile-accessories.png";
@@ -826,15 +826,15 @@ final class TurboMobileFeatureVerification {
             require(shell.surfaces().stream().map(PhoneAccessoryModel.Surface::normal)
                     .anyMatch(n -> Math.abs(n.x) > .12f && Math.abs(n.y) > .12f), "rounded edges are baked for " + model);
         }
-        var vanillaBlock = PhoneAccessoryModel.pendant(PhoneAccessories.PendantItem.MELON);
-        var vanillaSlice = PhoneAccessoryModel.pendant(PhoneAccessories.PendantItem.SLICE);
-        require(PhoneAccessories.PendantItem.MELON.stack().is(Items.MELON)
+        var vanillaBlock = PhoneAccessoryModel.itemSurfaces(PhoneAccessories.VanillaItem.MELON);
+        var vanillaSlice = PhoneAccessoryModel.itemSurfaces(PhoneAccessories.VanillaItem.SLICE);
+        require(PhoneAccessories.VanillaItem.MELON.stack().is(Items.MELON)
                         && vanillaBlock.stream().map(PhoneAccessoryModel.Surface::sprite).distinct().count() == 2,
-                "block charm uses the vanilla melon rind and top sprites");
-        require(PhoneAccessories.PendantItem.SLICE.stack().is(Items.MELON_SLICE)
+                "block sticker and charm use the vanilla melon rind and top sprites");
+        require(PhoneAccessories.VanillaItem.SLICE.stack().is(Items.MELON_SLICE)
                         && vanillaSlice.stream().anyMatch(face -> java.util.Arrays.stream(face.sprite().pixels())
                                 .anyMatch(pixel -> (pixel >>> 24) == 0)),
-                "slice charm uses the vanilla melon slice with transparent pixels around the silhouette");
+                "slice sticker and charm use the vanilla melon slice with a transparent silhouette");
 
         int fullHeight = editor.height;
         editor.resize(editor.width, Math.min(fullHeight, 260));

@@ -1,12 +1,12 @@
 # TurboMobile
 
-[Русский](README.md) · [Releases and release notes](https://github.com/FlashTurbo2021/VaperWorks/releases)
+[Русский](README.md) · [Download TurboMobile](https://nefthelp.ru/#downloads) · [GitHub releases](https://github.com/FlashTurbo2021/TurboMobile/releases)
 
 A client-side mod by FlashTurbo2021 for Minecraft Java Edition on Fabric. It adds phones with MAX, calls, a camera and a gallery, as well as laptops, boomboxes and 3D item models.
 
 ## Installation
 
-1. Download the Minecraft 26.3 JAR from [GitHub Releases](https://github.com/FlashTurbo2021/VaperWorks/releases). For 1.21.11, build the mod from source using the command below.
+1. Download the Minecraft 26.3 JAR from the [TurboMobile website](https://nefthelp.ru/#downloads). For 1.21.11, build the mod from source using the command below.
 2. Install Fabric Loader and Fabric API for the same Minecraft version. Place the mod JAR in the client's `mods` folder.
 3. Install Simple Voice Chat for voice calls. Multiplayer voice calls require a server that supports Simple Voice Chat.
 
@@ -25,7 +25,7 @@ In 26.3, right-click with a phone in either hand to raise it. Choose an app with
 
 - Open **Settings → 3D editor** to see the rounded model in its current handset and case colors. Drag to orbit, middle-drag to pan, scroll to zoom, or use **Center view** to reset the framing. The Duo, Z Fold, and Z Flip have both folded and unfolded previews.
 - Choose from 35 accessories in the scrollable catalog. Hover over the case to preview the actual shape. A red preview marks an occupied spot. Drag a placed accessory to move it. Use the X, Y, center, and grid controls to align attachments. Accessories attach to clear areas of the handset body.
-- Rotate flat vinyl, glossy resin, and holographic glitter stickers. The two melon keychains use Minecraft's melon block and slice models. You can recolor their cords, other keychain pendants, and popsockets. Keychains react to running, jumps, landings, arm swings, and folding. The popsocket collapses and extends on flat areas of the back. A handset layout inherits keychains from its alternate fold when it has no saved layout of its own. Players on the current build see your colors and shapes through the updated MAX relay.
+- Melon keychains and stickers use Minecraft's melon block and slice models. The slice comes in flat vinyl, glossy resin, and holographic glitter. You can recolor the melon keychain cords, other keychain pendants, and popsockets. Keychains react to running, jumps, landings, arm swings, and folding. The popsocket collapses and extends on flat areas of the back. A handset layout inherits keychains from its alternate fold when it has no saved layout of its own. Players on the current build see your colors and shapes through the updated MAX relay.
 - **F9** tosses the phone upwards for a catch with the same hand. **F10** spins the phone between your fingers. Press the same key again in the green zone to catch the phone or stop the spin. A miss drops the phone as an item. Each trick has its own skill level. As you level up, the trick gets faster and the green zone widens. Check your progress in **Settings → Tricks**.
 - **Camera** offers 0.5×, 1×, 2×, and selfie modes. Choose Photo or Video and use the wide shutter button or **Space**. Photos go to `screenshots`. Silent AVI recordings up to 60 seconds go to `videos`. **L** toggles the flashlight on the held phone.
 - **G** previews a mount on the side of a solid block. Press **G** again or click to attach the phone. Aim at the live viewfinder to show the shutter, timer, and light controls. Click the shutter on the glass or press **R** to shoot. **Alt** or **Y** stops recording. Press **Y** when idle to take the phone off the wall.

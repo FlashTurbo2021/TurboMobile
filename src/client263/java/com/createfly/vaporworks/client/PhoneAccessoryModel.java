@@ -42,9 +42,9 @@ final class PhoneAccessoryModel {
 
     record Surface(PhoneAccessories.Quad quad, PhoneAccessories.Face face, Material material,
                    Sprite sprite, Vector2f[] uv, Vector3f normal) {
-        PhoneAccessories.Quad posed(PhoneAccessories.Pendant pendant, int color) {
-            return new PhoneAccessories.Quad(pendant.position(quad.a()), pendant.position(quad.b()),
-                    pendant.position(quad.c()), pendant.position(quad.d()), color);
+        PhoneAccessories.Quad posed(PhoneAccessories.ItemAttachment item, int color) {
+            return new PhoneAccessories.Quad(item.position(quad.a()), item.position(quad.b()),
+                    item.position(quad.c()), item.position(quad.d()), color);
         }
     }
     record Hit(Surface surface, Vector3f point, float depth) {
@@ -78,7 +78,7 @@ final class PhoneAccessoryModel {
         return new PhoneAccessoryModel(surfaces, lower, upper, open ? PhoneFold.of(handset.model()) : null);
     }
 
-    static List<Surface> pendant(PhoneAccessories.PendantItem item) {
+    static List<Surface> itemSurfaces(PhoneAccessories.VanillaItem item) {
         return surfaces(item.stack(), false, true);
     }
 

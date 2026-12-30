@@ -31,8 +31,8 @@ final class PhoneAccessoryPreview {
     private final Matrix3f view = new Matrix3f().set(rotation);
     private final PhoneAccessories.Pendulum pendulum = new PhoneAccessories.Pendulum();
     private final PhoneAccessories.Hinge hinge = new PhoneAccessories.Hinge();
-    private final EnumMap<PhoneAccessories.PendantItem, List<PhoneAccessoryModel.Surface>> pendants =
-            new EnumMap<>(PhoneAccessories.PendantItem.class);
+    private final EnumMap<PhoneAccessories.VanillaItem, List<PhoneAccessoryModel.Surface>> itemModels =
+            new EnumMap<>(PhoneAccessories.VanillaItem.class);
     private PhoneSmoothTexture texture, thumbnails;
     private Raster shell, frame;
     private int[] backdrop;
@@ -196,9 +196,9 @@ final class PhoneAccessoryPreview {
             var mesh = PhoneAccessories.mesh(List.of(placements.get(i)), pendulum.swing, pendulum.sway,
                     pendulum.lift, eye, down, physicsAt);
             var geometry = new ArrayList<>(mesh.quads());
-            for (var pendant : mesh.pendants()) {
-                for (var face : pendants.computeIfAbsent(pendant.item(), PhoneAccessoryModel::pendant)) {
-                    geometry.add(face.posed(pendant, face.quad().color()));
+            for (var item : mesh.items()) {
+                for (var face : itemModels.computeIfAbsent(item.item(), PhoneAccessoryModel::itemSurfaces)) {
+                    geometry.add(face.posed(item, face.quad().color()));
                 }
             }
             for (var part : geometry) {
@@ -289,8 +289,8 @@ final class PhoneAccessoryPreview {
         }
         System.arraycopy(shell.pixels, 0, frame.pixels, 0, shell.pixels.length);
         System.arraycopy(shell.depth, 0, frame.depth, 0, shell.depth.length);
-        frame.accessories(scene, placements, pendulum, now, pendants);
-        if (ghost != null) frame.ghost(scene, ghost, ghostBlocked, now, pendants);
+        frame.accessories(scene, placements, pendulum, now, itemModels);
+        if (ghost != null) frame.ghost(scene, ghost, ghostBlocked, now, itemModels);
         frame.copyTo(texture.getPixels(), 0, 0);
         texture.upload();
     }
@@ -335,7 +335,7 @@ final class PhoneAccessoryPreview {
                 var scene = new Scene(angle, center, THUMB / 2f, THUMB / 2f, charm ? 163 : 263);
                 var entry = PhoneAccessories.Placement.at(item, PhoneAccessories.Face.POS_Z, new Vector3f(),
                         item.style == PhoneAccessories.Style.POPSOCKET ? 1 : 0, PhoneAccessories.Paint.ORIGINAL);
-                icon.accessories(scene, List.of(entry), new PhoneAccessories.Pendulum(), 1_100_000_000L, pendants);
+                icon.accessories(scene, List.of(entry), new PhoneAccessories.Pendulum(), 1_100_000_000L, itemModels);
                 icon.copyTo(image, item.ordinal() % ATLAS_COLUMNS * THUMB, item.ordinal() / ATLAS_COLUMNS * THUMB);
             }
             thumbnails = new PhoneSmoothTexture("Phone accessory thumbnails", image);
@@ -394,30 +394,30 @@ final class PhoneAccessoryPreview {
         }
 
         void accessories(Scene scene, List<PhoneAccessories.Placement> placements, PhoneAccessories.Pendulum pendulum,
-                         long now, EnumMap<PhoneAccessories.PendantItem, List<PhoneAccessoryModel.Surface>> models) {
+                         long now, EnumMap<PhoneAccessories.VanillaItem, List<PhoneAccessoryModel.Surface>> models) {
             var mesh = PhoneAccessories.mesh(placements, pendulum.swing, pendulum.sway, pendulum.lift,
                     scene.direction(0, 0, 1), scene.direction(0, -1, 0), now);
             paintAccessories(scene, mesh, 255, false, models);
         }
 
         void ghost(Scene scene, PhoneAccessories.Placement ghost, boolean blocked, long now,
-                   EnumMap<PhoneAccessories.PendantItem, List<PhoneAccessoryModel.Surface>> models) {
+                   EnumMap<PhoneAccessories.VanillaItem, List<PhoneAccessoryModel.Surface>> models) {
             var mesh = PhoneAccessories.mesh(List.of(ghost), 0, 0, 0,
                     scene.direction(0, 0, 1), scene.direction(0, -1, 0), now);
             paintAccessories(scene, mesh, blocked ? 114 : 207, blocked, models);
         }
 
         private void paintAccessories(Scene scene, PhoneAccessories.Mesh mesh, int opacity, boolean blocked,
-                                      EnumMap<PhoneAccessories.PendantItem, List<PhoneAccessoryModel.Surface>> models) {
+                                      EnumMap<PhoneAccessories.VanillaItem, List<PhoneAccessoryModel.Surface>> models) {
             var transparent = new ArrayList<Projected>();
             for (var part : mesh.quads()) {
                 var quad = opacity == 255 ? part : new PhoneAccessories.Quad(part.a(), part.b(), part.c(), part.d(),
                         tintPreview(part.color(), opacity, blocked));
                 paint(scene, quad, null, null, transparent);
             }
-            for (var pendant : mesh.pendants()) {
-                for (var surface : models.computeIfAbsent(pendant.item(), PhoneAccessoryModel::pendant)) {
-                    var quad = surface.posed(pendant, tintPreview(surface.quad().color(), opacity, blocked));
+            for (var item : mesh.items()) {
+                for (var surface : models.computeIfAbsent(item.item(), PhoneAccessoryModel::itemSurfaces)) {
+                    var quad = surface.posed(item, tintPreview(surface.quad().color(), opacity, blocked));
                     paint(scene, quad, surface.sprite(), surface.uv(), transparent);
                 }
             }
@@ -499,7 +499,7 @@ final class PhoneAccessoryPreview {
         if (texture != null) manager.release(IMAGE);
         if (thumbnails != null) manager.release(THUMBNAILS);
         texture = thumbnails = null;
-        pendants.clear();
+        itemModels.clear();
         cameraChanged();
     }
 }

@@ -40,7 +40,7 @@ final class PhonePeerVerification {
             placement(PhoneAccessories.Design.RESIN_MELON, PhoneAccessories.Face.POS_Z, 120, 159, 137, 0, PhoneAccessories.Paint.ORIGINAL),
             placement(PhoneAccessories.Design.GRIP_FLOWER, PhoneAccessories.Face.POS_Z, 128, 128, 137, 1, PhoneAccessories.Paint.BLUE),
             placement(PhoneAccessories.Design.CHARM_MELON_SLICE, PhoneAccessories.Face.POS_Y, 161, 190, 130, 1, PhoneAccessories.Paint.PEACH),
-            placement(PhoneAccessories.Design.VINYL_MELON_POP, PhoneAccessories.Face.POS_Z, 161, 160, 137, 1, PhoneAccessories.Paint.ORIGINAL));
+            placement(PhoneAccessories.Design.VINYL_MELON_BLOCK, PhoneAccessories.Face.POS_Z, 161, 160, 137, 1, PhoneAccessories.Paint.ORIGINAL));
 
     private static PhoneAccessories.Placement placement(PhoneAccessories.Design design, PhoneAccessories.Face face,
                                                          int x, int y, int z, int option, PhoneAccessories.Paint paint) {
