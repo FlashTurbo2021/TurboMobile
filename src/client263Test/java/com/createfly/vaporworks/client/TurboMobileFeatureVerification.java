@@ -115,7 +115,7 @@ final class TurboMobileFeatureVerification {
         MARKUP_START, MARKUP, SHARED_PHOTO, CAMERA, CAMERA_PHOTO, CAMERA_VIDEO, CAMERA_FILE, GALLERY_VIDEO,
         ACCESSORY_GHOST, ACCESSORY_OVERLAP, ACCESSORIES,
         ACCESSORIES_OPEN, TRACK_READY, WALK, SPRINT, STILL, JUMP, LAND, HANDSET, LOWERED_WALK,
-        ITEM_LAUNCHER, ITEM_FOLD, ITEM_SWING, ITEM_APP, ITEM_SWITCH, ITEM_OFFHAND, ITEM_RELEASE, WALL,
+        ITEM_LAUNCHER, ITEM_FOLD, ITEM_EDITOR, ITEM_SWING, ITEM_APP, ITEM_SWITCH, ITEM_OFFHAND, ITEM_RELEASE, WALL,
         PREVIEW, MOUNTED, WALL_SHUTTER, WALL_CAPTURE, WALL_ARM, WALL_VIDEO, WALL_STOP, WALL_FILE, WALL_REMOVED,
         TOSS, RAISED_TOSS_READY, RAISED_TOSS, TOSS_MISS, SPIN, TRICK_DROP, SPIN_HELD, SPIN_RELEASE,
         FLIP_OPEN, FLIP_CLOSED, FLIP_REOPEN, PROP_INSPECT, PROP_RELEASE, PROP_TOSS, PROP_MISS, PROP_DROP,
@@ -135,6 +135,7 @@ final class TurboMobileFeatureVerification {
                 + "market category partition and filtered install, two interactive Fold pages and retained slots on collapse, "
                 + "six Melon launcher columns, persistent recent shortcuts with distinct random suggestions, "
                 + "recent-tile launch and return animations, held Melon recent-tile key navigation, "
+                + "standalone 3D editor on the home screen and in the held launcher with cursor restoration, "
                 + "manual Battleship setup and first shot, textured chess board and legal move, Klondike victory and undo, "
                 + "solo and friend courier controls, courier tap, lane swipes, jump, slide and a roof landing, "
                 + "offline orb arena, orbit, aim and release, chain bursts, solo Floppy Bird and solo Tamagotchi, "
@@ -605,6 +606,8 @@ final class TurboMobileFeatureVerification {
                 if(declared(PhoneVideoView.class,"shown").getInt(view)<0)return false;
                 require(app().equals("video"),"the recorded clip opens inside the gallery");
                 press(phone,"Воспроизвести / пауза");
+                phone.handDisplay(false);
+                field("statusUntil").setLong(phone, 0);
                 open(phone, "settings");
                 verifyAccessoryPlacement(client);
                 var editor = (PhoneAccessoryEditor) client.gui.screen();
@@ -667,6 +670,9 @@ final class TurboMobileFeatureVerification {
                     return false;
                 }
                 film = null;
+                pressEditor(client.gui.screen(), "Готово");
+                require(client.gui.screen() == phone && app().equals("home"),
+                        "Done returns the editor's full-screen entry to the launcher");
                 client.gui.setScreen(null);
                 setPlayableCharm();
                 prepareTrack(client);
@@ -767,6 +773,24 @@ final class TurboMobileFeatureVerification {
                 require(PhoneHandMode.columns() == 8 && ids.contains("camera") && ids.contains("clock")
                                 && PhoneHandMode.apps().stream().filter(entry -> PhoneLauncherGrid.recent(entry.slot())).count() == 4,
                         "the raised Duo projects the same two launcher pages");
+                for (int attempts = 0; attempts < 32
+                        && !PhoneHandMode.apps().get(PhoneHandMode.focus()).id().equals(PhoneAccessoryEditor.APP); attempts++) {
+                    PhoneHandMode.key(InputConstants.PRESS, new KeyEvent(InputConstants.KEY_RIGHT, 0, 0));
+                }
+                require(PhoneHandMode.apps().get(PhoneHandMode.focus()).id().equals(PhoneAccessoryEditor.APP),
+                        "the held launcher's arrow keys reach the editor shortcut");
+                PhoneHandMode.key(InputConstants.PRESS, new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                next(Step.ITEM_EDITOR);
+            }
+            case ITEM_EDITOR -> {
+                if (ticks < 8) return false;
+                require(client.gui.screen() instanceof PhoneAccessoryEditor, "Enter opens the editor from the held phone");
+                pressEditor(client.gui.screen(), "Готово");
+                require(client.gui.screen() == null && PhoneHandMode.usingHeldPhone()
+                                && (!client.isWindowActive() || client.mouseHandler.isMouseGrabbed()),
+                        "Done returns to the held launcher and restores the gameplay cursor");
+                require(PhoneHandMode.apps().contains(new PhoneHandMode.App(PhoneAccessoryEditor.APP, PhoneLauncherGrid.recentSlot(0))),
+                        "the editor opens like other apps and appears first in recents");
                 clickHandModeBinding("hingeBind");
                 next(Step.ITEM_SWING);
             }
@@ -1812,10 +1836,14 @@ final class TurboMobileFeatureVerification {
     }
 
     private List<String> marketRows() throws Exception {
+        return scrollRows().stream().map(PhoneScrollList.Row::icon).toList();
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<PhoneScrollList.Row> scrollRows() throws Exception {
         var rows = PhoneScrollList.class.getDeclaredField("rows");
         rows.setAccessible(true);
-        return ((List<?>) rows.get(field("scrollPanel").get(phone))).stream()
-                .map(PhoneScrollList.Row.class::cast).map(PhoneScrollList.Row::icon).toList();
+        return (List<PhoneScrollList.Row>) rows.get(field("scrollPanel").get(phone));
     }
 
     private static void verifyLauncherProjection() {
@@ -1915,11 +1943,13 @@ final class TurboMobileFeatureVerification {
         accessoryProfile = PhoneAccessoryStore.profile(PhoneHandMode.findPhone(client));
         previousAccessories = PhoneAccessoryStore.local(accessoryProfile);
         require(PhoneAccessoryStore.save(accessoryProfile, List.of()), "clear fixture accessory profile");
-        var settings = (PhoneScrollList) field("scrollPanel").get(phone);
-        phone.setFocused(settings);
-        settings.restoreKeyboardFocus(new PhoneScrollList.KeyboardFocus(0, "3D-редактор", false));
-        require("3D-редактор".equals(settings.keyboardFocus().title()), "settings lists the 3D editor");
-        require(phone.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, InputConstants.KEY_RETURN, 0)), "settings opened the editor");
+        require(scrollRows().stream().noneMatch(row -> row.title().equals(PhoneAccessoryEditor.TITLE)),
+                "settings leaves the standalone editor in the launcher");
+        var theme = (PhoneTheme) field("theme").get(phone);
+        open(phone, "home");
+        field("homeGroup").setInt(phone, PhoneLauncherGrid.group(theme.appSlots.get(PhoneAccessoryEditor.APP)));
+        phone.rebuildWidgets();
+        clickHomeIcon(PhoneAccessoryEditor.APP);
         require(client.gui.screen() instanceof PhoneAccessoryEditor, "opened the 3D accessory editor");
         var editor = (PhoneAccessoryEditor) client.gui.screen();
         var viewportField = PhoneAccessoryEditor.class.getDeclaredField("viewport");

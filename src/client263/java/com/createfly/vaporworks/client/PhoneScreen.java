@@ -592,8 +592,14 @@ public final class PhoneScreen extends Screen {
     private boolean mi9t() { return !laptop && PhoneHandset.MI_9T.equals(PhoneClient.device()); }
     private String systemName(){if(mi9t())return PhoneClient.miFirmware().label;return switch(theme.device){case PhoneHandset.MELON, PhoneHandset.NOTHING->"TurboMobile OS";case "handset_007"->"HyperOS";case "handset_006"->"OxygenOS";case "handset_003"->"Pixel UI";case "handset_013","handset_008","handset_005","handset_004","handset_001"->"iOS";case "handset_011"->"ColorOS";case "handset_012"->"MagicOS";default->"One UI";};}
     private String marketName(){return usesRoundedHandset(theme.device)?"App Store":"Play Маркет";}
-    private String appTitle(String id){if(id.equals(PocketPet.APP))return PocketPet.TITLE;if(BoardGameRelay.APPS.contains(id))return BoardGameRelay.title(id);if(id.equals("camera"))return "Камера";if(id.equals(FoxMobileApp.ID))return "Fox Mobile";if(laptop&&id.equals("settings"))return "Параметры";if(laptop&&id.equals("browser"))return "Браузер";if(laptop&&id.equals("market"))return "Приложения";if(id.equals("four"))return "4 в ряд";if(id.equals("solitaire"))return "Косынка";if(id.equals("durak"))return "Дурак";if(id.equals("music"))return "Музыка";if(id.equals("browser"))return switch(PhoneAppIcons.pack(theme.device)){case "ios"->"Safari";case "oneui"->"Samsung Internet";default->"Браузер";};if(id.equals("neftgames"))return "NeftGames";if(id.equals("youtube"))return "YouTube";if(id.equals("tiktok"))return "TikTok";if(id.equals("twitch"))return "Twitch";if(id.equals("kick"))return "Kick";if(id.equals("doom"))return "DOOM";if(id.equals("market"))return marketName();int game=Arrays.asList(PhoneGame.IDS).indexOf(appIcon(id));return game>=0?PhoneGame.TITLES[game]:CORE_TITLES[CORE_IDS.indexOf(id)];}
-    private int appColor(String id){if(id.equals(PocketPet.APP))return 0xff297860;if(BoardGameRelay.APPS.contains(id))return id.equals(BoardGameRelay.BATTLESHIP)?0xff25698a:0xff514987;if(id.equals("camera"))return 0xff52647c;if(id.equals(FoxMobileApp.ID))return 0xffec8237;if(id.equals("four"))return 0xff2b5794;if(id.equals("solitaire"))return 0xff268867;if(id.equals("durak"))return 0xffbd6743;if(id.equals("music"))return 0xff409eae;if(id.equals("browser"))return 0xff4285f4;if(id.equals("neftgames"))return 0xffeab63a;if(id.equals("youtube"))return 0xffff0033;if(id.equals("tiktok"))return 0xff15151b;if(id.equals("twitch"))return 0xff7339ce;if(id.equals("kick"))return 0xff1e6b35;if(id.equals("doom"))return 0xffa8492e;int game=Arrays.asList(PhoneGame.IDS).indexOf(appIcon(id));return game>=0?GAME_COLORS[game]:CORE_COLORS[CORE_IDS.indexOf(id)];}
+    private String appTitle(String id){
+        if (id.equals(PhoneAccessoryEditor.APP)) return PhoneAccessoryEditor.TITLE;
+        if(id.equals(PocketPet.APP))return PocketPet.TITLE;if(BoardGameRelay.APPS.contains(id))return BoardGameRelay.title(id);if(id.equals("camera"))return "Камера";if(id.equals(FoxMobileApp.ID))return "Fox Mobile";if(laptop&&id.equals("settings"))return "Параметры";if(laptop&&id.equals("browser"))return "Браузер";if(laptop&&id.equals("market"))return "Приложения";if(id.equals("four"))return "4 в ряд";if(id.equals("solitaire"))return "Косынка";if(id.equals("durak"))return "Дурак";if(id.equals("music"))return "Музыка";if(id.equals("browser"))return switch(PhoneAppIcons.pack(theme.device)){case "ios"->"Safari";case "oneui"->"Samsung Internet";default->"Браузер";};if(id.equals("neftgames"))return "NeftGames";if(id.equals("youtube"))return "YouTube";if(id.equals("tiktok"))return "TikTok";if(id.equals("twitch"))return "Twitch";if(id.equals("kick"))return "Kick";if(id.equals("doom"))return "DOOM";if(id.equals("market"))return marketName();int game=Arrays.asList(PhoneGame.IDS).indexOf(appIcon(id));return game>=0?PhoneGame.TITLES[game]:CORE_TITLES[CORE_IDS.indexOf(id)];
+    }
+    private int appColor(String id){
+        if (id.equals(PhoneAccessoryEditor.APP)) return 0xff5d4cb1;
+        if(id.equals(PocketPet.APP))return 0xff297860;if(BoardGameRelay.APPS.contains(id))return id.equals(BoardGameRelay.BATTLESHIP)?0xff25698a:0xff514987;if(id.equals("camera"))return 0xff52647c;if(id.equals(FoxMobileApp.ID))return 0xffec8237;if(id.equals("four"))return 0xff2b5794;if(id.equals("solitaire"))return 0xff268867;if(id.equals("durak"))return 0xffbd6743;if(id.equals("music"))return 0xff409eae;if(id.equals("browser"))return 0xff4285f4;if(id.equals("neftgames"))return 0xffeab63a;if(id.equals("youtube"))return 0xffff0033;if(id.equals("tiktok"))return 0xff15151b;if(id.equals("twitch"))return 0xff7339ce;if(id.equals("kick"))return 0xff1e6b35;if(id.equals("doom"))return 0xffa8492e;int game=Arrays.asList(PhoneGame.IDS).indexOf(appIcon(id));return game>=0?GAME_COLORS[game]:CORE_COLORS[CORE_IDS.indexOf(id)];
+    }
     private String installKey(String id){return id.startsWith("game_")?id.substring(5):id;}
     private int boomboxPrice(){return data.offers().stream().filter(o->o.id().equals("boombox")).mapToInt(PhoneData.Offer::price).findFirst().orElse(1500);}
     private int lootPrice(String kind){return data.offers().stream().filter(o->o.id().equals(kind+"_lootbox")).mapToInt(PhoneData.Offer::price).findFirst().orElse(kind.equals("phone")?2500:250);}
@@ -622,6 +628,10 @@ public final class PhoneScreen extends Screen {
     private boolean activateApp(String id){
         if(!distributionApp(id)){status("Недоступно в сборке CurseForge");return false;}
         if(id.equals("camera")){openWorldPhoto("");return worldPhoto != null;}
+        if (id.equals(PhoneAccessoryEditor.APP)) {
+            PhoneAccessoryEditor.open(this);
+            return true;
+        }
         if(id.equals(FoxMobileApp.ID)){
             if(!FoxMobileApp.installed())status("В этой сборке нет Fox Mobile");
             else if(!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("voicechat"))status("Установи Simple Voice Chat для Fox Mobile");
@@ -875,6 +885,7 @@ public final class PhoneScreen extends Screen {
         result.add("camera");
         result.add("clock");
         result.add("ideas");
+        if (!laptop) result.add(PhoneAccessoryEditor.APP);
         for(String id:DOWNLOADS)if(distributionApp(id)&&theme.installed.contains(installKey(id)))result.add(id);
         return result;
     }
@@ -3064,8 +3075,6 @@ public final class PhoneScreen extends Screen {
                 rows.add(new PhoneScrollList.Row("Экран · "+(theme.dark?"Тёмный":"Светлый"),"","",0,"",true,()->{theme.dark=!theme.dark;theme.save();rebuildWidgets();},"",null));
                 for(String[] item:new String[][]{{"Главный экран и иконки","appearance"},{"Цвет интерфейса","accent"},{"Звуки и вибрация","sounds"},{"Цвет корпуса","style"},{"Экран блокировки","security"},{"Об устройстве","about"}})
                     rows.add(new PhoneScrollList.Row(item[0],"","",0,"",true,()->go(item[1]),"",null));
-                if (!laptop) rows.add(new PhoneScrollList.Row("3D-редактор", "Стикеры, брелки и попсокеты", "", 0, "",
-                        true, () -> PhoneAccessoryEditor.open(this), "", null));
                 if (!laptop) rows.add(new PhoneScrollList.Row("Трюки", "Подброс, спиннер и уровни навыков", "", 0, "",
                         true, () -> go("tricks"), "", null));
                 if (mi9t()) rows.add(new PhoneScrollList.Row("Прошивка", systemName(), "", 0, "",
@@ -3948,13 +3957,17 @@ public final class PhoneScreen extends Screen {
         return menuKey(event);
     }
     @Override public boolean keyReleased(KeyEvent event){if(hardware!=null)hardware.physical(event.key(),false);if(theme.bricked)return true;if(gameOpen()&&game.kind==PhoneGame.Kind.DINO){if(event.key()==InputConstants.KEY_SPACE||event.key()==InputConstants.KEY_UP||event.key()==InputConstants.KEY_W)game.dino.releaseJump();if(event.key()==InputConstants.KEY_DOWN||event.key()==InputConstants.KEY_S)game.dino.duck(false);}if(webOpen()&&webFocus){browser.key(webKey(event.key()),webMods(event.modifiers()),false);return true;}if(app.equals("doom")&&doom!=null){doom.key(PhoneDoom.scan(event.key()),false);return true;}return super.keyReleased(event);}
+    void restoreLauncher() {
+        minecraft.gui.setScreen(fromHand ? null : this);
+        if (fromHand) PhoneHandMode.refreshLauncher();
+    }
+
     @Override public void onClose(){
         closeWorldPhoto();cancelCamera();cancelVoice();stopAudio();webTextFocus(false);
         if(browser!=null){browser.detach();browser=null;}
         if (fromHand && minecraft.gui.screen() == this) {
             if (doomMouse) doomCapture(false);
-            minecraft.gui.setScreen(null);
-            PhoneHandMode.refreshLauncher();
+            restoreLauncher();
             return;
         }
         if(closingAt==0){if(doomMouse)doomCapture(false);if(doom!=null){doom.close();doom=null;}closingHinge=handsetHinge();closingAt=System.currentTimeMillis();}

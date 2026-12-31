@@ -18,6 +18,8 @@ import java.util.List;
 import java.util.Map;
 
 final class PhoneAccessoryEditor extends Screen {
+    static final String APP = "editor3d";
+    static final String TITLE = "3D-редактор";
     private static final int BACKGROUND = 0xff111318;
     private static final int PANEL = 0xff1b1e26;
     private static final int TEXT = 0xfff0f2f7;
@@ -76,7 +78,7 @@ final class PhoneAccessoryEditor extends Screen {
     private String profile, status = "";
 
     private PhoneAccessoryEditor(PhoneScreen parent, PhoneHandset handset, String deviceName, boolean unfolded) {
-        super(Component.literal("3D-редактор"));
+        super(Component.literal(TITLE));
         this.parent = parent;
         this.handset = handset;
         this.deviceName = deviceName;
@@ -641,7 +643,7 @@ final class PhoneAccessoryEditor extends Screen {
     public void removed() { viewport.close(); }
 
     @Override
-    public void onClose() { minecraft.gui.setScreen(parent); }
+    public void onClose() { parent.restoreLauncher(); }
 
     @Override
     public boolean isPauseScreen() { return false; }

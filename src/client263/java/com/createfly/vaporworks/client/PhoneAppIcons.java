@@ -6,8 +6,9 @@ import net.minecraft.resources.Identifier;
 /** Complete, filtered icon tiles shared by launcher, drag preview and marketplace. */
 final class PhoneAppIcons {
     static final Set<String> APPS=Set.of("solitaire","durak","doom","music","youtube","tiktok","browser","phone","max","contacts","gallery","settings","shop","market","discs","casino","telegram","vpn","navigator","blockblast","tetris","snake","mines","2048","sudoku","dino");
-    private static final Set<String> ARCADE = Set.of("courier", "courierrace", "bubbles", "bird", "pocketpet",
-            "petroom", "tictactoe", "battleship", "chess", "colorcards", "four", "twitch", "kick");
+    private static final Set<String> LAUNCHER_ART = Set.of("courier", "orb_burst", "bird", "pocketpet",
+            "tictactoe", "battleship", "chess", "colorcards", "four", "solitaire", "durak", "blockblast",
+            "tetris", "snake", "mines", "2048", "sudoku", "dino", "clock", "ideas", PhoneAccessoryEditor.APP);
     static String pack(String device){return switch(device){case "handset_007"->"hyper";case "handset_006"->"oxygen";case "handset_003"->"pixel";case "handset_001","handset_005","handset_004","handset_008","handset_013"->"ios";default->"oneui";};}
     static void draw(GuiGraphicsExtractor g,String device,String icon,int color,int x,int y,int size,boolean hover){
         draw(g, device, icon, color, x, y, size, hover, 1);
@@ -31,16 +32,17 @@ final class PhoneAppIcons {
             if (hover) PhoneButton.rounded(g, x, y, size, size, radius, highlight);
             return;
         }
-        if (ARCADE.contains(icon)) {
-            String art = switch (icon) {
-                case "courierrace" -> "courier";
-                case "petroom" -> "pocketpet";
-                case "bubbles" -> "orb_burst";
-                default -> icon;
-            };
+        String art = switch (icon) {
+            case "courierrace" -> "courier";
+            case "petroom" -> "pocketpet";
+            case "bubbles" -> "orb_burst";
+            default -> icon;
+        };
+        boolean customTile = LAUNCHER_ART.contains(art);
+        if (customTile || icon.equals("twitch") || icon.equals("kick")) {
             boolean mono = PhoneButton.monochromeIcons;
             if (mono) PhoneButton.rounded(g, x, y, size, size, size * 18 / 64, container);
-            PhoneIcons.draw(g, "arcade/" + art + (mono ? "_glyph" : ""),
+            PhoneIcons.draw(g, (customTile ? "arcade/launcher/" : "arcade/") + art + (mono ? "_glyph" : ""),
                     x + size / 2, y + size / 2, size, mono ? ink : tint);
             if (hover) PhoneButton.rounded(g, x, y, size, size, size * 15 / 64, highlight);
             return;
