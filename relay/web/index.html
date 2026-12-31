@@ -36,5 +36,32 @@
 </form>
 </section>
 <section id="rules" hidden><div class="section-head"><h2>Облачные NBT</h2><span>Применяются без пересборки мода</span></div><form id="rules-form" class="card"><label for="rule-json">Разрешённые шаблоны NBT — JSON-массив строк SNBT</label><textarea id="rule-json" rows="12" spellcheck="false">[]</textarea><p>Маркер {player} внутри текста заменяется ником владельца набора. Для описания используйте шаблон с components; прежние шаблоны custom_data также поддерживаются. Пустой список запрещает восстановление. Предмет — бутылочка воды без эффектов. Пустые шаблоны не разрешены.</p><button class="primary" type="submit">Сохранить для этого сервера</button></form></section>
-<section id="ideas" hidden><div id="idea-list"></div></section>
+<section id="ideas" hidden>
+  <div id="idea-inbox">
+    <div class="toolbar">
+      <label for="ideas-scope">Серверы
+        <select id="ideas-scope"><option value="all">Все серверы</option><option value="room">Выбранный сервер</option></select>
+      </label>
+    </div>
+    <div id="idea-list"></div>
+    <div class="pager">
+      <button id="ideas-prev" type="button" disabled>Назад</button>
+      <button id="ideas-next" type="button" disabled>Следующая страница</button>
+    </div>
+  </div>
+  <div id="idea-thread" hidden>
+    <div class="toolbar">
+      <button id="idea-back" type="button">К списку идей</button>
+      <button id="idea-newest" type="button" hidden>Новые ответы</button>
+      <button id="idea-older" type="button" hidden>Более ранние ответы</button>
+    </div>
+    <div id="idea-topic"></div>
+    <div id="idea-replies" aria-live="polite"></div>
+    <form id="idea-reply-form" class="card" hidden>
+      <label for="idea-body">Ответ автору идеи</label>
+      <textarea id="idea-body" rows="3" maxlength="500" required></textarea>
+      <button class="primary" type="submit">Отправить ответ</button>
+    </form>
+  </div>
+</section>
 <section id="audit" hidden><h2>Последние 100 действий</h2><div id="audit-list"></div></section></div></main></div></body></html>

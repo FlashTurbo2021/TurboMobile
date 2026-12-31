@@ -1,5 +1,7 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.clientonly.CallHandsetVisual;
+import com.createfly.vaporworks.clientonly.ClientMod;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -9,8 +11,13 @@ import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
@@ -28,15 +35,22 @@ import java.util.UUID;
 final class PhoneFlashlight {
     private static final Identifier WHITE =
             Identifier.fromNamespaceAndPath("vaporworks", "textures/misc/boombox_white.png");
-    private static final double REACH = 16, SPREAD = .39;
-    private static final double CANDIDATE_SPREAD = .44;
+    private static final double REACH = 16, SPREAD = .43;
+    private static final double GLYPH_REACH = 3.2;
+    private static final double GLYPH_RENDER_DISTANCE = 24;
+    private static final Identifier GLYPH_MODEL = Identifier.fromNamespaceAndPath("vaporworks", PhoneHandset.NOTHING);
+    private static final double CANDIDATE_SPREAD = SPREAD + .05;
     private static final int FULLY_VISIBLE = 31;
     private static final Direction[] SIDES = Direction.values();
     private static final Map<UUID, Projection> CACHE = new HashMap<>();
+    private static final Map<UUID, Projection> GLYPH_CACHE = new HashMap<>();
     private static ClientLevel cachedLevel;
 
-    record Source(UUID owner, PhoneWallMount.Mount mount) {}
-    private record Beam(UUID owner, Vec3 origin, Vec3 forward, Player holder) {}
+    record Source(UUID owner, PhoneWallMount.Mount mount, boolean flashlight) {}
+    private record Beam(UUID owner, Vec3 origin, Vec3 forward, Player holder) {
+        // A Glyph array lights the area around the handset instead of projecting a focused cone.
+        boolean glyph() { return forward == null; }
+    }
     private record Surface(AABB bounds, Direction side) {}
     private record Spot(Surface face, int visibility, double opacity) {}
     private record Projection(Beam beam, long refreshAt, List<Spot> spots) {}
@@ -45,21 +59,28 @@ final class PhoneFlashlight {
                        PhoneWallMount.Mount mount, boolean enabled, List<Source> remote) {
         if (cachedLevel != client.level) {
             CACHE.clear();
+            GLYPH_CACHE.clear();
             cachedLevel = client.level;
         }
         var beams = new ArrayList<Beam>();
-        if (enabled) addBeam(client, beams, new Source(client.player.getUUID(), mount), eye);
-        for (var source : remote) addBeam(client, beams, source, eye);
-        beams.sort(Comparator.comparingDouble(beam -> beam.origin.distanceToSqr(eye)));
+        if (enabled) addBeam(client, beams, new Source(client.player.getUUID(), mount, true), eye);
+        for (var source : remote) if (source.flashlight) addBeam(client, beams, source, eye);
         long now = System.nanoTime();
-        CACHE.values().removeIf(projected -> projected.refreshAt + 1_000_000_000L < now);
+        submitBeams(client.level, pose, out, eye, beams, CACHE, now);
+        submitBeams(client.level, pose, out, eye, glyphs(client, mount, remote, eye), GLYPH_CACHE, now);
+    }
+
+    private static void submitBeams(ClientLevel level, PoseStack pose, SubmitNodeCollector out, Vec3 eye,
+                                    List<Beam> beams, Map<UUID, Projection> cache, long now) {
+        beams.sort(Comparator.comparingDouble(beam -> beam.origin.distanceToSqr(eye)));
+        cache.values().removeIf(projected -> projected.refreshAt + 1_000_000_000L < now);
         for (var beam : beams.subList(0, Math.min(4, beams.size()))) {
-            var projection = CACHE.get(beam.owner);
+            var projection = cache.get(beam.owner);
             if (projection == null || now >= projection.refreshAt
-                    || projection.beam.forward.dot(beam.forward) < .999
+                    || !beam.glyph() && projection.beam.forward.dot(beam.forward) < .999
                     || projection.beam.origin.distanceToSqr(beam.origin) > .023) {
-                projection = project(client.level, beam, now);
-                CACHE.put(beam.owner, projection);
+                projection = project(level, beam, now);
+                cache.put(beam.owner, projection);
             }
             if (projection.spots.isEmpty()) continue;
             var visible = projection;
@@ -72,6 +93,48 @@ final class PhoneFlashlight {
         }
     }
 
+    private static List<Beam> glyphs(Minecraft client, PhoneWallMount.Mount mount, List<Source> remote, Vec3 eye) {
+        var beams = new ArrayList<Beam>();
+        addMountedGlyph(client.level, beams, client.player.getUUID(), mount, eye);
+        for (var source : remote) addMountedGlyph(client.level, beams, source.owner, source.mount, eye);
+
+        double limit = GLYPH_RENDER_DISTANCE * GLYPH_RENDER_DISTANCE;
+        float delta = client.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        for (var player : client.level.players()) {
+            if (!player.isAlive() || player.isSpectator() || player.distanceToSqr(eye) > limit) continue;
+            var mounted = PhoneWallMount.mountedHandset(player.getUUID());
+            if (mounted != null && PhoneHandset.NOTHING.equals(mounted.model())) continue;
+            boolean raised = PhoneCallView.holdingHandset(player);
+            if (!(isNothing(player.getMainHandItem()) || isNothing(player.getOffhandItem())
+                    || raised && PhoneHandset.NOTHING.equals(PhoneCallView.handset(player).model()))) continue;
+            Vec3 origin = player.getEyePosition(delta).add(0, raised ? -.24 : -.57, 0)
+                    .add(player.getViewVector(delta).scale(.35));
+            beams.add(new Beam(player.getUUID(), origin, null, player));
+        }
+        var bounds = new AABB(eye, eye).inflate(GLYPH_RENDER_DISTANCE);
+        for (var item : client.level.getEntitiesOfClass(ItemEntity.class, bounds,
+                item -> item.isAlive() && item.distanceToSqr(eye) <= limit && isNothing(item.getItem()))) {
+            // Match the vanilla item bob, with the emitter lifted clear of the supporting face.
+            double bob = Math.sin((item.getAge() + delta) / 10 + item.bobOffs) * .1 + .25;
+            beams.add(new Beam(item.getUUID(), item.getPosition(delta).add(0, bob, 0), null, null));
+        }
+        return beams;
+    }
+
+    private static void addMountedGlyph(ClientLevel level, List<Beam> beams, UUID owner,
+                                        PhoneWallMount.Mount mount, Vec3 eye) {
+        if (mount == null || !PhoneHandset.NOTHING.equals(mount.phone().model())
+                || mount.position().distanceToSqr(eye) > GLYPH_RENDER_DISTANCE * GLYPH_RENDER_DISTANCE
+                || !level.isLoaded(mount.block()) || !PhoneWallMount.supported(level, mount)) return;
+        beams.add(new Beam(owner, mount.position().add(mount.normal().scale(.09)), null, null));
+    }
+
+    private static boolean isNothing(ItemStack stack) {
+        if (GLYPH_MODEL.equals(stack.get(DataComponents.ITEM_MODEL))) return true;
+        var device = ClientMod.device(stack);
+        return device != null && PhoneHandset.NOTHING.equals(device.model().id());
+    }
+
     private static void addBeam(Minecraft client, List<Beam> beams, Source source, Vec3 eye) {
         var mount = source.mount;
         var player = client.level.getPlayerByUUID(source.owner);
@@ -82,34 +145,46 @@ final class PhoneFlashlight {
             }
             return;
         }
-        if (player == null || !player.isAlive() || player.isSpectator() || player.distanceToSqr(eye) > 1444
-                || !holdingPhone(player)) return;
+        if (player == null || !player.isAlive() || player.isSpectator() || player.distanceToSqr(eye) > 1444) return;
+        var hand = holdingHand(player);
+        if (hand == null) return;
         float delta = client.getDeltaTracker().getGameTimeDeltaPartialTick(false);
         Vec3 forward = player.getViewVector(delta);
+        Vec3 right = forward.cross(new Vec3(0, 1, 0)).normalize();
+        Vec3 up = right.cross(forward).normalize();
+        var handset = PhoneWallMount.torchHandset(player, hand);
+        var dimensions = PhoneModelDimensions.of(handset.model(), CallHandsetVisual.unfoldedFor(player, handset));
+        var led = dimensions.emitter();
+        double unit = CallHandsetVisual.AVATAR_HANDSET_SCALE * dimensions.handFit() * CallHandsetVisual.MESH_UNIT;
+        double side = hand.asArm(player.getMainArm()) == HumanoidArm.RIGHT ? 1 : -1;
+        var eyes = player.getEyePosition(delta);
+        var origin = eyes.add(0, -.23, 0).add(right.scale(side * .31 + (led.x() - 8) * unit * (led.front() ? -1 : 1)))
+                .add(up.scale((led.y() - 8) * unit)).add(forward.scale(.52 + Math.abs(led.z() - 8) * unit));
+        var hit = client.level.clip(new ClipContext(eyes, origin, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+        if (hit.getType() != HitResult.Type.MISS) origin = hit.getLocation().add(hit.getDirection().getUnitVec3().scale(.018));
         if (player == client.player && PhoneWorldPhoto.selfieActive()) forward = forward.scale(-1);
-        var origin = player.getEyePosition(delta).add(0, -.18, 0).add(forward.scale(.22));
         beams.add(new Beam(source.owner, origin, forward, player));
     }
 
     static boolean holdingPhone(Player player) {
-        return PhoneCallView.holdingHandset(player) || PhoneHandMode.smartphone(player.getMainHandItem())
-                || PhoneHandMode.smartphone(player.getOffhandItem());
+        return holdingHand(player) != null;
+    }
+
+    static InteractionHand holdingHand(Player player) {
+        if (player == null) return null;
+        if (PhoneCallView.holdingHandset(player)) return PhoneCallView.handsetHand(player);
+        if (PhoneHandMode.smartphone(player.getMainHandItem())) return InteractionHand.MAIN_HAND;
+        if (PhoneHandMode.smartphone(player.getOffhandItem())) return InteractionHand.OFF_HAND;
+        return null;
     }
 
     private static Projection project(ClientLevel level, Beam beam, long now) {
-        Vec3 end = beam.origin.add(beam.forward.scale(REACH + .5));
-        double rim = (REACH + .5) * CANDIDATE_SPREAD;
-        double dx = rim * Math.sqrt(Math.max(0, 1 - beam.forward.x * beam.forward.x));
-        double dy = rim * Math.sqrt(Math.max(0, 1 - beam.forward.y * beam.forward.y));
-        double dz = rim * Math.sqrt(Math.max(0, 1 - beam.forward.z * beam.forward.z));
-        var bounds = new AABB(Math.min(beam.origin.x, end.x - dx), Math.min(beam.origin.y, end.y - dy),
-                Math.min(beam.origin.z, end.z - dz), Math.max(beam.origin.x, end.x + dx),
-                Math.max(beam.origin.y, end.y + dy), Math.max(beam.origin.z, end.z + dz)).inflate(1.05);
+        var bounds = beam.glyph() ? new AABB(beam.origin, beam.origin).inflate(GLYPH_REACH + 1.05) : coneBounds(beam);
         var collision = beam.holder == null ? CollisionContext.empty() : CollisionContext.of(beam.holder);
         double ambient = level.getMaxLocalRawBrightness(BlockPos.containing(beam.origin)) / 15.0;
-        double opacity = .88 - .42 * ambient;
+        double opacity = beam.glyph() ? .64 * (1 - .93 * ambient) : .88 - .42 * ambient;
         var spots = new ArrayList<Spot>();
-        // Visit every candidate face, including those between rays on a slope or shallow floor.
+        // Test the entire lit area so steps and sloped surfaces still catch the light.
         for (var pos : BlockPos.betweenClosed(bounds)) {
             if (!nearBeam(beam, Vec3.atCenterOf(pos), 1.05) || !level.isLoaded(pos)) continue;
             var state = level.getBlockState(pos);
@@ -132,8 +207,20 @@ final class PhoneFlashlight {
         return new Projection(beam, now + 83_000_000L, spots);
     }
 
+    private static AABB coneBounds(Beam beam) {
+        Vec3 end = beam.origin.add(beam.forward.scale(REACH + .5));
+        double rim = (REACH + .5) * CANDIDATE_SPREAD;
+        double dx = rim * Math.sqrt(Math.max(0, 1 - beam.forward.x * beam.forward.x));
+        double dy = rim * Math.sqrt(Math.max(0, 1 - beam.forward.y * beam.forward.y));
+        double dz = rim * Math.sqrt(Math.max(0, 1 - beam.forward.z * beam.forward.z));
+        return new AABB(Math.min(beam.origin.x, end.x - dx), Math.min(beam.origin.y, end.y - dy),
+                Math.min(beam.origin.z, end.z - dz), Math.max(beam.origin.x, end.x + dx),
+                Math.max(beam.origin.y, end.y + dy), Math.max(beam.origin.z, end.z + dz)).inflate(1.05);
+    }
+
     private static boolean nearBeam(Beam beam, Vec3 point, double padding) {
         var delta = point.subtract(beam.origin);
+        if (beam.glyph()) return delta.lengthSqr() <= (GLYPH_REACH + padding) * (GLYPH_REACH + padding);
         double depth = delta.dot(beam.forward);
         double radius = Math.max(.28, CANDIDATE_SPREAD * depth) + padding;
         return depth >= -padding && depth <= REACH + padding && delta.lengthSqr() - depth * depth <= radius * radius;
@@ -206,20 +293,30 @@ final class PhoneFlashlight {
     private static void vertex(PoseStack.Pose pose, VertexConsumer out, Beam beam, Spot spot, double u, double v) {
         Vec3 point = corner(spot.face, u, v);
         Vec3 delta = point.subtract(beam.origin);
-        double depth = delta.dot(beam.forward);
+        double distance = delta.length();
+        var side = spot.face.side;
+        double facing = -(delta.x * side.getStepX() + delta.y * side.getStepY() + delta.z * side.getStepZ()) / Math.max(.01, distance);
+        double diffuse = Math.sqrt(Math.clamp(facing, 0, 1));
+        double power = beam.glyph() ? glyphPower(distance, diffuse) : flashlightPower(delta, beam.forward, diffuse);
+        double visibility = spot.visibility == FULLY_VISIBLE ? 1 : blendVisibility(spot.visibility, u, v);
+        int alpha = (int) (255 * spot.opacity * power * visibility);
+        out.addVertex(pose, (float) point.x, (float) point.y, (float) point.z)
+                .setColor(alpha << 24 | (beam.glyph() ? 0x00eaf7ff : 0x00fff4dd)).setUv(.5f, .5f)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xf000f0)
+                .setNormal(pose, side.getStepX(), side.getStepY(), side.getStepZ());
+    }
+
+    private static double glyphPower(double distance, double diffuse) {
+        double range = Math.clamp(1 - distance / GLYPH_REACH, 0, 1);
+        return range * range * (.19 + .81 * diffuse);
+    }
+
+    private static double flashlightPower(Vec3 delta, Vec3 forward, double diffuse) {
+        double depth = delta.dot(forward);
         double radius = Math.max(.28, SPREAD * depth);
         double falloff = Math.clamp(1 - (delta.lengthSqr() - depth * depth) / (radius * radius), 0, 1);
         double range = depth <= 0 ? 0 : Math.clamp((REACH - depth) / 5, 0, 1);
-        double edge = falloff * falloff * (3 - 2 * falloff);
-        var side = spot.face.side;
-        double facing = -(delta.x * side.getStepX() + delta.y * side.getStepY() + delta.z * side.getStepZ()) / Math.max(.01, delta.length());
-        double incidence = .44 + .56 * Math.sqrt(Math.clamp(facing, 0, 1));
-        double visibility = spot.visibility == FULLY_VISIBLE ? 1 : blendVisibility(spot.visibility, u, v);
-        int alpha = (int) (255 * spot.opacity * edge * range * incidence * visibility);
-        out.addVertex(pose, (float) point.x, (float) point.y, (float) point.z)
-                .setColor(alpha << 24 | 0x00fff4dd).setUv(.5f, .5f)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xf000f0)
-                .setNormal(pose, side.getStepX(), side.getStepY(), side.getStepZ());
+        return falloff * falloff * (3 - 2 * falloff) * range * (.44 + .56 * diffuse);
     }
 
     private static double blendVisibility(int bits, double u, double v) {

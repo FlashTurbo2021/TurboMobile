@@ -99,7 +99,8 @@ public final class PhoneAccessories {
         GRIP_CLOUD(Style.POPSOCKET, 5, "Облако", Motif.CLOUD, 0xff9fc2f3),
         GRIP_GAMEPAD(Style.POPSOCKET, 6, "Джойпад", Motif.GAMEPAD, 0xff7a94ac),
         GRIP_COMPASS(Style.POPSOCKET, 7, "Роза ветров", Motif.COMPASS, 0xff529f95),
-        GRIP_SHELL(Style.POPSOCKET, 8, "Перламутр", Motif.SHELL, 0xffeaaba4);
+        GRIP_SHELL(Style.POPSOCKET, 8, "Перламутр", Motif.SHELL, 0xffeaaba4),
+        GRIP_MELON(Style.POPSOCKET, 9, "Арбузный попсокет", Motif.MELON_GRIP, 0xffed6465);
 
         static final List<Design> CATALOG = List.of(values());
         private static final Design[][] BY_STYLE = new Design[Style.values().length][DESIGN_MASK + 1];
@@ -359,6 +360,7 @@ public final class PhoneAccessories {
                 -.29f, .62f, -.51f, .32f, -.78f, .29f, -.95f, .08f, -.95f, -.27f, -.71f, -.47f, .71f, -.47f),
         SHELL(radial(28, i -> .86 + .10 * Math.cos(i * Math.TAU / 4))),
         COMPASS(radial(16, i -> i % 4 == 0 ? 1 : i % 2 == 0 ? .62 : .46)),
+        MELON_GRIP(),
         ROCKET(.81f, -.78f, .74f, -.24f, .40f, .06f, .35f, .50f, 0, .98f, -.35f, .50f, -.40f, .06f,
                 -.74f, -.24f, -.81f, -.78f, -.32f, -.62f, 0, -.98f, .32f, -.62f),
         BUTTERFLY(.87f, -.49f, .65f, .02f, .99f, .54f, .73f, .86f, .38f, .80f, 0, .36f,
@@ -832,10 +834,28 @@ public final class PhoneAccessories {
                     standard ? 0xff51628d : shade(color, 6));
             plate(mesh, anchor.fma(neck + .031f, normal, new Vector3f()), right, up, .020f, .020f,
                     standard ? 0xffb5cafa : highlight(color));
+        } else if (design.motif == Motif.MELON_GRIP) {
+            melonCap(mesh, anchor, right, up, normal, neck, color);
         } else {
             var cap = anchor.fma(neck, normal, new Vector3f());
             sculpt(mesh, cap, right, up, normal, design.motif, .104f, .025f, .92f, shade(color, 4), color);
             details(mesh, cap.fma(.026f, normal, new Vector3f()), right, up, normal, design.motif, .098f, color);
+        }
+    }
+
+    private static void melonCap(List<Quad> mesh, Vector3f anchor, Vector3f right, Vector3f up,
+                                 Vector3f normal, float neck, int color) {
+        roundTier(mesh, anchor, right, up, normal, .080f, neck, .103f, neck + .013f, 0xff28643a, false);
+        roundTier(mesh, anchor, right, up, normal, .103f, neck + .013f, .094f, neck + .024f, 0xff75b653, true);
+        roundTier(mesh, anchor, right, up, normal, .081f, neck + .024f, .080f, neck + .025f, 0xffd9eabb, true);
+        roundTier(mesh, anchor, right, up, normal, .071f, neck + .025f, .071f, neck + .027f, color, true);
+        var face = anchor.fma(neck + .028f, normal, new Vector3f());
+        for (int i = 0; i < 7; i++) {
+            double angle = .62 + i * Math.TAU / 7;
+            var seed = face.fma((float) Math.cos(angle) * .044f, right, new Vector3f())
+                    .fma((float) Math.sin(angle) * .044f, up);
+            var axis = new Vector3f(right).rotateAxis((float) angle, normal.x, normal.y, normal.z);
+            plate(mesh, seed, axis.cross(normal, new Vector3f()), axis, .006f, .012f, 0xff4b2830);
         }
     }
 

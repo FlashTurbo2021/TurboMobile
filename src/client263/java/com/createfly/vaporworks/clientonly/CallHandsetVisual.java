@@ -8,6 +8,7 @@ import com.createfly.vaporworks.client.PhoneHandMode;
 import com.createfly.vaporworks.client.PhoneHandset;
 import com.createfly.vaporworks.client.PhoneModelDimensions;
 import com.createfly.vaporworks.client.PhoneTricks;
+import com.createfly.vaporworks.client.PhoneWallMount;
 import com.createfly.vaporworks.client.PhoneWorldPhoto;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -42,6 +43,7 @@ public final class CallHandsetVisual {
             new FontDescription.Resource(Identifier.fromNamespaceAndPath("vaporworks", "phone"));
     private static final float FRONT = .07f;
     private static final float MODEL_SCALE = 1.55f;
+    public static final float MESH_UNIT = MODEL_SCALE / 16;
     private static final String DUO = "handset_008";
     private static final Popup LOCAL_POPUP = new Popup();
     private static final Popup PEER_POPUP = new Popup();
@@ -109,6 +111,10 @@ public final class CallHandsetVisual {
     public static boolean unfoldedFor(net.minecraft.world.entity.player.Player player) {
         return player == Minecraft.getInstance().player ? PhoneHandMode.unfolded() : HandsetPresence.unfolded(player);
     }
+
+    public static boolean unfoldedFor(net.minecraft.world.entity.player.Player player, PhoneHandset handset) {
+        return player == Minecraft.getInstance().player ? PhoneHandMode.unfolded(handset.model()) : HandsetPresence.unfolded(player);
+    }
     private static final float SCREEN_LEFT = -.415f, SCREEN_RIGHT = .415f;
     private static final float SCREEN_BOTTOM = -.754f, SCREEN_TOP = .787f;
     public static final float AVATAR_HANDSET_SCALE = .18f;
@@ -128,6 +134,9 @@ public final class CallHandsetVisual {
                               boolean unfolded, PhoneAccessoryRender.Visual accessories) {
         pose.pushPose();
         shell(pose, out, light, handset, extension(true), unfolded, accessories);
+        var local = Minecraft.getInstance().player;
+        if (local != null && PhoneWallMount.torchHand(local) != null)
+            submitFlash(pose, out, PhoneModelDimensions.of(handset.model(), unfolded).emitter());
         Screen screen = screen(handset.model(), unfolded);
         screen.position(pose);
         boolean apps = PhoneHandDisplay.active();
@@ -267,23 +276,32 @@ public final class CallHandsetVisual {
 
     private static void frontCamera(PoseStack pose, SubmitNodeCollector out, String model, boolean unfolded, Screen face) {
         if (model.equals(PhoneHandset.MI_9T) || model.equals("handset_009") && !unfolded) return;
-        boolean notch = model.equals("handset_013");
+        float ux = (SCREEN_RIGHT - SCREEN_LEFT) / (face.right - face.left);
+        float uy = (SCREEN_TOP - SCREEN_BOTTOM) / (face.top - face.bottom);
+        if (model.equals("handset_013")) {
+            float w = 1.075f * ux, h = .205f * uy, y = SCREEN_TOP - h;
+            roundedPanel(pose, out, SHELL, 0xff040609, 0, y, w, h, .14f * uy, pixelAspect(face), .009f);
+            out.submitCustomGeometry(pose, RenderTypes.entityTranslucentEmissive(SHELL), (part, vertices) ->
+                    panel(vertices, part, 0xf000f0, 0xff040609, -w, SCREEN_TOP - .14f * uy, w,
+                            SCREEN_TOP, FRONT + .0095f, .5f, .5f, .5f, .5f));
+            roundedPanel(pose, out, SHELL, 0xff172332, 2.15f * .27f * ux, y,
+                    .081f * ux, .081f * uy, .081f * uy, pixelAspect(face), .011f);
+            return;
+        }
         boolean island = model.equals("handset_001") || model.equals("handset_004") || model.equals("handset_005")
                 || model.equals(DUO);
         float cameraX = switch (model) {
-            case DUO -> face.right - (unfolded ? 2.17f : .88f);
+            case DUO -> unfolded ? (face.left + 8) * .5f : (face.left + face.right) * .5f;
             case "handset_010" -> unfolded ? face.right - 1.73f : 8;
             default -> 8;
         };
-        float ux = (SCREEN_RIGHT - SCREEN_LEFT) / (face.right - face.left);
-        float uy = (SCREEN_TOP - SCREEN_BOTTOM) / (face.top - face.bottom);
         float x = ((face.right + face.left) / 2 - cameraX) * ux;
-        float y = SCREEN_TOP - (notch ? .18f : .38f) * uy;
-        float halfWidth = (notch ? .945f : island ? .52f : .162f) * ux;
-        float halfHeight = (notch ? .165f : island ? .135f : .162f) * uy;
+        float y = SCREEN_TOP - .38f * uy;
+        float halfWidth = (island ? .52f : .162f) * ux;
+        float halfHeight = (island ? .135f : .162f) * uy;
         roundedPanel(pose, out, SHELL, 0xff040609, x, y, halfWidth, halfHeight,
                 halfHeight, pixelAspect(face), .009f);
-        roundedPanel(pose, out, SHELL, 0xff253750, x + (notch || island ? halfWidth * .546f : 0),
+        roundedPanel(pose, out, SHELL, 0xff253750, x + (island ? halfWidth * .546f : 0),
                 y, .072f * ux, .072f * uy, .072f * uy, pixelAspect(face), .010f);
     }
 
@@ -335,6 +353,44 @@ public final class CallHandsetVisual {
 
     public static float positionEmitter(PoseStack pose, HumanoidArm arm) {
         return positionHandset(pose, arm, PhoneHandset.DEFAULT, false, true, EMPTY_ACCESSORIES);
+    }
+
+    public static void submitTorchInHand(PoseStack pose, SubmitNodeCollector out, int light, PhoneHandset handset,
+                                         boolean unfolded, PhoneAccessoryRender.Visual accessories) {
+        var dimensions = PhoneModelDimensions.of(handset.model(), unfolded);
+        pose.translate(0, .52f, 0);
+        pose.rotate(Axis.XP.rotationDegrees(90));
+        pose.rotate(Axis.ZP.rotationDegrees(180));
+        if (dimensions.emitter().front()) pose.rotate(Axis.YP.rotationDegrees(180));
+        float scale = AVATAR_HANDSET_SCALE * dimensions.handFit();
+        pose.scale(scale, scale, scale);
+        pose.translate(0, .52f, 0);
+        shell(pose, out, light, handset, 0, unfolded, accessories);
+        submitFlash(pose, out, dimensions.emitter());
+    }
+
+    private static void submitFlash(PoseStack pose, SubmitNodeCollector out, PhoneModelDimensions.Emitter led) {
+        pose.pushPose();
+        pose.translate((8 - led.x()) * MESH_UNIT, (led.y() - 8) * MESH_UNIT, (8 - led.z()) * MESH_UNIT);
+        if (!led.front()) pose.rotate(Axis.YP.rotationDegrees(180));
+        pose.translate(0, 0, .0014);
+        float w = led.halfWidth() * MESH_UNIT, h = led.halfHeight() * MESH_UNIT;
+        out.submitCustomGeometry(pose, RenderTypes.entityTranslucentEmissive(SHELL), (part, vertices) -> {
+            for (int i = 0; i < 20; i++) {
+                double a = 2 * Math.PI * i / 20, b = 2 * Math.PI * (i + 1) / 20;
+                float x0 = (float) Math.cos(a) * w, y0 = (float) Math.sin(a) * h;
+                float x1 = (float) Math.cos(b) * w, y1 = (float) Math.sin(b) * h;
+                vertex(vertices, part, 0xf000f0, 0xfffff9ed, 0, 0, 1, 0, 0, 0, .5f, .5f);
+                vertex(vertices, part, 0xf000f0, 0xfffff9ed, 0, 0, 1, x0 * .84f, y0 * .84f, 0, .5f, .5f);
+                vertex(vertices, part, 0xf000f0, 0xfffff9ed, 0, 0, 1, x1 * .84f, y1 * .84f, 0, .5f, .5f);
+                vertex(vertices, part, 0xf000f0, 0xfffff9ed, 0, 0, 1, 0, 0, 0, .5f, .5f);
+                vertex(vertices, part, 0xf000f0, 0xe9fff4d8, 0, 0, 1, x0 * .84f, y0 * .84f, 0, .5f, .5f);
+                vertex(vertices, part, 0xf000f0, 0x00fff4d8, 0, 0, 1, x0 * 1.4f, y0 * 1.4f, 0, .5f, .5f);
+                vertex(vertices, part, 0xf000f0, 0x00fff4d8, 0, 0, 1, x1 * 1.4f, y1 * 1.4f, 0, .5f, .5f);
+                vertex(vertices, part, 0xf000f0, 0xe9fff4d8, 0, 0, 1, x1 * .84f, y1 * .84f, 0, .5f, .5f);
+            }
+        });
+        pose.popPose();
     }
 
     public static ItemStackRenderState emitterModel(ItemStack stack) {

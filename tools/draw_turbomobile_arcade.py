@@ -160,17 +160,32 @@ def orb_burst(c, g):
     g.oval((93, 49, 176, 134), 'white')
 
 
-def bird(c, g, sprite):
-    c.oval((149, 43, 223, 117), '#ffe0a6')
-    c.polygon([(5, 194), (52, 141), (90, 177), (157, 141), (249, 183), (249, 206), (228, 223), (30, 223)], '#73699a')
-    c.paste(sprite, (23, 26, 232, 235))
-    g.image.putalpha(crop_swift_glyph(sprite))
-
-
-def crop_swift_glyph(sprite):
-    dest = Canvas()
-    dest.paste(sprite, (23, 26, 232, 235))
-    return dest.image.getchannel('A')
+def bird(c, g):
+    """Original pixel-art bird with a coral scarf and a teal dusk palette."""
+    clouds = [
+        (3, 10, 8, 11), (4, 9, 7, 9), (24, 6, 28, 7), (25, 5, 27, 5),
+        (22, 23, 28, 24), (23, 22, 27, 22),
+    ]
+    for left, top, right, bottom in clouds:
+        c.rect((left * 8, top * 8, (right + 1) * 8 - 1, (bottom + 1) * 8 - 1), '#83ded7')
+    shape = [
+        '..........xxxx....', '.........xpggpx...', '........xgggggpx..', '.......xggwgggsx..',
+        '....xxxggwwgsssx..', '..xxgkgkggggsssox.', '.xaggkkkgggsssoox.', 'xagggghhggsssssx..',
+        '.xaghhhsssssssx...', '..xahhssrrrrrx....', '...xxxxrrruux.....', '.....xruuxxxx.....',
+        '....xrrx..........', '...xrrx...........', '..xxxx............',
+    ]
+    colors = dict(x='#103552', p='#bff7d9', g='#61e4aa', w='#e9fff6', s='#30a985', o='#ffc063',
+                  a='#52bdc4', k='#173556', h='#2a839f', r='#fa7975', u='#ab3c64')
+    for y, row in enumerate(shape):
+        for x, pixel in enumerate(row):
+            if pixel == '.':
+                continue
+            px, py = 44 + 9 * x, 60 + 9 * y
+            box = px, py, px + 9, py + 9
+            c.rect(box, colors[pixel])
+            g.rect(box, 'white')
+    c.rect((155, 94, 163, 106), '#103552')
+    g.rect((155, 94, 163, 106), (0, 0, 0, 0))
 
 
 def pocketpet(c, g, device):
@@ -261,7 +276,7 @@ def render(folder, author=False):
     tiles = {
         'courier': ('#f2a0a9', '#544378') if author else ('#7d88d0', '#383a77'),
         'pocketpet': ('#9160a7', '#423054') if author else ('#517f9c', '#2c426e'),
-        'bubbles': ('#53628c', '#244463'), 'orb_burst': ('#41356a', '#172b4e'), 'bird': ('#8899cf', '#d598a1'),
+        'bubbles': ('#53628c', '#244463'), 'orb_burst': ('#41356a', '#172b4e'), 'bird': ('#308caa', '#255078'),
         'tictactoe': ('#5874ab', '#353155'), 'battleship': ('#4586a8', '#224c77'),
         'chess': ('#8f658e', '#4b365f'), 'colorcards': ('#6763aa', '#344673'),
         'four': ('#657cae', '#3c487b'), 'twitch': ('#9759e3', '#5326a2'), 'kick': ('#28353a', '#121a20'),
@@ -275,7 +290,7 @@ def render(folder, author=False):
         elif name == 'pocketpet':
             pocketpet(c, g, device)
         elif name == 'bird':
-            bird(c, g, sprite)
+            bird(c, g)
         elif name == 'bubbles':
             marbles(c, g)
         elif name == 'orb_burst':

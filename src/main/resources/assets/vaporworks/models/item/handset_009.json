@@ -276,15 +276,15 @@
     {"name":"Flip flash","from":[8.16965,4.80964,6.93989],"to":[8.40893,4.87039,7.00489],"faces":{"east":{"texture":"#rounded_flash","uv":[4.14,8.14,7.859999999999999,11.86]},"west":{"texture":"#rounded_flash","uv":[4.14,8.14,7.859999999999999,11.86]},"up":{"texture":"#rounded_flash","uv":[4.14,8.14,7.859999999999999,11.86]},"north":{"texture":"#rounded_flash","uv":[5.0917,8.14,6.9083,8.6012]}}},
     {"name":"Volume rocker","from":[11.61671,8.49461,7.34752],"to":[11.77771,10.27461,7.58752],"faces":{"north":{"texture":"#key","uv":[8.14,12.14,11.86,15.86],"tintindex":0},"south":{"texture":"#key","uv":[8.14,12.14,11.86,15.86],"tintindex":0},"west":{"texture":"#key","uv":[8.14,12.14,11.86,15.86],"tintindex":0},"east":{"texture":"#key","uv":[8.14,12.14,11.86,15.86],"tintindex":0},"up":{"texture":"#key","uv":[8.14,12.14,11.86,15.86],"tintindex":0},"down":{"texture":"#key","uv":[8.14,12.14,11.86,15.86],"tintindex":0}}},
     {"name":"Power key","from":[11.61671,7.03461,7.34752],"to":[11.77771,8.00461,7.58752],"faces":{"north":{"texture":"#key","uv":[8.14,12.14,11.86,15.86],"tintindex":0},"south":{"texture":"#key","uv":[8.14,12.14,11.86,15.86],"tintindex":0},"west":{"texture":"#key","uv":[8.14,12.14,11.86,15.86],"tintindex":0},"east":{"texture":"#key","uv":[8.14,12.14,11.86,15.86],"tintindex":0},"up":{"texture":"#key","uv":[8.14,12.14,11.86,15.86],"tintindex":0},"down":{"texture":"#key","uv":[8.14,12.14,11.86,15.86],"tintindex":0}}},
-    {"name":"USB-C shell","from":[7.46,3.62839,7.59558],"to":[8.54,3.68839,7.91758],"faces":{"down":{"texture":"#dark_metal","uv":[4.14,4.14,7.859999999999999,7.859999999999999]}}},
-    {"name":"USB-C opening","from":[7.552,3.62139,7.65258],"to":[8.448,3.63339,7.86158],"faces":{"down":{"texture":"#port","uv":[8.14,8.14,11.86,11.86]}}},
-    {"name":"USB-C tongue","from":[7.677,3.61639,7.73258],"to":[8.323,3.62439,7.78058],"faces":{"down":{"texture":"#coated_ring","uv":[0.14,8.14,3.86,11.86]}}},
-    {"name":"Speaker opening","from":[6.101,3.62739,7.69558],"to":[6.219,3.67639,7.81758],"faces":{"down":{"texture":"#speaker","uv":[12.14,12.14,15.86,15.86]}}},
-    {"name":"Speaker opening","from":[6.391,3.62739,7.69558],"to":[6.509,3.67639,7.81758],"faces":{"down":{"texture":"#speaker","uv":[12.14,12.14,15.86,15.86]}}},
-    {"name":"Speaker opening","from":[6.681,3.62739,7.69558],"to":[6.799,3.67639,7.81758],"faces":{"down":{"texture":"#speaker","uv":[12.14,12.14,15.86,15.86]}}},
-    {"name":"Speaker opening","from":[9.021,3.62739,7.69558],"to":[9.139,3.67639,7.81758],"faces":{"down":{"texture":"#speaker","uv":[12.14,12.14,15.86,15.86]}}},
-    {"name":"Speaker opening","from":[9.301,3.62739,7.69558],"to":[9.419,3.67639,7.81758],"faces":{"down":{"texture":"#speaker","uv":[12.14,12.14,15.86,15.86]}}},
-    {"name":"Speaker opening","from":[9.581,3.62739,7.69558],"to":[9.699,3.67639,7.81758],"faces":{"down":{"texture":"#speaker","uv":[12.14,12.14,15.86,15.86]}}},
-    {"name":"Speaker opening","from":[9.861,3.62739,7.69558],"to":[9.979,3.67639,7.81758],"faces":{"down":{"texture":"#speaker","uv":[12.14,12.14,15.86,15.86]}}}
+    {"name":"USB-C shell","from":[7.46,3.62839,7.20763],"to":[8.54,3.68839,7.52963],"faces":{"down":{"texture":"#dark_metal","uv":[4.14,4.14,7.859999999999999,7.859999999999999]}}},
+    {"name":"USB-C opening","from":[7.552,3.62139,7.26463],"to":[8.448,3.63339,7.47363],"faces":{"down":{"texture":"#port","uv":[8.14,8.14,11.86,11.86]}}},
+    {"name":"USB-C tongue","from":[7.677,3.61639,7.34463],"to":[8.323,3.62439,7.39263],"faces":{"down":{"texture":"#coated_ring","uv":[0.14,8.14,3.86,11.86]}}},
+    {"name":"Speaker opening","from":[6.101,3.62739,7.30763],"to":[6.219,3.67639,7.42963],"faces":{"down":{"texture":"#speaker","uv":[12.14,12.14,15.86,15.86]}}},
+    {"name":"Speaker opening","from":[6.391,3.62739,7.30763],"to":[6.509,3.67639,7.42963],"faces":{"down":{"texture":"#speaker","uv":[12.14,12.14,15.86,15.86]}}},
+    {"name":"Speaker opening","from":[6.681,3.62739,7.30763],"to":[6.799,3.67639,7.42963],"faces":{"down":{"texture":"#speaker","uv":[12.14,12.14,15.86,15.86]}}},
+    {"name":"Speaker opening","from":[9.021,3.62739,7.30763],"to":[9.139,3.67639,7.42963],"faces":{"down":{"texture":"#speaker","uv":[12.14,12.14,15.86,15.86]}}},
+    {"name":"Speaker opening","from":[9.301,3.62739,7.30763],"to":[9.419,3.67639,7.42963],"faces":{"down":{"texture":"#speaker","uv":[12.14,12.14,15.86,15.86]}}},
+    {"name":"Speaker opening","from":[9.581,3.62739,7.30763],"to":[9.699,3.67639,7.42963],"faces":{"down":{"texture":"#speaker","uv":[12.14,12.14,15.86,15.86]}}},
+    {"name":"Speaker opening","from":[9.861,3.62739,7.30763],"to":[9.979,3.67639,7.42963],"faces":{"down":{"texture":"#speaker","uv":[12.14,12.14,15.86,15.86]}}}
   ]
 }

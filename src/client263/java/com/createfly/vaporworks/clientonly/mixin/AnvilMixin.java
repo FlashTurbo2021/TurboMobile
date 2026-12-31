@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.world.item.ItemStack;
 import java.util.*;
 
 @Mixin(AnvilScreen.class)
@@ -55,7 +56,7 @@ public abstract class AnvilMixin extends AbstractContainerScreen<AnvilMenu> {
                 int index=vaporworks$page*vaporworks$cells.size()+cell;
                 if(index<vaporworks$models.size()){
                     var previous=vaporworks$selected();vaporworks$index=index;if(!Objects.equals(previous,vaporworks$selected()))vaporworks$watts=vaporworks$selected().watts();vaporworks$refresh();
-                    if(vaporworks$apply.active)vaporworks$apply.onPress(null);
+                    if(vaporworks$apply.active&&!vaporworks$creativePhone(vaporworks$selected()))vaporworks$apply.onPress(null);
                 }
             });
             vaporworks$cells.add(addRenderableWidget(button));
@@ -67,7 +68,7 @@ public abstract class AnvilMixin extends AbstractContainerScreen<AnvilMenu> {
         vaporworks$power=addRenderableWidget(Button.builder(Component.empty(),b->{var m=vaporworks$selected();if(m!=null){vaporworks$watts=vaporworks$watts>=m.max()?m.min():Math.min(m.max(),vaporworks$watts+1);vaporworks$refresh();}}).bounds(x+26,controls+42,w-52,18).build());
         vaporworks$minus=addRenderableWidget(Button.builder(Component.literal("-"),b->{var m=vaporworks$selected();if(m!=null){vaporworks$watts=Math.max(m.min(),vaporworks$watts-5);vaporworks$refresh();}}).bounds(x,controls+42,24,18).build());
         vaporworks$plus=addRenderableWidget(Button.builder(Component.literal("+5"),b->{var m=vaporworks$selected();if(m!=null){vaporworks$watts=Math.min(m.max(),vaporworks$watts+5);vaporworks$refresh();}}).bounds(x+w-24,controls+42,24,18).build());
-        vaporworks$apply=addRenderableWidget(Button.builder(Component.literal("Подставить имя"),b->{var m=vaporworks$selected();if(m!=null)name.setValue(Catalog.name(m,Catalog.FLAVORS.get(vaporworks$flavorIndex),vaporworks$watts));}).bounds(x,controls+64,w,18).build());
+        vaporworks$apply=addRenderableWidget(Button.builder(Component.literal("Подставить имя"),b->vaporworks$applySelection()).bounds(x,controls+64,w,18).build());
         vaporworks$ingredient=addRenderableWidget(new StringWidget(x,controls+86,w,12,Component.empty(),font));
         vaporworks$ingredientStatus=addRenderableWidget(new StringWidget(x,controls+100,w,12,Component.empty(),font));
         vaporworks$panelWidgets.addAll(vaporworks$cells);
@@ -85,6 +86,34 @@ public abstract class AnvilMixin extends AbstractContainerScreen<AnvilMenu> {
             ci.setReturnValue(vaporworks$search.keyPressed(event)||super.keyPressed(event));
     }
     @Unique private Catalog.Model vaporworks$selected(){return vaporworks$models.isEmpty()?null:vaporworks$models.get(Math.floorMod(vaporworks$index,vaporworks$models.size()));}
+    @Unique private boolean vaporworks$creativePhone(Catalog.Model model) {
+        return model != null && model.kind().equals("phone") && minecraft.player != null
+                && minecraft.player.getAbilities().instabuild && minecraft.gameMode != null;
+    }
+    @Unique private ItemStack vaporworks$preview(Catalog.Model model, int watts) {
+        var stack = new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(Catalog.baseItem(model))));
+        stack.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,
+                Component.literal(Catalog.name(model, Catalog.FLAVORS.get(vaporworks$flavorIndex), watts)));
+        return stack;
+    }
+    @Unique private void vaporworks$applySelection() {
+        var model = vaporworks$selected();
+        if (model == null) return;
+        if (!vaporworks$creativePhone(model)) {
+            name.setValue(Catalog.name(model, Catalog.FLAVORS.get(vaporworks$flavorIndex), vaporworks$watts));
+            return;
+        }
+        var inventory = minecraft.player.getInventory();
+        int slot = inventory.getFreeSlot();
+        if (slot < 0) {
+            minecraft.gui.hud.setOverlayMessage(Component.literal("Освободи слот для телефона"), false);
+            return;
+        }
+        var phone = vaporworks$preview(model, vaporworks$watts);
+        inventory.setItem(slot, phone);
+        minecraft.gameMode.handleCreativeModeItemAdd(phone, slot < 9 ? slot + 36 : slot);
+        minecraft.gui.hud.setOverlayMessage(Component.literal(model.label() + " в инвентаре"), false);
+    }
     @Unique private void vaporworks$turnPage(int step){
         int pages=Math.max(1,(vaporworks$models.size()+vaporworks$cells.size()-1)/vaporworks$cells.size());
         vaporworks$page=Math.clamp(vaporworks$page+step,0,pages-1);vaporworks$refresh();
@@ -103,23 +132,26 @@ public abstract class AnvilMixin extends AbstractContainerScreen<AnvilMenu> {
             cell.visible=index<vaporworks$models.size();cell.active=cell.visible;
             if(!cell.visible)continue;
             var model=vaporworks$models.get(index);cell.selected=model.equals(m);
-            var preview=new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(Catalog.baseItem(model))));
-            preview.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,Component.literal(Catalog.name(model,Catalog.FLAVORS.get(vaporworks$flavorIndex),model.equals(m)?vaporworks$watts:model.watts())));
+            var preview=vaporworks$preview(model,model.equals(m)?vaporworks$watts:model.watts());
             cell.preview=preview;cell.setMessage(Component.literal(model.label()));
             String ingredient=model.kind().equals("food")?"любое мясо или рыба":new net.minecraft.world.item.ItemStack(preview.getItem()).getHoverName().getString();
-            cell.setTooltip(Tooltip.create(Component.literal(model.label()+"\nНужно: "+ingredient+"\nИмя: "+Catalog.name(model,Catalog.FLAVORS.get(vaporworks$flavorIndex),model.equals(m)?vaporworks$watts:model.watts()))));
+            String requirement=vaporworks$creativePhone(model)?"Доступен в креативе":"Нужно: "+ingredient;
+            cell.setTooltip(Tooltip.create(Component.literal(model.label()+"\n"+requirement+"\nИмя: "+Catalog.name(model,Catalog.FLAVORS.get(vaporworks$flavorIndex),model.equals(m)?vaporworks$watts:model.watts()))));
         }
         vaporworks$flavor.setMessage(Component.literal(font.plainSubstrByWidth(Catalog.FLAVORS.get(vaporworks$flavorIndex).label(),vaporworks$flavor.getWidth()-8)));
         vaporworks$flavor.active=m!=null&&(m.powered()||m.kind().equals("vessel"));
         if(m!=null)vaporworks$watts=Math.clamp(vaporworks$watts,m.min(),m.max());
         vaporworks$power.setMessage(Component.literal(m!=null&&m.powered()?vaporworks$watts+" W":"Без ватт"));vaporworks$power.active=m!=null&&m.powered()&&m.min()!=m.max();
         vaporworks$minus.visible=vaporworks$plus.visible=vaporworks$power.visible=m!=null&&m.powered();
-        vaporworks$apply.active=m!=null&&Catalog.acceptsBase(m,BuiltInRegistries.ITEM.getKey(((AnvilScreen)(Object)this).getMenu().getSlot(0).getItem().getItem()).toString());
+        boolean creativePhone=vaporworks$creativePhone(m);
+        vaporworks$apply.setMessage(Component.literal(creativePhone?"Взять телефон":"Подставить имя"));
+        vaporworks$apply.active=creativePhone||m!=null&&Catalog.acceptsBase(m,BuiltInRegistries.ITEM.getKey(menu.getSlot(0).getItem().getItem()).toString());
         var base=m==null?net.minecraft.world.item.ItemStack.EMPTY:new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(Catalog.baseItem(m))));
-        Component needed=m==null?Component.literal("Выбери модель"):m.kind().equals("food")?Component.literal("Нужно: любое мясо или рыба"):Component.literal("Нужно: ").append(base.getHoverName());
+        Component needed=m==null?Component.literal("Выбери модель"):creativePhone?Component.literal("Творческий режим"):m.kind().equals("food")?Component.literal("Нужно: любое мясо или рыба"):Component.literal("Нужно: ").append(base.getHoverName());
         vaporworks$ingredient.setMessage(Component.literal(font.plainSubstrByWidth(needed.getString(),vaporworks$ingredient.getWidth())));vaporworks$ingredient.setTooltip(Tooltip.create(needed));
-        vaporworks$ingredientStatus.setMessage(Component.literal(font.plainSubstrByWidth(m==null?"":vaporworks$apply.active?"Предмет подходит":"Положи в левый слот",vaporworks$ingredientStatus.getWidth())).withColor(vaporworks$apply.active?0x80ef90:0xffcc80));
-        vaporworks$apply.setTooltip(Tooltip.create(Component.literal(m==null?"Выбери модель":"Слева: "+(m.kind().equals("food")?"сырое или готовое мясо / рыба":base.getHoverName().getString())+". Имя: "+Catalog.name(m,Catalog.FLAVORS.get(vaporworks$flavorIndex),vaporworks$watts))));
+        String state=creativePhone?"В свободный слот":m==null?"":vaporworks$apply.active?"Предмет подходит":"Положи в левый слот";
+        vaporworks$ingredientStatus.setMessage(Component.literal(font.plainSubstrByWidth(state,vaporworks$ingredientStatus.getWidth())).withColor(vaporworks$apply.active?0x80ef90:0xffcc80));
+        vaporworks$apply.setTooltip(Tooltip.create(Component.literal(creativePhone?"Добавить телефон в инвентарь":m==null?"Выбери модель":"Слева: "+(m.kind().equals("food")?"сырое или готовое мясо / рыба":base.getHoverName().getString())+". Имя: "+Catalog.name(m,Catalog.FLAVORS.get(vaporworks$flavorIndex),vaporworks$watts))));
     }
     @Inject(method="containerTick",at=@At("RETURN"))
     private void vaporworks$update(CallbackInfo ci){vaporworks$position();vaporworks$refresh();}

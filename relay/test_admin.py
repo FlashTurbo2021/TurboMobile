@@ -13,6 +13,9 @@ class AdminHttpTest(unittest.TestCase):
   with sqlite3.connect(cls.root/'db.sqlite3') as db:
    db.execute('CREATE TABLE users(room TEXT, account TEXT, nick TEXT, uuid TEXT, dimension TEXT, seen INTEGER, PRIMARY KEY(room,account))')
    db.execute('INSERT INTO users VALUES(?,?,?,?,?,?)',('versions.example','legacy','Legacy','uuid','overworld',0))
+   db.execute('''CREATE TABLE ideas(room TEXT NOT NULL, account TEXT NOT NULL, request_id TEXT NOT NULL,
+       nick TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(room,account,request_id))''')
+   db.execute('INSERT INTO ideas VALUES(?,?,?,?,?,?)',('legacy-ideas.example','legacy','old-receipt','Legacy','Older idea',1))
   with socket.socket() as s:s.bind(('127.0.0.1',0));cls.port=s.getsockname()[1]
   cls.proc=subprocess.Popen([sys.executable,str(Path(__file__).parent/'server.py'),'--port',str(cls.port),'--database',str(cls.root/'db.sqlite3')],stdout=subprocess.DEVNULL)
   for i in range(100):
@@ -32,18 +35,18 @@ class AdminHttpTest(unittest.TestCase):
   status,h,r=self.req('api/login',{'user':'operator','password':'test-password-long-enough'},ip=ip)
   self.assertEqual(status,200);self.assertIn('Secure; HttpOnly; SameSite=Strict',h['Set-Cookie']);return h['Set-Cookie'].split(';')[0],r['csrf']
  def test_01_unauthorized(self):
-  for op in ('players','messages','groups','audit','rules','session','rooms','photo','phone','ideas'):
+  for op in ('players','messages','groups','audit','rules','session','rooms','photo','phone','ideas','idea_thread?topic=1'):
    self.assertEqual(self.req('api/'+op)[0],401)
   self.assertEqual(self.req('api/smoke',{'room':'play.neft.games'})[0],401)
   status,h,body=self.req('');self.assertEqual(status,200);self.assertIn('no-store',h['Cache-Control']);self.assertIn("frame-ancestors 'none'",h['Content-Security-Policy'])
  def test_idea_inbox(self):
   room='ideas.example'
   key=Ed25519PrivateKey.generate()
-  public=base64.b64encode(key.public_key().public_bytes(Encoding.DER,PublicFormat.SubjectPublicKeyInfo)).decode()
-  def send_idea(request_id,body):
+  def send(payload_fields, sign=key, source=room):
+   public=base64.b64encode(sign.public_key().public_bytes(Encoding.DER,PublicFormat.SubjectPublicKeyInfo)).decode()
    stamp=int(time.time());nonce=str(uuid.uuid4())
-   payload=base64.b64encode(json.dumps(dict(room=room,op='idea',id=request_id,nick='Tester',body=body)).encode()).decode()
-   signature=base64.b64encode(key.sign(f'{stamp}\n{nonce}\n{payload}'.encode())).decode()
+   payload=base64.b64encode(json.dumps(dict(room=source,nick='Tester',**payload_fields)).encode()).decode()
+   signature=base64.b64encode(sign.sign(f'{stamp}\n{nonce}\n{payload}'.encode())).decode()
    client=http.client.HTTPConnection('127.0.0.1',self.port,timeout=5)
    try:
     client.request('POST','/api',json.dumps(dict(timestamp=stamp,nonce=nonce,key=public,payload=payload,signature=signature)),
@@ -52,18 +55,48 @@ class AdminHttpTest(unittest.TestCase):
     return response.status,json.loads(response.read())
    finally:
     client.close()
+  def send_idea(request_id,body,source=room):
+   return send(dict(op='idea',id=request_id,body=body),source=source)
   request_id=str(uuid.uuid4())
   self.assertEqual(send_idea(request_id,'  More sticker colors  ')[1]['idea'],{'id':request_id})
   self.assertEqual(send_idea(request_id,'Duplicate')[1]['idea'],{'id':request_id})
   self.assertIn('error',send_idea(str(uuid.uuid4()),'Another idea')[1]['idea'])
   self.assertEqual(send_idea(str(uuid.uuid4()),'x'*501)[0],400)
-  cookie,_=self.login('ideas')
+  self.assertEqual(send_idea(request_id,'Idea from second server','ideas-two.example')[0],200)
+  cookie,csrf=self.login('ideas')
   self.assertIn('data-tab="ideas"',self.req('')[2])
   self.assertIn(room,self.req('api/rooms',cookie=cookie)[2]['rooms'])
   status,_,inbox=self.req('api/ideas?room='+room,cookie=cookie)
   self.assertEqual(status,200)
   self.assertEqual([(row['nick'],row['body']) for row in inbox['rows']],[('Tester','More sticker colors')])
   self.assertEqual(self.req('api/ideas?room=other.example',cookie=cookie)[2]['rows'],[])
+  global_inbox=self.req('api/ideas',cookie=cookie)[2]['rows']
+  self.assertEqual({row['room'] for row in global_inbox},{room,'ideas-two.example','legacy-ideas.example'})
+  self.assertEqual(len({row['id'] for row in global_inbox}),3)
+  topic=inbox['rows'][0]['id'];path='api/idea_thread?topic='+str(topic)
+  body=dict(topic=topic,id=str(uuid.uuid4()),body='Thanks <tester>!')
+  self.assertEqual(self.req('api/idea_thread',body)[0],401)
+  self.assertEqual(self.req('api/idea_thread',body,cookie=cookie)[0],403)
+  self.assertEqual(self.req('api/idea_thread',body,cookie=cookie,csrf=csrf,origin='https://other.example')[0],403)
+  self.assertEqual(self.req('api/idea_thread',dict(body,body='  '),cookie=cookie,csrf=csrf)[0],400)
+  for _ in range(2):
+   result=self.req('api/idea_thread',body,cookie=cookie,csrf=csrf)
+   self.assertEqual(result[0],200)
+   self.assertEqual([(row['role'],row['body']) for row in result[2]['replies']],[('admin','Thanks <tester>!')])
+  mine=send(dict(op='idea_threads'),source='current.example')[1]['idea']['rows']
+  self.assertEqual({row['room'] for row in mine},{room,'ideas-two.example'})
+  self.assertTrue(all(set(row)=={'id','room','nick','body','at','replyCount'} for row in mine))
+  stranger=Ed25519PrivateKey.generate()
+  self.assertEqual(send(dict(op='idea_threads'),stranger)[1]['idea']['rows'],[])
+  self.assertIn('error',send(dict(op='idea_thread',topic=topic),stranger)[1]['idea'])
+  self.assertIn('error',send(dict(op='idea_reply',**body),stranger)[1]['idea'])
+  reply=dict(topic=topic,id=str(uuid.uuid4()),body='An answer from the player')
+  for _ in range(2):
+   own=send(dict(op='idea_reply',**reply),source='current.example')[1]['idea']
+   self.assertEqual([row['role'] for row in own['replies']],['admin','author'])
+  self.assertEqual(self.req(path,cookie=cookie)[2]['replies'][-1]['body'],reply['body'])
+  self.assertEqual(self.req('api/idea_thread?topic=0',cookie=cookie)[0],400)
+  self.assertEqual(len([v for v in self.req('api/audit',cookie=cookie)[2]['rows'] if v['action']=='idea_reply']),1)
  def test_02_origin_csrf_logout(self):
   self.assertEqual(self.req('api/login',{},origin='https://evil.example')[0],403)
   cookie,csrf=self.login('csrf')

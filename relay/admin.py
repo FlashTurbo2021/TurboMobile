@@ -4,6 +4,7 @@ from pathlib import Path
 from http.cookies import SimpleCookie
 from urllib.parse import urlsplit, parse_qs
 import phone_directory as phone
+import idea_threads
 
 COOKIE='__Host-vw_admin'
 SCHEMA='''CREATE TABLE IF NOT EXISTS admin_audit(id INTEGER PRIMARY KEY,at INTEGER,operator TEXT,action TEXT,room TEXT,detail TEXT);
@@ -80,8 +81,8 @@ class Admin:
         if op=='logout' and h.command=='POST':
             with self.lock:self.sessions.pop(key,None)
             self.audit(user,'logout');return self.reply(h,200,{'ok':True},f'{COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0')
-        allowed = {'GET': ('rooms', 'players', 'phone', 'ideas', 'audit', 'rules'),
-                   'POST': ('phone', 'contacts', 'rules')}
+        allowed = {'GET': ('rooms', 'players', 'phone', 'ideas', 'idea_thread', 'audit', 'rules'),
+                   'POST': ('phone', 'contacts', 'rules', 'idea_thread')}
         if op not in allowed.get(h.command, ()):
             return self.reply(h,404,{'error':'Not found'})
         from server import room_name
@@ -90,9 +91,25 @@ class Admin:
             if op=='rooms' and h.command=='GET':
                 rows=[r[0] for r in db.execute('SELECT room FROM users UNION SELECT room FROM ideas ORDER BY room')]
                 return self.reply(h,200,dict(rooms=rows))
-            if op=='ideas' and h.command=='GET':
-                rows=db.execute('SELECT nick,body,at FROM ideas WHERE room=? ORDER BY at DESC LIMIT 100',(room,))
-                return self.reply(h,200,dict(rows=[dict(row) for row in rows]))
+            if op in ('ideas', 'idea_thread'):
+                try:
+                    before = params.get('before', [None])[0]
+                    if op == 'ideas':
+                        result = idea_threads.list_topics(db, before, room if 'room' in params else None)
+                    else:
+                        topic = idea_threads.number(data.get('topic') if h.command == 'POST' else params.get('topic', [None])[0])
+                        if h.command == 'POST':
+                            db.execute('BEGIN IMMEDIATE')
+                            source, sent = idea_threads.reply(db, topic, data, int(now))
+                            if sent:
+                                db.execute('INSERT INTO admin_audit(at,operator,action,room,detail) VALUES(?,?,?,?,?)',
+                                           (int(now), user, 'idea_reply', source, str(topic)))
+                        result = idea_threads.read_topic(db, topic, before)
+                        db.commit()
+                    return self.reply(h,200,result)
+                except idea_threads.IdeaError as error:
+                    db.rollback()
+                    return self.reply(h,error.status,{'error':str(error)})
             if op=='phone' and h.command=='GET':
                 return self.reply(h,200,phone.admin_view(db,room))
             if op=='phone' and h.command=='POST':

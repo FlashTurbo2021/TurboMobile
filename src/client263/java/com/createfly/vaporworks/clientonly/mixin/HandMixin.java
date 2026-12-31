@@ -1,6 +1,7 @@
 package com.createfly.vaporworks.clientonly.mixin;
 
 import com.createfly.vaporworks.client.PhoneCallView;
+import com.createfly.vaporworks.client.PhoneGripPreview;
 import com.createfly.vaporworks.client.PhoneHandMode;
 import com.createfly.vaporworks.client.PhoneTricks;
 import com.createfly.vaporworks.clientonly.CallHandsetVisual;
@@ -34,13 +35,17 @@ public abstract class HandMixin {
     private void vaporworks$raise(PlayerRenderState player, FirstPersonHandsAndItemsRenderState hands,
                                  float dt, float pitch, InteractionHand hand, float swing, ItemStack stack,
                                  float equip, PoseStack pose, SubmitNodeCollector collector, int light, CallbackInfo ci) {
+        var mc = Minecraft.getInstance();
+        if (mc.gui.screen() instanceof PhoneGripPreview) {
+            ci.cancel();
+            return;
+        }
         HumanoidArm arm = hand == InteractionHand.MAIN_HAND
                 ? player.avatarRenderState.mainArm : player.avatarRenderState.mainArm.getOpposite();
         if (PhoneCallView.hideHeldItem(hand, stack)) {
             ci.cancel();
             return;
         }
-        var mc = Minecraft.getInstance();
         var handset = PhoneCallView.itemHandset(stack);
         boolean emitter = handset == null && mc.player != null && !mc.player.isUsingItem()
                 && !(ClientSmoke.drawing() && ClientSmoke.hand() == hand) && PhoneTricks.isEmitter(stack);
@@ -48,7 +53,7 @@ public abstract class HandMixin {
             float direction = arm == HumanoidArm.LEFT ? -1 : 1;
             float stride = (float) Math.sin(Math.sqrt(swing) * Math.PI);
             var motion = emitter ? PhoneTricks.emitterMotion(mc, hand, dt) : PhoneTricks.motion(mc, false, hand, dt);
-            boolean unfolded = handset != null && PhoneHandMode.openByDefault(handset.model());
+            boolean unfolded = handset != null && PhoneHandMode.unfolded(handset.model());
             var accessories = emitter ? null : PhoneAccessoryRender.handset(mc.player, handset, unfolded);
             var model = emitter ? CallHandsetVisual.emitterModel(stack) : null;
             pose.pushPose();
@@ -113,8 +118,26 @@ public abstract class HandMixin {
     @Inject(method = "submitHandsWithItems", at = @At("RETURN"))
     private void vaporworks$callHandset(float delta, PoseStack pose, SubmitNodeCollector collector,
                                        PlayerRenderState player, FirstPersonHandsAndItemsRenderState hands, CallbackInfo ci) {
-        if (!PhoneCallView.inHand()) return;
         var mc = Minecraft.getInstance();
+        if (mc.gui.screen() instanceof PhoneGripPreview preview && mc.player != null) {
+            int light = mc.getEntityRenderDispatcher().getPackedLightCoords(mc.player, delta);
+            HumanoidArm arm = preview.hand().asArm(player.avatarRenderState.mainArm);
+            var handset = preview.handset();
+            var accessories = preview.accessories();
+            boolean unfolded = preview.unfolded();
+            pose.pushPose();
+            float scale = CallHandsetVisual.positionHandset(pose, arm, handset, unfolded, false, accessories);
+            pose.pushPose();
+            CallHandsetVisual.positionArm(pose, arm, handset, unfolded, scale, 0, 0);
+            renderPlayerHand(pose, collector, light, arm, player);
+            pose.popPose();
+            float angle = preview.angle();
+            if (angle != 0) pose.rotate(Axis.YP.rotationDegrees(arm == HumanoidArm.LEFT ? angle : -angle));
+            CallHandsetVisual.submitLowered(pose, collector, light, handset, unfolded, accessories);
+            pose.popPose();
+            return;
+        }
+        if (!PhoneCallView.inHand()) return;
         int light = mc.getEntityRenderDispatcher().getPackedLightCoords(mc.player, delta);
         pose.pushPose();
         float stride = player.avatarRenderState.walkAnimationPos * .6662f;

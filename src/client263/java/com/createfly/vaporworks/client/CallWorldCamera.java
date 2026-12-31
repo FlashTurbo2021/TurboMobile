@@ -43,7 +43,7 @@ import java.util.UUID;
 final class CallWorldCamera {
     static final int RANGE = 14;
     static final float FOV = 72;
-    private static final long FRAME_INTERVAL = 33_000_000L;
+    private static final long FRAME_INTERVAL = 1_000_000_000L / 30;
     private static final long BLOCK_INTERVAL = 110_000_000L;
     private static final long RETRY_INTERVAL = 1_000_000_000L;
     private record FigureModel(Entity model, CallSceneFrame.Figure figure) {}
@@ -54,6 +54,7 @@ final class CallWorldCamera {
     private UUID previousPeer;
     private CallSceneFrame nextRemoteFrame;
     private CallScene.Lens initialLens;
+    private Vec3 initialOrbit, targetOrbit;
     private Vec3 relativeShift = Vec3.ZERO;
     private long interpolateFrom, interpolateFor, nextBlocks, nextModelTick;
     private float lastRemoteAlpha;
@@ -62,6 +63,7 @@ final class CallWorldCamera {
     private long nearbyTime;
     private Vec3 nearbySubjectPosition;
     private net.minecraft.world.entity.Pose nearbyPose;
+    private final SelfieRig nearbyRig = new SelfieRig();
     private long remoteSwingStarted;
     private CallScenePlayerAction remoteAction;
     private int nextSyntheticId = 1_500_000;
@@ -124,7 +126,7 @@ final class CallWorldCamera {
         long now = System.nanoTime();
         if (now < nextFrame || (!failed && frame == remoteSource && now - interpolateFrom >= interpolateFor + 350_000_000L
                 && frame.weather().intensity == 0 && frame.figures().stream().allMatch(f -> f.emote().isEmpty()))) return;
-        nextFrame = now + FRAME_INTERVAL;
+        scheduleFrame(now);
         try {
             if (target == null) createTarget();
             if (frame != nextRemoteFrame || previousLevel != mc.level || !peer.equals(previousPeer)) {
@@ -159,7 +161,8 @@ final class CallWorldCamera {
         long sampleInterval = continuous ? Math.clamp(now - interpolateFrom, 150_000_000L, 900_000_000L) : 1;
         double travel = frame.figures().getFirst().pose() == net.minecraft.world.entity.Pose.FALL_FLYING
                 ? Math.max(5, sampleInterval * 37e-9) : 5;
-        if (initialLens.position().distanceToSqr(frame.lens().position()) > travel * travel) initialLens = frame.lens();
+        boolean jumped = initialLens.position().distanceToSqr(frame.lens().position()) > travel * travel;
+        if (jumped) initialLens = frame.lens();
         interpolateFor = continuous ? Math.min(950_000_000L, sampleInterval + 55_000_000L) : 1;
         interpolateFrom = now;
         var previousFigures = new HashMap<>(earlierFigures);
@@ -180,6 +183,13 @@ final class CallWorldCamera {
             double maxTravel = figure.pose() == net.minecraft.world.entity.Pose.FALL_FLYING ? travel : 5;
             remoteMotions.put(figure.id(), motion.lengthSqr() > maxTravel * maxTravel
                     ? Vec3.ZERO : motion.scale(50_000_000.0 / sampleInterval));
+        }
+        var caller = frame.figures().getFirst();
+        var previous = earlierFigures.get(caller.id());
+        initialOrbit = null;
+        if (!jumped && previous != null && previous.pose() == caller.pose()) {
+            initialOrbit = previous.pos().add(relativeShift);
+            targetOrbit = caller.pos();
         }
         remoteModels.keySet().retainAll(frame.figures().stream().map(CallSceneFrame.Figure::id).toList());
         for (int i = 0; i < frame.figures().size(); i++) {
@@ -232,11 +242,12 @@ final class CallWorldCamera {
     void captureLocal(Minecraft mc, Player subject, boolean rear, float fov) {
         long now = System.nanoTime();
         if (now < nextFrame && (failed || ready(subject, rear, fov))) return;
-        nextFrame = now + FRAME_INTERVAL;
+        scheduleFrame(now);
         try {
             if (target == null) createTarget();
             float delta = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
-            CallScene.Lens lens = rear ? rearLens(subject, delta) : selfieLens(mc.level, subject, delta);
+            CallScene.Lens lens = rear ? rearLens(subject, delta) : subject == mc.player
+                    ? selfieLens(mc.level, subject, delta) : nearbyRig.lens(mc.level, subject, delta, now);
             if (subject != mc.player && !rear) lens = smoothNearbyLens(mc.level, subject, lens, delta, now);
             if (fov != FOV) lens = viewAngle(lens, fov);
             CameraRenderState camera = cameraState(lens);
@@ -249,6 +260,11 @@ final class CallWorldCamera {
         } catch (RuntimeException error) {
             retry(now, error);
         }
+    }
+
+    private void scheduleFrame(long now) {
+        nextFrame = nextFrame > 0 && nextFrame <= now && now - nextFrame < FRAME_INTERVAL
+                ? nextFrame + FRAME_INTERVAL : now + FRAME_INTERVAL;
     }
 
     private static CallScene.Lens viewAngle(CallScene.Lens lens, float fov) {
@@ -310,9 +326,37 @@ final class CallWorldCamera {
     }
 
     static CallScene.Lens selfieLens(ClientLevel level, Player subject, float delta) {
+        return selfieLens(level, subject, delta, subject.getViewYRot(delta));
+    }
+
+    static final class SelfieRig {
+        private Player subject;
+        private long updated;
+        private float yaw;
+
+        CallScene.Lens lens(ClientLevel level, Player player, float delta, long now) {
+            float desired = player.getPreciseBodyRotation(delta);
+            yaw = subject != player || now - updated > 1_000_000_000L
+                    ? desired : stabilizeYaw(yaw, desired, now - updated);
+            subject = player;
+            updated = now;
+            return selfieLens(level, player, delta, yaw);
+        }
+
+        static float stabilizeYaw(float previous, float desired, long elapsed) {
+            // The camera is carried by the arm. A change of head direction can happen
+            // immediately while the camera follows the turn of the torso.
+            float alpha = (float) -Math.expm1(-elapsed / 140_000_000.0);
+            return net.minecraft.util.Mth.rotLerp(alpha, previous, desired);
+        }
+
+        void reset() { subject = null; }
+    }
+
+    private static CallScene.Lens selfieLens(ClientLevel level, Player subject, float delta, float yaw) {
         Vec3 body = subject.getPosition(delta);
         Vec3 eye = body.add(0, subject.getEyeHeight(), 0);
-        Vec3 forward = Vec3.directionFromRotation(0, subject.getViewYRot(delta));
+        Vec3 forward = Vec3.directionFromRotation(0, yaw);
         Vec3 left = new Vec3(forward.z, 0, -forward.x);
         Vec3 focus = body.add(0, subject.getBbHeight() * .76, 0);
         Vec3 desired = eye.add(forward.scale(1.85)).add(left.scale(.25)).add(0, -.10, 0);
@@ -452,10 +496,12 @@ final class CallWorldCamera {
         failed = false;
         nextFrame = 0;
         nextRemoteFrame = null;
+        initialOrbit = targetOrbit = null;
         previousLevel = blockLevel = null;
         previousPeer = null;
         blockLens = nearbyLens = null;
         nearbyLevel = null;
+        nearbyRig.reset();
         localBlocks = List.of();
         remoteModels.clear();
         earlierFigures.clear();
@@ -541,7 +587,23 @@ final class CallWorldCamera {
 
     private CallScene.Lens interpolateLens(CallSceneFrame frame, float alpha) {
         var q = new org.joml.Quaternionf(initialLens.orientation()).slerp(frame.lens().orientation(), alpha);
-        return CallSceneFrame.lens(initialLens.position().lerp(frame.lens().position(), alpha), q);
+        var start = initialLens.position();
+        var end = frame.lens().position();
+        return CallSceneFrame.lens(initialOrbit == null ? start.lerp(end, alpha)
+                : interpolateOrbit(start, end, initialOrbit, targetOrbit, alpha), q);
+    }
+
+    static Vec3 interpolateOrbit(Vec3 start, Vec3 end, Vec3 previousBody, Vec3 body, float alpha) {
+        var from = start.subtract(previousBody);
+        var to = end.subtract(body);
+        double fromRadius = from.horizontalDistance(), toRadius = to.horizontalDistance();
+        if (fromRadius < .05 || toRadius < .05) return start.lerp(end, alpha);
+        double angle = Math.atan2(from.z, from.x);
+        double turn = Math.IEEEremainder(Math.atan2(to.z, to.x) - angle, Math.TAU);
+        angle += turn * alpha;
+        double radius = fromRadius + (toRadius - fromRadius) * alpha;
+        return previousBody.lerp(body, alpha).add(Math.cos(angle) * radius,
+                from.y + (to.y - from.y) * alpha, Math.sin(angle) * radius);
     }
 
     private void drawRemote(Minecraft mc, CallSceneFrame frame, float alpha, boolean tickModels, float modelDelta, long now) {

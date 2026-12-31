@@ -2,6 +2,7 @@
 """Build a private Author edition by embedding a separately supplied content pack."""
 import argparse,json,zipfile
 from pathlib import Path
+from author_pack_compat import fix_vessel_materials
 def merge_client_catalog(bundled, overlay):
     current = json.loads(bundled)
     themed = json.loads(overlay)
@@ -25,6 +26,8 @@ for f in a.pack.rglob('*'):
   entries[rel]=merge_client_catalog(entries[rel],f.read_bytes())
   continue
  if rel.startswith('assets/') or rel.lower().startswith(('license','credits')):entries[rel]=f.read_bytes()
+if '+mc26.3' in meta['version']:
+ fix_vessel_materials(entries, entries.get('assets/vaporworks/textures/item/device_finish.png'))
 meta['name']+=' — Авторская';meta['version']+='-author';entries['fabric.mod.json']=json.dumps(meta,ensure_ascii=False).encode()
 entries['AUTHOR-EDITION.txt']='Авторская версия: персональные ресурсы встроены. Отдельный RP не требуется. Устанавливать вместо обычного JAR, не вместе. WAD не включён.\n'.encode()
 a.output.parent.mkdir(parents=True,exist_ok=True)

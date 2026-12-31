@@ -11,17 +11,24 @@ public class PlayerPoseMixin {
     @Inject(method="setupAnim(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;)V",at=@At("RETURN"))
     private void vaporworks$pose(AvatarRenderState state,CallbackInfo ci){
         var model=(PlayerModel)(Object)this;
-        if (HandsetAvatarState.holdsPhone(state) && !state.isFallFlying
-                && !state.hasPose(net.minecraft.world.entity.Pose.SLEEPING)) {
-            boolean left = ((HandsetAvatarState) state).vaporworks$handsetHand().asArm(state.mainArm) == HumanoidArm.LEFT;
-            var arm = left ? model.leftArm : model.rightArm;
-            float side = left ? 1 : -1;
-            arm.xRot = arm.xRot * .20f - 1.20f;
-            arm.yRot = arm.yRot * .20f + side * .24f;
-            arm.zRot = arm.zRot * .28f - side * .14f;
-        }
         var draw = (HandsetAvatarState) state;
         var trick = draw.vaporworks$trick();
+        if (HandsetAvatarState.holdsPhone(state) && !state.isFallFlying
+                && !state.hasPose(net.minecraft.world.entity.Pose.SLEEPING)) {
+            var holding = draw.vaporworks$handsetHand();
+            boolean left = holding.asArm(state.mainArm) == HumanoidArm.LEFT;
+            var arm = left ? model.leftArm : model.rightArm;
+            if (draw.vaporworks$torch() && (trick == null || trick.hand() != holding)) {
+                arm.xRot = model.head.xRot - (float) Math.PI / 2;
+                arm.yRot = model.head.yRot;
+                arm.zRot = 0;
+            } else {
+                float side = left ? 1 : -1;
+                arm.xRot = arm.xRot * .20f - 1.20f;
+                arm.yRot = arm.yRot * .20f + side * .24f;
+                arm.zRot = arm.zRot * .28f - side * .14f;
+            }
+        }
         if (trick != null) {
             var arm = trick.hand().asArm(state.mainArm) == HumanoidArm.LEFT ? model.leftArm : model.rightArm;
             arm.y -= trick.motion().handRise() * CallHandsetVisual.AVATAR_HANDSET_SCALE * 16;

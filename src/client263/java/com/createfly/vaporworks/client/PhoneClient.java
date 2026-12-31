@@ -83,9 +83,13 @@ public final class PhoneClient {
     private static void save(){try{write(ledgerPath,PhoneData.JSON.toJson(ledger));}catch(Exception e){ClientMod.LOG.warn("Cannot save phone account",e);}}
     public static void open(){Minecraft.getInstance().gui.setScreen(new PhoneScreen(snapshot()));}
     static void openCall() {
+        var client = Minecraft.getInstance();
         var screen = new PhoneScreen(snapshot());
-        screen.openFromHand("home", null);
-        Minecraft.getInstance().gui.setScreen(screen);
+        if (PhoneCallView.localHolding(client) && PhoneCallView.visibleHands(client)
+                && (PhoneFold.of(device()) != PhoneFold.FLIP || PhoneHandMode.unfolded())) {
+            screen.openCallFromHand();
+        }
+        client.gui.setScreen(screen);
     }
     static void openFromHand(String app) {
         var screen = new PhoneScreen(snapshot());
@@ -101,7 +105,17 @@ public final class PhoneClient {
         Ledger l=ledger();List<PhoneData.Contact> contacts=new ArrayList<>();Map<String,String> names=new HashMap<>();String me=self();
         for(var v:RelayClient.list("users")){var u=v.getAsJsonObject();String id=str(u,"account"),name=str(u,"nick");names.put(id,name);if(!id.equals(me))contacts.add(new PhoneData.Contact(id,name,online(u)));}
         for(var v:RelayClient.list("groups")){var g=v.getAsJsonObject();String id=str(g,"id"),name=(g.has("channel")&&g.get("channel").getAsBoolean()?"Канал · ":"Группа · ")+str(g,"name");names.put(id,name);contacts.add(new PhoneData.Contact(id,name,true));}
-        List<PhoneData.Message> messages=new ArrayList<>();for(var v:RelayClient.messages()){var m=v.getAsJsonObject();if(str(m,"body").startsWith(VoiceBridgeCalls.PREFIX)||PhotoMessages.isAttachment(str(m,"body")))continue;String from=str(m,"sender"),to=str(m,"target");String name=str(m,"nick");if(name.isBlank())name=names.getOrDefault(from,from);messages.add(new PhoneData.Message(from,name,to,names.getOrDefault(to,to),str(m,"body"),m.has("at")?m.get("at").getAsLong()*1000:0));}
+        List<PhoneData.Message> messages=new ArrayList<>();
+        for(var v:RelayClient.messages()){
+            var m=v.getAsJsonObject();String body=str(m,"body");
+            if(body.startsWith(VoiceBridgeCalls.PREFIX)||PhotoMessages.isAttachment(body))continue;
+            String from=str(m,"sender"),to=str(m,"target"),name=str(m,"nick");
+            if(name.isBlank())name=names.getOrDefault(from,from);
+            long at=m.has("at")?m.get("at").getAsLong()*1000:0;
+            var video=RelayClient.videoMessage(body);
+            if(video==null)messages.add(new PhoneData.Message(from,name,to,names.getOrDefault(to,to),body,at));
+            else messages.add(new PhoneData.Message(from,name,to,names.getOrDefault(to,to),"Видео",at,"video",video.id(),video.seconds()));
+        }
         for(var photo:RelayClient.photos()){var m=photo.message();String from=str(m,"sender"),to=str(m,"target"),name=str(m,"nick");if(name.isBlank())name=names.getOrDefault(from,from);messages.add(new PhoneData.Message(from,name,to,names.getOrDefault(to,to),"Фотография",m.get("at").getAsLong()*1000,"photo",photo.ref(),0));}
         for(var media:RelayClient.rounds()){
             var m=media.message();
@@ -168,7 +182,8 @@ public final class PhoneClient {
         boolean hasPhone=false;for(int i=0;i<mc.player.getInventory().getContainerSize();i++)if(isPhone(mc.player.getInventory().getItem(i))){hasPhone=true;break;}if(!hasPhone)return;
         JsonObject last=null;for(var v:messages){var m=v.getAsJsonObject();if(!str(m,"body").startsWith(VoiceBridgeCalls.PREFIX)&&!PhotoMessages.isAttachment(str(m,"body"))&&!str(m,"sender").equals(self())&&m.has("at")&&System.currentTimeMillis()/1000-m.get("at").getAsLong()<15)last=m;}if(last==null)return;
         Ledger l=ledger();if(l.mode==2)return;String sender=str(last,"sender");for(var u:RelayClient.list("users")){var value=u.getAsJsonObject();if(str(value,"account").equals(sender)){sender=str(value,"nick");break;}}
-        String text="MAX · "+sender+": "+str(last,"body");mc.gui.hud.setOverlayMessage(net.minecraft.network.chat.Component.literal(text),false);if(mc.gui.screen() instanceof PhoneScreen screen)screen.feedback(text);
+        String body=str(last,"body");if(RelayClient.videoMessage(body)!=null)body="Видео";
+        String text="MAX · "+sender+": "+body;mc.gui.hud.setOverlayMessage(net.minecraft.network.chat.Component.literal(text),false);if(mc.gui.screen() instanceof PhoneScreen screen)screen.feedback(text);
         if(l.mode==0)preview(false,l.notification);else vibrationUntil=System.currentTimeMillis()+600;
     }
     private static boolean online(JsonObject user){

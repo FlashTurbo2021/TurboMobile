@@ -1,5 +1,6 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.clientonly.ClientMod;
 import com.createfly.vaporworks.PhoneCourier;
 import com.createfly.vaporworks.PhoneGame;
 import com.createfly.vaporworks.PhoneHomeLayout;
@@ -10,6 +11,9 @@ import com.createfly.vaporworks.clientonly.CallHandsetVisual.WallControl;
 import com.createfly.vaporworks.clientonly.Catalog;
 import com.createfly.vaporworks.clientonly.ModRoster;
 import com.createfly.vaporworks.clientonly.PhoneAccessoryRender;
+import com.createfly.vaporworks.clientonly.RenameModelButton;
+import com.createfly.vaporworks.clientonly.mixin.PhoneAccessoryItemStateAccess;
+import com.createfly.vaporworks.clientonly.mixin.PhoneAccessoryLayerAccess;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
@@ -19,7 +23,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.ObjectSelectionList;
+import net.minecraft.client.gui.screens.inventory.AnvilScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
@@ -35,9 +41,13 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.inventory.AnvilMenu;
 import net.minecraft.world.item.component.CustomModelData;
 import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
@@ -52,6 +62,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -85,6 +97,11 @@ final class TurboMobileFeatureVerification {
     private int orbShots, orbTargets;
     private int shownHandset;
     private boolean openEditorCaptured;
+    private UUID droppedNothing;
+    private CompletableFuture<Integer> chestPhones;
+    private CompletableFuture<Boolean> creativePhone;
+    private int creativeSlot;
+    private ItemStack galleryHeld;
 
     private static final List<String> HANDSET_GALLERY = List.of("001", "002", "003", "005", "006", "007",
             "008", "008_open", "009", "009_open", "010", "010_open", "011", "012", "013", "014", "016", "015");
@@ -93,16 +110,18 @@ final class TurboMobileFeatureVerification {
         START, LAUNCHER_GRID, LAUNCHER_CLOSE_GRID, LAUNCHER_DOCK, LAUNCHER_CLOSE_DOCK,
         SEA_SETUP, CHESS_ART, SOLITAIRE_WIN,
         ARCADE_COURIER, ARCADE_JUMP, ARCADE_SLIDE, COURIER_VAN, COURIER_ROOF, ARCADE_ORBIT, ARCADE_AIM, ARCADE_BLAST, ARCADE_BIRD, ARCADE_PET,
-        MARKUP_START, MARKUP, SHARED_PHOTO, CAMERA, CAMERA_PHOTO, CAMERA_VIDEO, CAMERA_FILE,
+        MARKUP_START, MARKUP, SHARED_PHOTO, CAMERA, CAMERA_PHOTO, CAMERA_VIDEO, CAMERA_FILE, GALLERY_VIDEO,
         ACCESSORY_GHOST, ACCESSORY_OVERLAP, ACCESSORIES,
         ACCESSORIES_OPEN, TRACK_READY, WALK, SPRINT, STILL, JUMP, LAND, HANDSET, LOWERED_WALK,
         ITEM_LAUNCHER, ITEM_FOLD, ITEM_SWING, ITEM_APP, ITEM_SWITCH, ITEM_OFFHAND, ITEM_RELEASE, WALL,
         PREVIEW, MOUNTED, WALL_SHUTTER, WALL_CAPTURE, WALL_ARM, WALL_VIDEO, WALL_STOP, WALL_FILE, WALL_REMOVED,
         TOSS, RAISED_TOSS_READY, RAISED_TOSS, TOSS_MISS, SPIN, TRICK_DROP, SPIN_HELD, SPIN_RELEASE,
         FLIP_OPEN, FLIP_CLOSED, FLIP_REOPEN, PROP_INSPECT, PROP_RELEASE, PROP_TOSS, PROP_MISS, PROP_DROP,
-        F5_MI, F5_PRO, PRO_EDITOR, HANDSET_GALLERY, MELON_EDGE, MELON_HELD, MELON_MENU, MELON_F5, F5_RETURN,
-        FLASHLIGHT_OFF, FLASHLIGHT_ON, FLASHLIGHT_FLOOR_OFF, FLASHLIGHT_FLOOR_ON, FLASHLIGHT_COMPARE,
-        NOTHING_NIGHT, NOTHING_NIGHT_CHECK
+        F5_MI, F5_PRO, PRO_EDITOR, MODEL_CATALOG, GRIP_FRONT, GRIP_REAR, LOWERED_FOLD_OPEN, LOWERED_FOLD_CLOSED, OFFHAND_FOLD,
+        HANDSET_GALLERY, NOTHING_GLASS_TURN, MELON_EDGE, MELON_HELD, MELON_MENU, MELON_F5, F5_RETURN,
+        FLASHLIGHT_OFF, FLASHLIGHT_ON, FLASHLIGHT_FLOOR_OFF, FLASHLIGHT_FLOOR_ON, FLASHLIGHT_COMPARE, FLASHLIGHT_F5,
+        NOTHING_DAY, NOTHING_NIGHT, NOTHING_NIGHT_CHECK, GLYPH_DARK, GLYPH_DROP, GLYPH_PICKUP, GLYPH_COMPARE,
+        ANVIL_PREVIEWS, ANVIL_CREATIVE, ANVIL_RECEIVED
     }
 
     TurboMobileFeatureVerification(PhoneScreen phone) {
@@ -113,12 +132,14 @@ final class TurboMobileFeatureVerification {
         return "FlashTurbo2021 metadata, filmed grid and dock icon transitions in both directions, "
                 + "manual Battleship setup and first shot, textured chess board and legal move, Klondike victory and undo, "
                 + "solo and friend courier controls, courier tap, lane swipes, jump, slide and a roof landing, "
-                + "offline orb arena, orbit, aim and release, chain bursts, solo swift, "
+                + "offline orb arena, orbit, aim and release, chain bursts, solo Floppy Bird and solo Tamagotchi, "
                 + "Tamagotchi shell button; separate Pro and Max shells, registered displays, "
                 + "F5 sizes for all 16 phones and 207 props, moving hinges and the covered outer screens, "
                 + "Melon Phone with vanilla block textures and proportional edge UVs, case bumper, live screen and square launcher, "
-                + "Nothing Phone rear light guides at night and with its bumper, "
-                + PhoneAccessories.Design.CATALOG.size() + " catalog meshes, six melon designs, "
+                + "Nothing Phone clear glass at two angles, distinct handset finishes, Glyph guides at night and with its bumper, "
+                + "16 selectable handset previews, first-person grip and both handset faces without changing inventory, "
+                + "reduced motion raster and sharp detail after a drag, F8 on the regular held Duo and offhand Fold, "
+                + PhoneAccessories.Design.CATALOG.size() + " catalog meshes, paintable folding melon popsocket, "
                 + "phone and accessory paint, orbit, pan, zoom, fold, "
                 + "mesh placement preview, alignment, blocked overlap and glass, vanilla melon block and slice quads, "
                 + "filmed charm motion while walking, sprinting, jumping and landing, charm motion on folds and swings, "
@@ -127,8 +148,10 @@ final class TurboMobileFeatureVerification {
                 + "fingertip spinner, held rotation past the timed limit, Flip screens in open and closed poses, prop spinner, catch and drop, "
                 + "separate trick skill progress, "
                 + "clock island, Tab preferences, PNG markup and sharing screen, camera controls, "
-                + "both handheld poses, wall viewfinder, broad shutter targets, handheld and wall PNG/AVI, "
-                + "wall shutter key and timed video, wall flashlight control, block removal and smooth illumination on a wall and floor";
+                + "both handheld poses, wall viewfinder, broad shutter targets, handheld and wall PNG/AVI, recorded video in the gallery, "
+                + "wall shutter key and timed video, wall flashlight control, block removal and smooth illumination on a wall and floor, "
+                + "nearby block illumination from a vanilla dropped Nothing until pickup, a chest containing all 16 phones, "
+                + "textured anvil previews for all three vessels, and creative anvil handset delivery to the real inventory";
     }
 
     static void captureFrame() {
@@ -156,6 +179,7 @@ final class TurboMobileFeatureVerification {
     }
 
     boolean tick(Minecraft client) throws Exception {
+        if (ticks == 0 && capture != null) return false;
         if (++ticks > 240) throw new AssertionError("timed out during " + step);
         if (film != null) look(client, client.player.getEyePosition().add(0, 0, 1));
         var pictures = client.gameDirectory.toPath().resolve("screenshots");
@@ -368,7 +392,8 @@ final class TurboMobileFeatureVerification {
             case ARCADE_BIRD -> {
                 if (ticks == 7) {
                     require(field("app").get(phone).equals("game_bird") && field("race").get(phone) == null,
-                            "swift launches directly into a solo game");
+                            "Floppy Bird launches directly into a solo game");
+                    require(method("appTitle",String.class).invoke(phone,"game_bird").equals("Floppy Bird"), "Floppy Bird display name");
                     arcadeSwipe(0,0);
                     require(arcade().birdStarted, "tap flaps the swift");
                     capture = "turbomobile-swift.png";
@@ -380,7 +405,8 @@ final class TurboMobileFeatureVerification {
             }
             case ARCADE_PET -> {
                 if (ticks < 7) return false;
-                require(controlLabels().stream().noneMatch(label -> label.startsWith("Помощник")), "Tamagotchi has manual care controls");
+                require(controlLabels().stream().noneMatch(label -> label.startsWith("Помощник") || label.equals("С другом")),
+                        "Tamagotchi has manual care controls and no multiplayer mode");
                 var pet = ((PhoneTheme)field("theme").get(phone)).pocketPet;
                 var toy = (PhoneTamagotchiView.Layout) method("petLayout", int.class, int.class, int.class, boolean.class)
                         .invoke(phone, field("left").getInt(phone) + 16, field("top").getInt(phone) + 77,
@@ -446,8 +472,22 @@ final class TurboMobileFeatureVerification {
                 next(Step.CAMERA_FILE);
             }
             case CAMERA_FILE -> {
-                if (!phone.worldPhoto().status().equals("Видео сохранено в videos")) return false;
+                if (!phone.worldPhoto().status().equals("Видео сохранено в галерею")) return false;
                 assertVideo(videos, existingVideos);
+                var name=newFile(videos,existingVideos,".avi").getFileName().toString();
+                open(phone,"gallery");
+                var gallery=phone.children().stream().filter(PhoneGallery.class::isInstance)
+                        .map(PhoneGallery.class::cast).findFirst().orElseThrow();
+                @SuppressWarnings("unchecked")
+                var entries=(List<PhoneGallery.Entry>)declared(PhoneGallery.class,"entries").get(gallery);
+                entries.stream().filter(entry->entry.video()&&entry.id().equals(name)).findFirst().orElseThrow().press().run();
+                next(Step.GALLERY_VIDEO);
+            }
+            case GALLERY_VIDEO -> {
+                var view=(PhoneVideoView)field("videoView").get(phone);
+                if(declared(PhoneVideoView.class,"shown").getInt(view)<0)return false;
+                require(app().equals("video"),"the recorded clip opens inside the gallery");
+                press(phone,"Воспроизвести / пауза");
                 open(phone, "settings");
                 verifyAccessoryPlacement(client);
                 var editor = (PhoneAccessoryEditor) client.gui.screen();
@@ -629,15 +669,29 @@ final class TurboMobileFeatureVerification {
                 next(Step.ITEM_APP);
             }
             case ITEM_APP -> {
-                if (ticks < 5 || PhoneHandDisplay.frame() == null) return false;
+                if (ticks < 5) return false;
+                if (ticks == 5) {
+                    require(client.gui.screen() == null && client.mouseHandler.isMouseGrabbed(),
+                            "a second right click leaves the cursor grabbed and does not launch an app");
+                    PhoneHandMode.key(InputConstants.PRESS, new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                    return false;
+                }
+                if (PhoneHandDisplay.frame() == null) return false;
                 require(client.gui.screen() instanceof PhoneScreen appScreen && appScreen.handDisplay()
                                 && field("app").get(appScreen).equals("clock"),
-                        "a second right click opens the selected app in hand");
+                        "Enter opens the selected app on the held display");
                 capture = "turbomobile-item-app.png";
                 next(Step.ITEM_SWITCH);
             }
             case ITEM_SWITCH -> {
                 if (capture != null) return false;
+                var open = (PhoneScreen) client.gui.screen();
+                require(open.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0)), "the held app consumes Escape");
+                require(client.gui.screen() == null && PhoneHandMode.raised(),
+                        "one Escape closes the app while leaving the phone raised (screen="
+                                + client.gui.screen() + ", handset=" + PhoneHandMode.raised() + ")");
+                require(!client.isWindowActive() || client.mouseHandler.isMouseGrabbed(),
+                        "one Escape restores world mouse look when the game window has focus");
                 client.player.getInventory().setItem(Inventory.SLOT_OFFHAND, heldFixture.copy());
                 client.player.getInventory().setSelectedSlot(1);
                 next(Step.ITEM_OFFHAND);
@@ -735,7 +789,7 @@ final class TurboMobileFeatureVerification {
                 next(Step.WALL_FILE);
             }
             case WALL_FILE -> {
-                if (!wallCapture().status().equals("Видео сохранено в videos")) return false;
+                if (!wallCapture().status().equals("Видео сохранено в галерею")) return false;
                 assertVideo(videos, existingVideos);
                 require(PhoneWallMount.mounted(), "the shutter stopped video while leaving the phone mounted");
                 setWall(client, false);
@@ -992,6 +1046,96 @@ final class TurboMobileFeatureVerification {
                 }
                 if (ticks < 8) return false;
                 capture = "turbomobile-pro-editor.png";
+                next(Step.MODEL_CATALOG);
+            }
+            case MODEL_CATALOG -> {
+                if (capture != null) return false;
+                if (ticks == 1) {
+                    galleryHeld = client.player.getMainHandItem().copy();
+                    pressEditor(client.gui.screen(), "Модели");
+                    require(client.gui.screen() instanceof PhoneModelGallery, "the editor opens the model catalog");
+                    long cards = client.gui.screen().children().stream().filter(Button.class::isInstance).count();
+                    require(cards == 16, "all 16 model cards are available on one screen");
+                }
+                if (ticks < 6) return false;
+                capture = "turbomobile-model-gallery.png";
+                next(Step.GRIP_FRONT);
+            }
+            case GRIP_FRONT -> {
+                if (capture != null) return false;
+                if (ticks == 1) {
+                    pressEditor(client.gui.screen(), "Nothing Phone (2)");
+                    require(client.gui.screen() instanceof PhoneAccessoryEditor editor
+                                    && editor.handset().model().equals(PhoneHandset.NOTHING)
+                                    && ItemStack.matches(galleryHeld, client.player.getMainHandItem()),
+                            "choosing a model changes the editor without replacing the held item");
+                    verifyViewportMotion(client, (PhoneAccessoryEditor) client.gui.screen());
+                    client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+                    pressEditor(client.gui.screen(), "В руке");
+                    require(client.gui.screen() instanceof PhoneGripPreview grip
+                                    && grip.handset().model().equals(PhoneHandset.NOTHING)
+                                    && client.options.getCameraType() == CameraType.FIRST_PERSON,
+                            "the grip preview presents the selected model in first person");
+                }
+                if (ticks < 7) return false;
+                capture = "turbomobile-grip-preview.png";
+                next(Step.GRIP_REAR);
+            }
+            case GRIP_REAR -> {
+                if (capture != null) return false;
+                if (ticks == 1) pressEditor(client.gui.screen(), "Крышка");
+                if (ticks < 11 || ((PhoneGripPreview) client.gui.screen()).angle() < 179.99f) return false;
+                capture = "turbomobile-grip-rear.png";
+                next(Step.LOWERED_FOLD_OPEN);
+            }
+            case LOWERED_FOLD_OPEN -> {
+                if (capture != null) return false;
+                if (ticks == 1) {
+                    pressEditor(client.gui.screen(), "Назад");
+                    require(client.gui.screen() instanceof PhoneAccessoryEditor
+                                    && client.options.getCameraType() == CameraType.THIRD_PERSON_BACK
+                                    && ItemStack.matches(galleryHeld, client.player.getMainHandItem()),
+                            "leaving grip preview restores the camera and current item");
+                    client.options.setCameraType(CameraType.FIRST_PERSON);
+                    client.gui.setScreen(null);
+                    var duo = new PhoneHandset("handset_008", 0x346cc6, null).stack("handset_008");
+                    duo.set(DataComponents.CUSTOM_NAME, Component.literal("handset_008"));
+                    equipInspectionStack(client, duo);
+                } else if (ticks == 4) {
+                    require(!PhoneCallView.inHand() && !PhoneHandMode.unfolded("handset_008"), "the regular held Duo starts closed");
+                    clickHandModeBinding("hingeBind");
+                }
+                if (ticks < 12) return false;
+                require(!PhoneCallView.inHand() && PhoneHandMode.unfolded("handset_008")
+                                && !PhoneHandMode.unfolded("handset_010"), "F8 opens only the held Duo");
+                capture = "turbomobile-duo-lowered-open.png";
+                next(Step.LOWERED_FOLD_CLOSED);
+            }
+            case LOWERED_FOLD_CLOSED -> {
+                if (capture != null) return false;
+                if (ticks == 1) clickHandModeBinding("hingeBind");
+                if (ticks < 8) return false;
+                require(!PhoneHandMode.unfolded("handset_008"), "F8 folds the regular held Duo again");
+                capture = "turbomobile-duo-lowered-closed.png";
+                next(Step.OFFHAND_FOLD);
+            }
+            case OFFHAND_FOLD -> {
+                if (ticks == 1) {
+                    equipInspectionStack(client, ItemStack.EMPTY);
+                    var fold = new PhoneHandset("handset_010", null, null).stack("handset_010");
+                    fold.set(DataComponents.CUSTOM_NAME, Component.literal("handset_010"));
+                    client.player.getInventory().setItem(Inventory.SLOT_OFFHAND, fold.copy());
+                    client.gameMode.handleCreativeModeItemAdd(fold, 45);
+                } else if (ticks == 4) {
+                    clickHandModeBinding("hingeBind");
+                } else if (ticks == 9) {
+                    require(PhoneHandMode.unfolded("handset_010") && !PhoneCallView.inHand(), "F8 unfolds the offhand Galaxy Fold");
+                    clickHandModeBinding("hingeBind");
+                }
+                if (ticks < 14) return false;
+                require(!PhoneHandMode.unfolded("handset_010"), "F8 folds the offhand Galaxy Fold again");
+                client.player.getInventory().setItem(Inventory.SLOT_OFFHAND, ItemStack.EMPTY);
+                client.gameMode.handleCreativeModeItemAdd(ItemStack.EMPTY, 45);
                 next(Step.HANDSET_GALLERY);
             }
             case HANDSET_GALLERY -> {
@@ -1005,8 +1149,21 @@ final class TurboMobileFeatureVerification {
                 var viewport = (PhoneAccessoryPreview) declared(PhoneAccessoryEditor.class, "viewport").get(editor);
                 if (viewport.folding()) return false;
                 capture = "turbomobile-handset-" + profile + ".png";
-                if (++shownHandset == HANDSET_GALLERY.size()) next(Step.MELON_EDGE);
+                shownHandset++;
+                if (profile.equals("016")) next(Step.NOTHING_GLASS_TURN);
+                else if (shownHandset == HANDSET_GALLERY.size()) next(Step.MELON_EDGE);
                 else ticks = 0;
+            }
+            case NOTHING_GLASS_TURN -> {
+                if (capture != null) return false;
+                if (ticks == 1) {
+                    var editor = (PhoneAccessoryEditor) client.gui.screen();
+                    var viewport = (PhoneAccessoryPreview) declared(PhoneAccessoryEditor.class, "viewport").get(editor);
+                    dragViewport(editor, viewport.screenPoint(new Vector3f()), InputConstants.MOUSE_BUTTON_RIGHT, 16, -8);
+                }
+                if (ticks < 7) return false;
+                capture = "turbomobile-nothing-glass-turned.png";
+                next(Step.HANDSET_GALLERY);
             }
             case MELON_EDGE -> {
                 if (capture != null) return false;
@@ -1116,7 +1273,25 @@ final class TurboMobileFeatureVerification {
                 var floorOff = ImageIO.read(screenshots.resolve("turbomobile-flashlight-floor-off.png").toFile());
                 var floorOn = ImageIO.read(screenshots.resolve("turbomobile-flashlight-floor-on.png").toFile());
                 assertEvenBeam(floorOff, floorOn, .5 - .04 * horizontalUnit, .53, 0, .012, 28, "floor");
+                client.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+                look(client, Vec3.atCenterOf(lampWall));
+                next(Step.FLASHLIGHT_F5);
+            }
+            case FLASHLIGHT_F5 -> {
+                if (ticks < 12 || capture != null) return false;
+                if (ticks == 12) {
+                    require(PhoneWallMount.torchHand(client.player) == InteractionHand.MAIN_HAND, "F5 torch follows the actual main hand");
+                    capture = "turbomobile-flashlight-f5-front.png";
+                    return false;
+                }
+                if (ticks == 15) client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+                if (ticks == 22) {
+                    capture = "turbomobile-flashlight-f5-beam.png";
+                    return false;
+                }
+                if (ticks < 26) return false;
                 PhoneWallMount.toggleLight();
+                client.options.setCameraType(CameraType.FIRST_PERSON);
                 require(PhoneAccessoryStore.save(accessoryProfile, previousAccessories), "restore fixture accessory profile");
                 var saved = client.gameDirectory.toPath().resolve("config/vaporworks-client")
                         .resolve("phone-tricks-" + client.getUser().getProfileId() + ".json");
@@ -1124,10 +1299,10 @@ final class TurboMobileFeatureVerification {
                 require(skills.getAsJsonObject("TOSS").get("xp").getAsInt() == tossBefore.completed(true).completed(false).xp()
                         && skills.getAsJsonObject("SPIN").get("xp").getAsInt() == spinBefore.completed(false).xp(),
                         "independent trick skills persisted to disk");
-                next(Step.NOTHING_NIGHT);
+                next(Step.NOTHING_DAY);
             }
-            case NOTHING_NIGHT -> {
-                var location = new Vec3(track.getX() + .5, track.getY() + 2.55, track.getZ() - 2.9);
+            case NOTHING_DAY -> {
+                var location = nothingDisplayPosition();
                 if (ticks == 1) {
                     equipInspectionStack(client, ItemStack.EMPTY);
                     if (!client.gui.hud.isHidden()) client.gui.hud.toggle();
@@ -1135,15 +1310,28 @@ final class TurboMobileFeatureVerification {
                     server.execute(() -> {
                         var commands = server.getCommands();
                         var sender = server.createCommandSourceStack().withSuppressedOutput();
-                        commands.performPrefixedCommand(sender, "time set midnight");
+                        commands.performPrefixedCommand(sender, "time set noon");
                         String command = "summon minecraft:item_display %s %s %s ".formatted(location.x, location.y, location.z)
                                 + "{item:{id:\"minecraft:iron_ingot\",count:1,components:{\"minecraft:item_model\":\"vaporworks:handset_016\"}},"
                                 + "transformation:{scale:[2.45f,2.45f,2.45f],translation:[0f,0f,0f],"
                                 + "left_rotation:[0f,.9914f,0f,.1305f],right_rotation:[0f,0f,0f,1f]}}";
                         commands.performPrefixedCommand(sender, command);
                     });
+                    chestPhones = preparePhoneChest(client);
                 }
                 look(client, location);
+                if (ticks < 22) return false;
+                capture = "turbomobile-nothing-day.png";
+                next(Step.NOTHING_NIGHT);
+            }
+            case NOTHING_NIGHT -> {
+                if (capture != null) return false;
+                if (ticks == 1) {
+                    var server = client.getSingleplayerServer();
+                    server.execute(() -> server.getCommands().performPrefixedCommand(
+                            server.createCommandSourceStack().withSuppressedOutput(), "time set midnight"));
+                }
+                look(client, nothingDisplayPosition());
                 if (ticks < 22) return false;
                 capture = "turbomobile-nothing-night.png";
                 next(Step.NOTHING_NIGHT_CHECK);
@@ -1166,10 +1354,186 @@ final class TurboMobileFeatureVerification {
                 }
                 require(bright > shot.getWidth() * shot.getHeight() / 1200,
                         "the rendered light guides stay bright at midnight (" + bright + " pixels)");
+                require(chestPhones.getNow(0) == 16, "the vanilla setblock command creates all 16 recognized handset stacks");
+                next(Step.GLYPH_DARK);
+            }
+            case GLYPH_DARK -> {
+                look(client, glyphFloor());
+                if (ticks < 10) return false;
+                require(!PhoneWallMount.lightOn(), "ordinary flashlight is off during the Glyph test");
+                capture = "turbomobile-glyph-floor-dark.png";
+                next(Step.GLYPH_DROP);
+            }
+            case GLYPH_DROP -> {
+                if (capture != null) return false;
+                if (ticks == 1) {
+                    var stack = new ItemStack(Items.IRON_INGOT);
+                    stack.set(DataComponents.CUSTOM_NAME, Component.literal("Nothing Phone (2)"));
+                    equipInspectionStack(client, stack);
+                }
+                if (ticks == 6) KeyMapping.click(client.options.keyDrop.getDefaultKey());
+                if (ticks < 32) return false;
+                var bounds = new AABB(client.player.position(), client.player.position()).inflate(6);
+                var drops = client.level.getEntitiesOfClass(ItemEntity.class, bounds,
+                        item -> item.getItem().getHoverName().getString().equals("Nothing Phone (2)")
+                                && item.getY() < track.getY() + 1.15);
+                if (drops.isEmpty()) return false;
+                require(client.player.getMainHandItem().isEmpty(), "vanilla drop removed the selected Nothing stack");
+                droppedNothing = drops.getFirst().getUUID();
+                capture = "turbomobile-glyph-floor-drop.png";
+                next(Step.GLYPH_PICKUP);
+            }
+            case GLYPH_PICKUP -> {
+                if (capture != null) return false;
+                if (ticks == 1) {
+                    var server = client.getSingleplayerServer();
+                    var picker = client.player.getUUID();
+                    server.execute(() -> {
+                        if (server.overworld().getEntityInAnyDimension(droppedNothing) instanceof ItemEntity item) {
+                            var player = server.getPlayerList().getPlayer(picker);
+                            item.setNoPickUpDelay();
+                            item.playerTouch(player);
+                            // Keep the camera and both held models identical for the comparison.
+                            var inventory = player.getInventory();
+                            if (inventory.getSelectedItem().getHoverName().getString().equals("Nothing Phone (2)")) {
+                                inventory.setItem(inventory.getSelectedSlot(), ItemStack.EMPTY);
+                            }
+                        }
+                    });
+                }
+                if (ticks < 12 || client.level.getEntitiesOfClass(ItemEntity.class,
+                        new AABB(client.player.position(), client.player.position()).inflate(8),
+                        item -> item.getUUID().equals(droppedNothing)).size() != 0) return false;
+                capture = "turbomobile-glyph-floor-picked-up.png";
+                next(Step.GLYPH_COMPARE);
+            }
+            case GLYPH_COMPARE -> {
+                if (ticks < 8 || capture != null) return false;
+                var shots = client.gameDirectory.toPath().resolve("verification-frames/screenshots");
+                var dark = ImageIO.read(shots.resolve("turbomobile-glyph-floor-dark.png").toFile());
+                var drop = ImageIO.read(shots.resolve("turbomobile-glyph-floor-drop.png").toFile());
+                var picked = ImageIO.read(shots.resolve("turbomobile-glyph-floor-picked-up.png").toFile());
+                int lit = 0, faded = 0;
+                for (int y = dark.getHeight() / 2; y < dark.getHeight() * 9 / 10; y += 3) {
+                    for (int x = dark.getWidth() * 3 / 8; x < dark.getWidth() * 5 / 8; x += 3) {
+                        int before = dark.getRGB(x, y) & 255;
+                        if ((drop.getRGB(x, y) & 255) - before < 18) continue;
+                        lit++;
+                        if (Math.abs((picked.getRGB(x, y) & 255) - before) < 6) faded++;
+                    }
+                }
+                require(lit > 250 && faded > lit * .90,
+                        "the dropped Nothing illuminates the floor only until pickup (" + lit + " lit, " + faded + " faded samples)");
+                next(Step.ANVIL_PREVIEWS);
+            }
+            case ANVIL_PREVIEWS -> {
+                if (ticks == 1) {
+                    verifyVesselPreviews(client);
+                    capture = "turbomobile-anvil-previews.png";
+                }
+                if (ticks < 4 || capture != null) return false;
+                client.gui.setScreen(null);
+                var server=client.getSingleplayerServer();
+                var playerId=client.player.getUUID();
+                server.execute(()->{
+                    var player=server.getPlayerList().getPlayer(playerId);
+                    var level=player.level();
+                    var pos=player.blockPosition().east();
+                    level.setBlockAndUpdate(pos,Blocks.ANVIL.defaultBlockState());
+                    player.openMenu(new net.minecraft.world.SimpleMenuProvider((id,inventory,ignored)->
+                            new AnvilMenu(id,inventory,net.minecraft.world.inventory.ContainerLevelAccess.create(level,pos)),
+                            Component.literal("Наковальня")));
+                });
+                next(Step.ANVIL_CREATIVE);
+            }
+            case ANVIL_CREATIVE -> {
+                if(!(client.gui.screen() instanceof AnvilScreen anvil))return false;
+                require(client.player.getAbilities().instabuild && !anvil.getMenu().getSlot(0).hasItem(),
+                        "opened a real empty creative anvil");
+                var inventory=client.player.getInventory();
+                creativeSlot=inventory.getFreeSlot();
+                require(creativeSlot>=0,"anvil test has an empty inventory slot");
+                anvilSearch(anvil).setValue("handset_015");
+                pressEditor(anvil,"Взять телефон");
+                require(isMelonPhone(inventory.getItem(creativeSlot)) && !anvil.getMenu().getSlot(0).hasItem(),
+                        "creative catalog adds the selected phone without an ingredient");
+                capture="turbomobile-anvil-creative.png";
+                next(Step.ANVIL_RECEIVED);
+            }
+            case ANVIL_RECEIVED -> {
+                if(ticks<6||capture!=null)return false;
+                if(creativePhone==null){
+                    var server=client.getSingleplayerServer();
+                    var playerId=client.player.getUUID();
+                    creativePhone=server.submit(()->isMelonPhone(server.getPlayerList().getPlayer(playerId)
+                            .getInventory().getItem(creativeSlot)));
+                }
+                if(!creativePhone.isDone())return false;
+                require(creativePhone.join(),"the server received the creative handset in the same slot");
+                client.gui.screen().onClose();
                 return true;
             }
         }
         return false;
+    }
+
+    private static void verifyVesselPreviews(Minecraft client) {
+        var inventory = client.player.getInventory();
+        var anvil = new AnvilScreen(new AnvilMenu(1, inventory), inventory, Component.literal("Наковальня"));
+        client.gui.setScreen(anvil);
+        anvilSearch(anvil).setValue("vessel_");
+        var previews = anvil.children().stream().filter(RenameModelButton.class::isInstance)
+                .map(RenameModelButton.class::cast).filter(button -> button.visible).toList();
+        for (int i = 1; i <= 3; i++) {
+            String id = "vessel_%03d".formatted(i);
+            var preview = previews.stream().map(button -> button.preview).filter(stack -> {
+                var device = ClientMod.device(stack);
+                return device != null && device.model().id().equals(id);
+            }).findFirst().orElseThrow();
+            var resolved = new net.minecraft.client.renderer.item.ItemStackRenderState();
+            client.getItemModelResolver().updateForTopItem(resolved, preview, ItemDisplayContext.GUI, client.level, null, 0);
+            var layer = ((PhoneAccessoryItemStateAccess) (Object) resolved).vaporworks$firstLayer();
+            var quads = ((PhoneAccessoryLayerAccess) (Object) layer).vaporworks$quads().all();
+            require(quads.size() > 30 && quads.stream().allMatch(quad ->
+                            quad.materialInfo().sprite().contents().name().getNamespace().equals("vaporworks")),
+                    "the anvil preview resolves real geometry and textures for " + id);
+        }
+    }
+
+    private static EditBox anvilSearch(AnvilScreen anvil){
+        return anvil.children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast)
+                .filter(box->box.getMessage().getString().equals("Поиск предмета")).findFirst().orElseThrow();
+    }
+
+    private static boolean isMelonPhone(ItemStack stack){
+        var device=ClientMod.device(stack);
+        return device!=null&&device.model().id().equals("handset_015");
+    }
+
+    private Vec3 nothingDisplayPosition() {
+        return new Vec3(track.getX() + .5, track.getY() + 2.55, track.getZ() - 2.9);
+    }
+
+    private Vec3 glyphFloor() {
+        return Vec3.atBottomCenterOf(track.offset(0, 1, 2));
+    }
+
+    private CompletableFuture<Integer> preparePhoneChest(Minecraft client) {
+        var server = client.getSingleplayerServer();
+        var pos = track.offset(5, 1, 7);
+        String stacks = IntStream.range(0, 16).mapToObj(index ->
+                "{Slot:%db,id:\"minecraft:iron_ingot\",count:1,components:{\"minecraft:custom_name\":{text:\"handset_%03d\"}}}"
+                        .formatted(index, index + 1)).collect(Collectors.joining(","));
+        return server.submit(() -> {
+            server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(),
+                    "setblock %d %d %d minecraft:chest{Items:[%s]} keep".formatted(pos.getX(), pos.getY(), pos.getZ(), stacks));
+            if (!(server.overworld().getBlockEntity(pos) instanceof ChestBlockEntity chest)) return 0;
+            return (int) IntStream.range(0, 16).filter(index -> {
+                var stack = chest.getItem(index);
+                var model = com.createfly.vaporworks.clientonly.ClientMod.device(stack);
+                return stack.getCount() == 1 && model != null && model.model().id().equals("handset_%03d".formatted(index + 1));
+            }).count();
+        });
     }
 
     private void prepareFlashlightWall(Minecraft client) {
@@ -1439,9 +1803,16 @@ final class TurboMobileFeatureVerification {
                     "the Glyph texture leaves the rear components visible");
             var rear = shell.pick(new Vector3f(), new Vector3f(0, 0, 1));
             require(rear != null && rear.surface().lightEmission() == 0
+                            && rear.surface().finish() == HandsetFinish.CLEAR_GLASS
                             && shell.place(PhoneAccessories.Style.STICKER, rear, 0, false) != null,
                     "the Glyph decal leaves the physical rear glass available for accessories");
         }
+        var clear = HandsetFinish.CLEAR_GLASS;
+        var straight = clear.reflect(new Vector3f(0, 0, 1), 0, 0, 1);
+        var tilted = clear.reflect(new Vector3f(-.12f, 0, .9928f), 0, 0, 1);
+        float straightKey = straight.strength() * clear.probe.sample(straight.u(), straight.v());
+        float tiltedKey = tilted.strength() * clear.probe.sample(tilted.u(), tilted.v());
+        require(tiltedKey > 90 && tiltedKey - straightKey > 45, "clear glass has a strong viewing-angle highlight");
     }
 
     private static PhoneAccessoryModel handsetShell(String model, boolean unfolded, boolean cased) {
@@ -1474,7 +1845,48 @@ final class TurboMobileFeatureVerification {
         }
         pressEditor(editor, profile.equals("009") ? "Экран" : "Крышка");
         var viewport = (PhoneAccessoryPreview) declared(PhoneAccessoryEditor.class, "viewport").get(editor);
-        dragViewport(editor, viewport.screenPoint(new Vector3f()), InputConstants.MOUSE_BUTTON_RIGHT, -22, -9);
+        boolean nothing = model.equals(PhoneHandset.NOTHING);
+        if (nothing) viewport.zoom(.85);
+        dragViewport(editor, viewport.screenPoint(new Vector3f()), InputConstants.MOUSE_BUTTON_RIGHT,
+                nothing ? -6 : -22, nothing ? 4 : -9);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void verifyViewportMotion(Minecraft client, PhoneAccessoryEditor editor) throws Exception {
+        var view = (PhoneAccessoryPreview) declared(PhoneAccessoryEditor.class, "viewport").get(editor);
+        var placements = (List<PhoneAccessories.Placement>) declared(PhoneAccessoryEditor.class, "placements").get(editor);
+        var active = declared(PhoneAccessoryPreview.class, "active");
+        var full = declared(PhoneAccessoryPreview.class, "full").get(view);
+        var interactive = declared(PhoneAccessoryPreview.class, "interactive").get(view);
+        var refineAt = declared(PhoneAccessoryPreview.class, "refineAt");
+        require(interactive != full, "the live window has distinct interactive and full-resolution buffers");
+        var state = new net.minecraft.client.renderer.state.gui.GuiRenderState();
+        var graphics = new net.minecraft.client.gui.GuiGraphicsExtractor(client, state, -1, -1);
+        long[] moving = new long[15], sharp = new long[15];
+        for (int i = 0; i < moving.length + 5; i++) {
+            double dx = i % 2 == 0 ? 2 : -2;
+            view.orbit(dx, .25);
+            long start = System.nanoTime();
+            view.draw(graphics, placements, null, false);
+            long faster = System.nanoTime() - start;
+            require(active.get(view) == interactive, "rotation uses the motion resolution");
+            state.reset();
+            view.orbit(dx, .25);
+            refineAt.setLong(view, 0);
+            start = System.nanoTime();
+            view.draw(graphics, placements, null, false);
+            long slower = System.nanoTime() - start;
+            require(active.get(view) == full, "the canvas returns to the sharp raster when movement settles");
+            state.reset();
+            if (i >= 5) {
+                moving[i - 5] = faster;
+                sharp[i - 5] = slower;
+            }
+        }
+        Arrays.sort(moving);
+        Arrays.sort(sharp);
+        ClientMod.LOG.info("Handset viewport median CPU raster + upload: {} ms interactive, {} ms full",
+                moving[moving.length / 2] / 1_000_000.0, sharp[sharp.length / 2] / 1_000_000.0);
     }
 
     private void verifyAccessoryCatalog(Minecraft client, PhoneAccessoryEditor editor, PhoneAccessoryPreview viewport,
@@ -1525,12 +1937,12 @@ final class TurboMobileFeatureVerification {
         pressEditor(editor, "Все");
         require(PhoneAccessoryStore.local(accessoryProfile).isEmpty(), "new tinted foil can be removed");
         var center = viewport.screenPoint(origin);
-        require(editor.mouseScrolled(center.x, center.y, 0, 2) && viewport.zoomPercent() > 100, "wheel zooms around the pointer");
         int left = InputConstants.MOUSE_BUTTON_LEFT, right = InputConstants.MOUSE_BUTTON_RIGHT;
         int middle = InputConstants.MOUSE_BUTTON_MIDDLE;
         var rimPoints = List.of(new Vector3f(.19f, .19f, .045f), new Vector3f(-.19f, .19f, .045f),
                 new Vector3f(.19f, -.19f, .045f));
         var beforeOrbit = rimPoints.stream().map(viewport::screenPoint).toList();
+        require(editor.mouseScrolled(center.x, center.y, 0, 2) && viewport.zoomPercent() > 100, "wheel zooms around the pointer");
         dragViewport(editor, center, left, 48, 23);
         require(IntStream.range(0, rimPoints.size())
                 .anyMatch(i -> viewport.screenPoint(rimPoints.get(i)).distance(beforeOrbit.get(i)) > 2),
@@ -1539,14 +1951,15 @@ final class TurboMobileFeatureVerification {
         var beforePan = viewport.screenPoint(origin);
         dragViewport(editor, center, middle, 11, -9);
         require(viewport.screenPoint(origin).distance(beforePan) > 10, "middle-drag pans the view");
-        pressEditor(editor, "Крышка");
         pressEditor(editor, "По центру");
         require(viewport.zoomPercent() == 100 && viewport.screenPoint(origin).distance(center) < .1, "center restores framing");
+        require(IntStream.range(0,rimPoints.size()).allMatch(i->viewport.screenPoint(rimPoints.get(i)).distance(beforeOrbit.get(i))<.1),
+                "center aligns the selected cover upright after an orbit");
 
         pressEditor(editor, "Сетка");
         var positions = new float[][] {{-.145f, -.175f}, {.175f, .10f}, {-.24f, -.25f}, {-.133f, .18f}, {.12f, -.17f}};
         var choices = List.of(PhoneAccessories.Design.VINYL_MELON, PhoneAccessories.Design.FOIL_MELON,
-                PhoneAccessories.Design.CHARM_MELON_BLOCK, PhoneAccessories.Design.RESIN_MELON, PhoneAccessories.Design.GRIP_FLOWER);
+                PhoneAccessories.Design.CHARM_MELON_BLOCK, PhoneAccessories.Design.RESIN_MELON, PhoneAccessories.Design.GRIP_MELON);
         int index = 0;
         for (var accessory : choices) {
             chooseAccessory(editor, accessory);
@@ -1559,13 +1972,24 @@ final class TurboMobileFeatureVerification {
             require(saved.getLast().x() % 12 == 8 && saved.getLast().y() % 12 == 8, "snap uses a model-space grid for " + accessory);
         }
         pressEditor(editor, "В центр");
+        var collapsed=PhoneAccessoryStore.local(accessoryProfile).getLast();
         pressEditor(editor, "Раскрыть упор");
         pressEditor(editor, "Розовый");
         var socket = PhoneAccessoryStore.local(accessoryProfile).getLast();
         var caseCenter = ((PhoneAccessoryModel) modelField.get(editor)).center();
         require(Math.abs(socket.point().x - caseCenter.x) <= .0053f && Math.abs(socket.point().y - caseCenter.y) <= .0053f
+                        && socket.design()==PhoneAccessories.Design.GRIP_MELON
                         && socket.option() == 1 && socket.paint() == PhoneAccessories.Paint.PINK,
-                "popsocket centered, expanded and recolored");
+                "melon popsocket centered, expanded and recolored");
+        var closedMesh=PhoneAccessories.geometry(List.of(collapsed),0,0,new Vector3f(0,0,1),0);
+        var openMesh=PhoneAccessories.geometry(List.of(socket),0,0,new Vector3f(0,0,1),0);
+        require(openMesh.stream().mapToDouble(quad->quad.a().z).max().orElse(0)
+                        >closedMesh.stream().mapToDouble(quad->quad.a().z).max().orElse(0)+.04
+                        && openMesh.stream().anyMatch(quad->quad.color()==PhoneAccessories.Paint.PINK.color)
+                        && closedMesh.stream().filter(quad->quad.color()==0xff4b2830 && quad.normal().z>.99f).count()==7,
+                "melon popsocket has seeds, independent pigment and a moving 3D neck");
+        pressEditor(editor,"Сложить упор");
+        pressEditor(editor,"Цвет модели");
 
         var charm = PhoneAccessoryStore.local(accessoryProfile).get(2);
         var from = mouse(viewport.screenPoint(charm.point()), left);
@@ -1759,9 +2183,9 @@ final class TurboMobileFeatureVerification {
         return new MouseButtonEvent(at.x, at.y, new MouseButtonInfo(button, 0));
     }
 
-    private static void pressEditor(PhoneAccessoryEditor editor, String label) {
+    private static void pressEditor(net.minecraft.client.gui.screens.Screen editor, String label) {
         for (var child : editor.children()) {
-            if (child instanceof Button button && button.active && button.getMessage().getString().equals(label)) {
+            if (child instanceof AbstractWidget button && button.active && button.getMessage().getString().equals(label)) {
                 editor.setFocused(button);
                 require(editor.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, InputConstants.KEY_RETURN, 0)), "activated " + label);
                 return;
@@ -1858,6 +2282,8 @@ final class TurboMobileFeatureVerification {
             require(new String(head, 0, 4, StandardCharsets.US_ASCII).equals("RIFF")
                     && new String(head, 8, 4, StandardCharsets.US_ASCII).equals("AVI "), "AVI header");
         }
+        var clip=PhoneVideoFile.read(file);
+        require(clip.duration()>0 && clip.frame(0).getWidth()>0,"phone playback decodes the captured AVI");
     }
 
     private void next(Step next) {

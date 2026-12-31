@@ -9,9 +9,9 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.KeyEvent;
 
-/** Photo previews share the gallery and attachment picker. */
+/** Photos and recorded clips share the gallery and attachment picker. */
 final class PhoneGallery extends AbstractWidget {
-    record Entry(String id,Runnable press){}
+    record Entry(String id,boolean video,Runnable press){}
     private final PhoneTheme theme;
     private final PhoneScrollList.Position position;
     private final List<Entry> entries;
@@ -21,7 +21,7 @@ final class PhoneGallery extends AbstractWidget {
     private long lastFrame;
     private static final int STEP=112;
     PhoneGallery(int x,int y,int w,int h,PhoneTheme theme,PhoneScrollList.Position position,List<Entry> entries){
-        super(x,y,w,h,PhoneTheme.label("Фотографии"));this.theme=theme;this.position=position;this.entries=entries;active=!entries.isEmpty();
+        super(x,y,w,h,PhoneTheme.label("Фото и видео"));this.theme=theme;this.position=position;this.entries=entries;active=!entries.isEmpty();
     }
     private double limit(){return Math.max(0,((entries.size()+1)/2)*STEP-8-getHeight());}
     @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g,int mx,int my,float partial){
@@ -34,8 +34,12 @@ final class PhoneGallery extends AbstractWidget {
             int x=getX()+(i%2)*(cell+8),y=getY()+(i/2)*STEP-(int)Math.round(position.offset);
             if(y+STEP<=getY()||y>=getY()+getHeight())continue;
             PhoneButton.rounded(g,x,y,cell,STEP-8,12,theme.card());
-            PhonePictureView.draw(g,font,entries.get(i).id(),x+4,y+4,cell-8,80);
-            PhoneTypography.draw(g,font,PhoneTheme.label("Фото "+(i+1)),x+8,y+88,theme.text());
+            Entry entry=entries.get(i);
+            if(entry.video()){
+                PhoneButton.rounded(g,x+4,y+4,cell-8,80,8,theme.surface());
+                PhoneIcons.draw(g,"play",x+cell/2,y+44,27,theme.accentText());
+            }else PhonePictureView.draw(g,font,entry.id(),x+4,y+4,cell-8,80);
+            PhoneTypography.draw(g,font,PhoneTheme.label((entry.video()?"Видео ":"Фото ")+(i+1)),x+8,y+88,theme.text());
             if (isFocused() && i == selected) PhoneButton.focusRing(g,x,y,cell,STEP-8,0xffd5e5ff);
         }
         g.disableScissor();

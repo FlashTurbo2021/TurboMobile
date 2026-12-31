@@ -114,8 +114,14 @@ public final class PhoneAccessoryRender implements SpecialModelRenderer<PhoneAcc
                 if (holding != raised) pendulum.impulse(1.3f, holding ? 1.8f : -1.8f, holding ? -1.8f : 2.8f);
                 if (pose != posture) pendulum.impulse(.7f, -1.45f, 2.2f);
             }
-            String model = holding ? PhoneCallView.handset(player).model() : "";
-            boolean open = holding && CallHandsetVisual.unfoldedFor(player);
+            var phone = holding ? PhoneCallView.handset(player) : PhoneCallView.itemHandset(player.getMainHandItem());
+            if (!holding && (phone == null || !PhoneHandMode.foldable(phone.model()))) {
+                var offhand = PhoneCallView.itemHandset(player.getOffhandItem());
+                if (offhand != null) phone = offhand;
+            }
+            String model = phone == null ? "" : phone.model();
+            boolean open = player == Minecraft.getInstance().player
+                    ? PhoneHandMode.unfolded(model) : holding && CallHandsetVisual.unfoldedFor(player);
             if (fresh || !model.equals(handset)) {
                 hinge.reset(open);
                 hingeSpeed = 0;

@@ -53,7 +53,7 @@ abstract class HandsetItemLayerMixin extends ItemInHandLayer<AvatarRenderState, 
                     var skin = state.skin.body().texturePath();
                     if (emitter) CallHandsetVisual.submitEmitterInHand(pose, collector, light, arm, stack, motion, skin);
                     else {
-                        boolean unfolded = PhoneHandMode.openByDefault(model.model());
+                        boolean unfolded = PhoneHandMode.unfolded(model.model());
                         var accessories = PhoneAccessoryRender.handset(Minecraft.getInstance().player, model, unfolded);
                         CallHandsetVisual.submitInHand(pose, collector, light, arm, model, 0, unfolded, accessories, motion, skin);
                     }
@@ -66,9 +66,14 @@ abstract class HandsetItemLayerMixin extends ItemInHandLayer<AvatarRenderState, 
         if (arm == hand.asArm(state.mainArm) && HandsetAvatarState.holdsPhone(state)) {
             pose.pushPose();
             getParentModel().translateToHand(state, arm, pose);
-            CallHandsetVisual.submitInHand(pose, collector, light, arm, handset.vaporworks$handsetModel(),
-                    handset.vaporworks$popUp(), handset.vaporworks$unfolded(), handset.vaporworks$accessories(), motion,
-                    state.skin.body().texturePath());
+            if (handset.vaporworks$torch() && motion == null) {
+                CallHandsetVisual.submitTorchInHand(pose, collector, light, handset.vaporworks$handsetModel(),
+                        handset.vaporworks$unfolded(), handset.vaporworks$accessories());
+            } else {
+                CallHandsetVisual.submitInHand(pose, collector, light, arm, handset.vaporworks$handsetModel(),
+                        handset.vaporworks$popUp(), handset.vaporworks$unfolded(), handset.vaporworks$accessories(), motion,
+                        state.skin.body().texturePath());
+            }
             pose.popPose();
             ci.cancel();
         } else if (PhoneCallView.isPhoneItem(stack)) {

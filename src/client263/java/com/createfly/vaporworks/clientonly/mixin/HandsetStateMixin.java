@@ -15,6 +15,7 @@ abstract class HandsetStateMixin implements HandsetAvatarState {
     @Unique private InteractionHand vaporworks$drawHand;
     @Unique private float vaporworks$drawTicks;
     @Unique private PhoneTricks.AvatarMotion vaporworks$trick;
+    @Unique private boolean vaporworks$torch;
 
     @Override public PhoneTricks.AvatarMotion vaporworks$trick() { return vaporworks$trick; }
     @Override public void vaporworks$setTrick(PhoneTricks.AvatarMotion trick) { vaporworks$trick = trick; }
@@ -44,6 +45,8 @@ abstract class HandsetStateMixin implements HandsetAvatarState {
 
     @Override public InteractionHand vaporworks$handsetHand() { return vaporworks$handsetHand; }
     @Override public void vaporworks$setHandsetHand(InteractionHand hand) { vaporworks$handsetHand = hand; }
+    @Override public boolean vaporworks$torch() { return vaporworks$torch; }
+    @Override public void vaporworks$setTorch(boolean torch) { vaporworks$torch = torch; }
     @Override public PhoneHandset vaporworks$mountedHandset() { return vaporworks$mountedHandset; }
     @Override public void vaporworks$setMountedHandset(PhoneHandset handset) { vaporworks$mountedHandset = handset; }
 }

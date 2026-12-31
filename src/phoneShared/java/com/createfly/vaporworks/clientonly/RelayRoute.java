@@ -42,22 +42,27 @@ final class RelayRoute {
     record Reply(HttpResponse<String> response, boolean backup) {}
 
     Reply send(HttpClient client, String envelope) throws IOException, InterruptedException {
+        return send(client, envelope, "application/json");
+    }
+
+    Reply send(HttpClient client, String envelope, String contentType) throws IOException, InterruptedException {
         boolean preferBackup = usingBackup && System.nanoTime() - backupSince < BACKUP_DURATION;
         if (!preferBackup) usingBackup = false;
         URI first = preferBackup ? backup : primary;
         URI second = preferBackup ? primary : backup;
         HttpResponse<String> response;
         try {
-            response = send(client, first, envelope, second != null ? client.connectTimeout().orElse(TIMEOUT) : TIMEOUT);
+            response = send(client, first, envelope, contentType,
+                    second != null ? client.connectTimeout().orElse(TIMEOUT) : TIMEOUT);
         } catch (IOException error) {
             if (second == null) throw error;
-            return complete(send(client, second, envelope, TIMEOUT), !preferBackup);
+            return complete(send(client, second, envelope, contentType, TIMEOUT), !preferBackup);
         }
         if (second != null && switch (response.statusCode()) {
             case 403, 404, 408, 421, 451, 502, 503, 504, 520, 521, 522, 523, 524, 525, 526 -> true;
             default -> false;
         }) {
-            return complete(send(client, second, envelope, TIMEOUT), !preferBackup);
+            return complete(send(client, second, envelope, contentType, TIMEOUT), !preferBackup);
         }
         return complete(response, preferBackup);
     }
@@ -70,10 +75,11 @@ final class RelayRoute {
         return new Reply(response, fromBackup);
     }
 
-    private static HttpResponse<String> send(HttpClient client, URI uri, String envelope, Duration timeout)
+    private static HttpResponse<String> send(HttpClient client, URI uri, String envelope,
+                                             String contentType, Duration timeout)
             throws IOException, InterruptedException {
         var request = HttpRequest.newBuilder(uri).timeout(timeout)
-            .header("Content-Type", "application/json")
+            .header("Content-Type", contentType)
             .POST(HttpRequest.BodyPublishers.ofString(envelope)).build();
         return client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
     }

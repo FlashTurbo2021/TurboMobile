@@ -50,6 +50,8 @@ from chess_game import ChessMatch
 from color_cards import ColorCardsMatch
 from social_games import ArcadeMatch, PetMatch
 import phone_directory as phone
+import idea_threads
+import video_attachments
 
 class Relay:
     def __init__(self,path,recovery_rules=None):
@@ -69,7 +71,7 @@ class Relay:
         self.call_scenes={}
         self.recovery_rules_path=Path(recovery_rules) if recovery_rules else Path(path).parent/"recovery-rules.json"
         with self.db() as db:
-            db.executescript(SCHEMA + phone.SCHEMA)
+            db.executescript(SCHEMA + phone.SCHEMA + idea_threads.SCHEMA + video_attachments.SCHEMA)
             db.execute('BEGIN IMMEDIATE')
             columns={column['name'] for column in db.execute('PRAGMA table_info(users)')}
             if 'mod_version' not in columns:
@@ -77,6 +79,7 @@ class Relay:
             if 'ip' not in columns:
                 db.execute('ALTER TABLE users ADD COLUMN ip TEXT')
             phone.backfill_numbers(db)
+            idea_threads.backfill(db)
     def call_scene(self, db, room, account, request):
         # Scene data exists only in memory and is visible only to the reciprocal call peer.
         now=time.monotonic()
@@ -120,7 +123,7 @@ class Relay:
         except (OSError,ValueError,KeyError,TypeError):return []
     def db(self):
         db=sqlite3.connect(self.path,timeout=10);db.row_factory=sqlite3.Row;return db
-    def handle(self,envelope,ip=None):
+    def handle(self,envelope,ip=None,media=False):
         now=int(time.time());stamp=int(envelope['timestamp']);nonce=envelope['nonce'];payload=envelope['payload']
         if abs(now-stamp)>90 or not re.fullmatch(r'[a-zA-Z0-9-]{16,80}',nonce):raise ValueError('Expired request')
         raw=base64.b64decode(envelope['key'],validate=True);public=load_der_public_key(raw)
@@ -128,10 +131,14 @@ class Relay:
         public.verify(base64.b64decode(envelope['signature'],validate=True),f'{stamp}\n{nonce}\n{payload}'.encode())
         account=hashlib.sha256(raw).hexdigest()
         p=json.loads(base64.b64decode(payload,validate=True));room=room_name(p['room']);op=p.get('op','sync')
+        if media != (op in ('video_send','video_get')):
+            raise ValueError('Некорректный запрос вложения')
         with self.db() as db:
             db.execute('DELETE FROM nonces WHERE at<?',(now-180,))
             if db.execute('SELECT count(*) FROM nonces WHERE account=? AND at>?',(account,now-10)).fetchone()[0]>=40:raise ValueError('Rate limit')
             db.execute('INSERT INTO nonces VALUES(?,?,?)',(account,nonce,now))
+            if media:
+                return video_attachments.handle(db,room,account,now,p,self.validate_target)
             db.execute('DELETE FROM events WHERE at<?',(now-30,))
             nick=str(p.get('nick','Player'))[:32];uuid=str(p.get('uuid',''))[:64];dimension=str(p.get('dimension',''))[:128]
             version=p.get('modVersion')
@@ -181,6 +188,19 @@ class Relay:
                         idea_result['error']='Подожди минуту перед следующим предложением'
                     else:
                         db.execute('INSERT INTO ideas VALUES(?,?,?,?,?,?)',(room,account,request_id,nick,body.strip(),now))
+                if 'error' not in idea_result:
+                    idea_threads.ensure_topic(db,room,account,request_id)
+            elif op in ('idea_threads', 'idea_thread', 'idea_reply'):
+                try:
+                    if op == 'idea_threads':
+                        idea_result = idea_threads.list_topics(db, p.get('before'), account=account)
+                    else:
+                        topic = idea_threads.number(p.get('topic'))
+                        if op == 'idea_reply':
+                            idea_threads.reply(db, topic, p, now, account)
+                        idea_result = idea_threads.read_topic(db, topic, p.get('before'), account)
+                except idea_threads.IdeaError as error:
+                    idea_result = {'error': str(error)}
             elif op=='contact_request':
                 # UUID comes from the clicked entity. Never return the room directory.
                 matches=db.execute('SELECT account FROM users WHERE room=? AND uuid=? AND seen>? AND account!=?',(room,str(p.get('targetUuid','')),now-15,account)).fetchall()
@@ -212,13 +232,9 @@ class Relay:
                     body=str(p['body']).strip()
                     if not 0<len(body)<=2000:raise ValueError('Message must be 1..2000 characters')
                     if phone.reserved_signal(body):raise ValueError('Use phone_signal for numbered calls')
+                    if body.startswith(video_attachments.PREFIX):raise ValueError('Используй отправку видео')
                     bodies=[body]
-                if target.startswith('g:'):
-                    if not db.execute('SELECT 1 FROM members m JOIN groups_ g ON g.id=m.group_id WHERE g.id=? AND g.room=? AND m.account=?',(target,room,account)).fetchone():raise ValueError('Not a group member')
-                    channel=db.execute('SELECT g.owner,c.channel FROM groups_ g LEFT JOIN channel_settings c ON c.group_id=g.id WHERE g.id=?',(target,)).fetchone()
-                    if channel['channel'] and channel['owner']!=account and not db.execute('SELECT 1 FROM channel_admins WHERE group_id=? AND account=?',(target,account)).fetchone():raise ValueError('Only channel owner or admins can post')
-                elif not db.execute('SELECT 1 FROM users WHERE room=? AND account=?',(room,target)).fetchone():raise ValueError('Recipient is not in this server namespace')
-                if not target.startswith('g:') and target!=account and not db.execute('SELECT 1 FROM contacts WHERE room=? AND account=? AND peer=?',(room,account,target)).fetchone():raise ValueError('Сначала обменяйтесь контактами')
+                self.validate_target(db,room,account,target)
                 if op=='attachment':
                     for body in dict.fromkeys(bodies):
                         db.execute("""INSERT INTO messages(room,sender,target,body,at) SELECT ?,?,?,?,?
@@ -286,7 +302,21 @@ class Relay:
             game_contact=op in self.board_games and p.get('action')=='invite' and isinstance(game_target,str) and db.execute(
                 'SELECT 1 FROM contacts WHERE room=? AND account=? AND peer=?',(room,account,game_target)).fetchone()
             board_games={name: game.handle(room,account,p,bool(game_contact)) for name,game in self.board_games.items()}
-            return dict(idea=idea_result,phoneDirectory=phone_result,callScene=self.call_scene(db,room,account,p.get("callScene")),attachmentProtocol=1,durak=self.durak.handle(room,account,nick,p),account=account,room=room,contactRequests=requests,contactProtocol=1,users=users,groups=groups,messages=messages,events=events,cursor=cursor,eventCursor=event_cursor,recoveryRules=self.recovery_rules(room),**board_games)
+            return dict(idea=idea_result,phoneDirectory=phone_result,callScene=self.call_scene(db,room,account,p.get("callScene")),attachmentProtocol=1,videoProtocol=1,durak=self.durak.handle(room,account,nick,p),account=account,room=room,contactRequests=requests,contactProtocol=1,users=users,groups=groups,messages=messages,events=events,cursor=cursor,eventCursor=event_cursor,recoveryRules=self.recovery_rules(room),**board_games)
+
+    @staticmethod
+    def validate_target(db,room,account,target):
+        if not isinstance(target,str):
+            raise ValueError('Некорректный получатель')
+        if target.startswith('g:'):
+            group=db.execute("""SELECT g.owner,c.channel FROM groups_ g
+                LEFT JOIN channel_settings c ON c.group_id=g.id JOIN members m ON m.group_id=g.id
+                WHERE g.id=? AND g.room=? AND m.account=?""",(target,room,account)).fetchone()
+            if not group:raise ValueError('Not a group member')
+            if group['channel'] and group['owner']!=account and not db.execute('SELECT 1 FROM channel_admins WHERE group_id=? AND account=?',(target,account)).fetchone():raise ValueError('Only channel owner or admins can post')
+            return
+        if not db.execute('SELECT 1 FROM users WHERE room=? AND account=?',(room,target)).fetchone():raise ValueError('Recipient is not in this server namespace')
+        if target!=account and not db.execute('SELECT 1 FROM contacts WHERE room=? AND account=? AND peer=?',(room,account,target)).fetchone():raise ValueError('Сначала обменяйтесь контактами')
 class Handler(BaseHTTPRequestHandler):
     def admin_request(self):
         try:self.server.admin.handle(self)
@@ -306,8 +336,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path!='/api':self.send_error(404);return
         try:
             size=int(self.headers.get('Content-Length','0'))
-            if not 0<size<=65536:raise ValueError('Invalid body size')
-            data=self.server.relay.handle(json.loads(self.rfile.read(size)),self.relay_ip())
+            media=self.headers.get_content_type()==video_attachments.CONTENT_TYPE
+            if not 0<size<=(video_attachments.MAX_ENVELOPE if media else 65536):raise ValueError('Invalid body size')
+            data=self.server.relay.handle(json.loads(self.rfile.read(size)),self.relay_ip(),media)
             encoded=json.dumps(data,ensure_ascii=False).encode();self.send_response(200)
         except Exception as e:
             encoded=json.dumps({'error':str(e) if isinstance(e,(ValueError,KeyError)) else 'Authentication or request failed'}).encode();self.send_response(400)

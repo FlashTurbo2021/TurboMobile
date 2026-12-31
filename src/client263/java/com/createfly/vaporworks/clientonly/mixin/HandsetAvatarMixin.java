@@ -22,11 +22,15 @@ abstract class HandsetAvatarMixin {
     @Inject(method = "extractRenderState(Lnet/minecraft/world/entity/Avatar;Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;F)V", at = @At("RETURN"))
     private void vaporworks$markHandset(Avatar avatar, AvatarRenderState state, float delta, CallbackInfo ci) {
         var phone = (HandsetAvatarState) state;
-        var player = avatar instanceof Player p && PhoneCallView.holdingHandset(p) ? p : null;
-        phone.vaporworks$setHandsetHand(player == null ? null : PhoneCallView.handsetHand(player));
-        if (player != null) {
-            var model = PhoneCallView.handset(player);
-            boolean unfolded = CallHandsetVisual.unfoldedFor(player);
+        var player = avatar instanceof Player p ? p : null;
+        var torch = player == null ? null : PhoneWallMount.torchHand(player);
+        var hand = torch != null ? torch : player != null && PhoneCallView.holdingHandset(player)
+                ? PhoneCallView.handsetHand(player) : null;
+        phone.vaporworks$setTorch(torch != null);
+        phone.vaporworks$setHandsetHand(hand);
+        if (hand != null) {
+            var model = torch == null ? PhoneCallView.handset(player) : PhoneWallMount.torchHandset(player, hand);
+            boolean unfolded = CallHandsetVisual.unfoldedFor(player, model);
             phone.vaporworks$setHandsetModel(model, CallHandsetVisual.extensionFor(player), unfolded,
                     PhoneAccessoryRender.handset(player, model, unfolded));
         }

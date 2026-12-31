@@ -11,6 +11,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+import java.util.regex.Pattern;
 
 /** Signed HTTP relay protocol. No custom payload is ever sent to the Minecraft server. */
 public final class RelayClient {
@@ -20,10 +22,24 @@ public final class RelayClient {
     private static final String MOD_VERSION=FabricLoader.getInstance().getModContainer("vaporworks")
         .orElseThrow().getMetadata().getVersion().getFriendlyString();
     private static final Gson GSON=new GsonBuilder().setPrettyPrinting().create();
+    public static final int VIDEO_LIMIT=480_000;
+    private static final String VIDEO_CONTENT_TYPE="application/vnd.turbomobile.video+json";
+    private static final Pattern VIDEO_MESSAGE=Pattern.compile("\\[vw-video:1\\]([a-f0-9]{32}):([1-9][0-9]?)");
     private static final ExecutorService IO=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"TurboMobile relay");t.setDaemon(true);return t;});
+    private static final ExecutorService VIDEO_IO=Executors.newSingleThreadExecutor(r->{
+        Thread t=new Thread(r,"TurboMobile video transfer");t.setDaemon(true);return t;
+    });
     private static final HttpClient HTTP=HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NEVER).build();
     private static final AtomicBoolean BUSY=new AtomicBoolean();
-    private record Pending(String room,JsonObject data){}
+    private static final class Receipt {
+        final long expires=System.nanoTime()+30_000_000_000L;
+        final Consumer<String> result;
+        int remaining;
+        Receipt(Consumer<String> result,int remaining){this.result=result;this.remaining=remaining;}
+    }
+    private record Pending(String room,JsonObject data,Receipt receipt){
+        Pending(String room,JsonObject data){this(room,data,null);}
+    }
     private static final LinkedBlockingDeque<Pending> OUT=new LinkedBlockingDeque<>(64);
     private static volatile Identity identity;
     private static String identityPlayer="";
@@ -77,7 +93,7 @@ public final class RelayClient {
         Path owner=DIR.resolve("identity-owner.txt");
         try{Files.writeString(owner,uuid,StandardOpenOption.CREATE_NEW);}catch(FileAlreadyExistsException ignored){}
         identity=new Identity(Files.readString(owner).strip().equals(uuid)?DIR:DIR.resolve("accounts").resolve(uuid));
-        identityPlayer=uuid;account=identity.account();generation++;view=new JsonObject();history=new JsonArray();OUT.clear();nextPoll=0;
+        identityPlayer=uuid;account=identity.account();generation++;view=new JsonObject();history=new JsonArray();clearPending();nextPoll=0;
     }
     public static String normalizeRoom(String address){
         String v=address.strip().toLowerCase(Locale.ROOT);if(v.endsWith(":25565"))v=v.substring(0,v.length()-6);if(v.endsWith("."))v=v.substring(0,v.length()-1);return v;
@@ -113,7 +129,7 @@ public final class RelayClient {
                 Files.move(temp,DIR.resolve(Distribution.CURSEFORGE?"relay-curseforge.properties":"relay.properties"),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);
             }finally{Files.deleteIfExists(temp);}
             if(!value.equals(connection.primary())){
-                generation++;view=new JsonObject();history=new JsonArray();OUT.clear();
+                generation++;view=new JsonObject();history=new JsonArray();clearPending();
             }
             connection=updated;
             endpoint=value;
@@ -127,7 +143,7 @@ public final class RelayClient {
     public static void tick(Minecraft mc){
         try{if(mc.player!=null)bindIdentity(mc.player.getUUID().toString());}catch(Exception e){status="Ошибка ключа: "+e.getMessage();return;}
         String current=mc.player==null?"":mc.getCurrentServer()==null?"singleplayer:"+worldKey(mc):normalizeRoom(mc.getCurrentServer().ip);
-        if(!current.equals(room)){room=current;generation++;view=new JsonObject();history=new JsonArray();OUT.clear();nextPoll=0;if(current.isEmpty())status="Не подключено к миру";}
+        if(!current.equals(room)){room=current;generation++;view=new JsonObject();history=new JsonArray();clearPending();nextPoll=0;if(current.isEmpty())status="Не подключено к миру";}
         final Connection currentConnection=connection;
         if(room.isEmpty()||currentConnection.primary().isEmpty()||identity==null)return;
         long now=System.currentTimeMillis();if(now<nextPoll||!BUSY.compareAndSet(false,true))return;
@@ -166,9 +182,7 @@ public final class RelayClient {
                 }else data.remove("callScene");
                 data.addProperty("phoneReady",phoneReady);
                 if(!phoneCall.isEmpty())data.addProperty("phoneCall",phoneCall);
-                String payload=Base64.getEncoder().encodeToString(GSON.toJson(data).getBytes(StandardCharsets.UTF_8));long timestamp=System.currentTimeMillis()/1000;String nonce=UUID.randomUUID().toString();
-                JsonObject envelope=new JsonObject();envelope.addProperty("key",signing.publicKey());envelope.addProperty("timestamp",timestamp);envelope.addProperty("nonce",nonce);envelope.addProperty("payload",payload);envelope.addProperty("signature",signing.sign(timestamp+"\n"+nonce+"\n"+payload));
-                var reply=currentConnection.route().send(HTTP,GSON.toJson(envelope));
+                var reply=currentConnection.route().send(HTTP,signedEnvelope(signing,data));
                 var response=reply.response();
                 if(response.body().length()>2_000_000)throw new IOException("Ответ сервиса слишком большой");
                 JsonObject result=JsonParser.parseString(response.body()).getAsJsonObject();
@@ -207,9 +221,19 @@ public final class RelayClient {
                     com.createfly.vaporworks.client.PhoneClient.received(result.getAsJsonArray("messages"));
                     for(var e:result.getAsJsonArray("events"))applyPresence(e.getAsJsonObject());
                 });
-            }catch(Exception e){if(gen==generation){recoveryGeneration=-1;if(retryable&&attempted!=null&&(attempted.data.has("parts")||(attempted.data.has("body")&&retryableMessage(attempted.data.get("body").getAsString()))))OUT.offerFirst(attempted);status="Нет связи: "+e.getMessage();phoneOperationFailed(mc,gen,attempted,status);if(attempted!=null){var failed=attempted.data;String failure=status;
+                completeReceipt(queued,null);
+            }catch(Exception e){if(gen==generation){recoveryGeneration=-1;
+                boolean retry=retryable&&attempted!=null
+                        &&(attempted.receipt==null||System.nanoTime()<attempted.receipt.expires)
+                        &&(attempted.data.has("parts")||(attempted.data.has("body")&&retryableMessage(attempted.data.get("body").getAsString())))
+                        &&OUT.offerFirst(attempted);
+                if(!retry)completeReceipt(attempted,e.getMessage()==null?"Ошибка отправки":e.getMessage());
+                status="Нет связи: "+e.getMessage();phoneOperationFailed(mc,gen,attempted,status);if(attempted!=null){var failed=attempted.data;String failure=status;
                     mc.execute(()->{if(gen==generation)PhoneIdeas.complete(failed,null,failure);});}if(attempted!=null&&attempted.data.has("op")&&attempted.data.get("op").getAsString().startsWith("contact_")){String error=e.getMessage();mc.execute(()->{if(gen==generation&&mc.player!=null)mc.gui.hud.setOverlayMessage(net.minecraft.network.chat.Component.literal("Контакты: "+error),false);});}nextPoll=System.currentTimeMillis()+4000;}}
-            finally{BUSY.set(false);}
+            finally{
+                if(gen!=generation)completeReceipt(queued,"Соединение изменилось");
+                BUSY.set(false);
+            }
         });
     }
 
@@ -282,18 +306,108 @@ public final class RelayClient {
         return false;
     }
     public static synchronized boolean photo(String target,List<String> parts){
-        if(endpoint.isEmpty()||room.isEmpty()){status="Настрой сервис и подключись к серверу";return false;}
+        return photo(target,parts,null);
+    }
+    public static synchronized boolean photo(String target,List<String> parts,Consumer<String> result){
+        if(!readyForAttachments()||parts.isEmpty())return false;
         var pending=new ArrayList<Pending>();
-        if(view.has("attachmentProtocol")&&view.get("attachmentProtocol").getAsInt()>=1){
-            for(int i=0;i<parts.size();i+=20){
-                JsonObject request=new JsonObject();request.addProperty("op","attachment");request.addProperty("target",target);
-                request.add("parts",GSON.toJsonTree(parts.subList(i,Math.min(i+20,parts.size()))));pending.add(new Pending(room,request));
-            }
-        }else{
-            for(String part:parts){JsonObject request=new JsonObject();request.addProperty("op","message");request.addProperty("target",target);request.addProperty("body",part);pending.add(new Pending(room,request));}
+        boolean batch=protocol("attachmentProtocol");
+        int step=batch?20:1;
+        Receipt receipt=result==null?null:new Receipt(result,(parts.size()+step-1)/step);
+        for(int i=0;i<parts.size();i+=step){
+            JsonObject request=new JsonObject();request.addProperty("op",batch?"attachment":"message");
+            request.addProperty("target",target);
+            if(batch)request.add("parts",GSON.toJsonTree(parts.subList(i,Math.min(i+step,parts.size()))));
+            else request.addProperty("body",parts.get(i));
+            pending.add(new Pending(room,request,receipt));
         }
         if(OUT.remainingCapacity()<pending.size()){status="Дождись отправки предыдущих сообщений";return false;}
         OUT.addAll(pending);return true;
+    }
+    private static void completeReceipt(Pending pending,String failure){
+        if(pending==null||pending.receipt==null)return;
+        Receipt receipt=pending.receipt;
+        if(failure!=null)OUT.removeIf(other->other.receipt==receipt);
+        finishReceipt(receipt,failure);
+    }
+    private static void finishReceipt(Receipt receipt,String failure){
+        Minecraft.getInstance().execute(()->{
+            if(receipt.remaining<=0)return;
+            if(failure==null&&--receipt.remaining>0)return;
+            receipt.remaining=0;
+            receipt.result.accept(failure);
+        });
+    }
+    private static void clearPending(){
+        var discarded=new ArrayList<Pending>();
+        OUT.drainTo(discarded);
+        for(Pending pending:discarded)if(pending.receipt!=null)finishReceipt(pending.receipt,"Соединение изменилось");
+    }
+    public static boolean readyForAttachments(){
+        if(endpoint.isEmpty()||room.isEmpty()||identity==null){
+            status="Настрой сервис MAX и подключись к миру";return false;
+        }
+        JsonObject snapshot=view;
+        if(snapshot.has("room")&&room.equals(snapshot.get("room").getAsString()))return true;
+        if(status.startsWith("Подключено")||status.equals("Сервис не настроен"))status="MAX подключается…";
+        return false;
+    }
+    public record VideoMessage(String id,int seconds){}
+    public static VideoMessage videoMessage(String body){
+        var match=VIDEO_MESSAGE.matcher(body);
+        if(!match.matches())return null;
+        int seconds=Integer.parseInt(match.group(2));
+        return seconds<=60?new VideoMessage(match.group(1),seconds):null;
+    }
+    public static boolean supportsVideo(){return readyForAttachments()&&protocol("videoProtocol");}
+    private static boolean protocol(String name){
+        JsonObject snapshot=view;
+        return snapshot.has(name)&&snapshot.get(name).getAsInt()>=1;
+    }
+    public static CompletableFuture<Void> sendVideo(String target,String id,byte[] bytes){
+        if(bytes.length>VIDEO_LIMIT)return CompletableFuture.failedFuture(new IOException("Видео слишком большое"));
+        JsonObject data=new JsonObject();data.addProperty("op","video_send");data.addProperty("target",target);
+        data.addProperty("id",id);data.addProperty("video",Base64.getEncoder().encodeToString(bytes));
+        return exchangeVideo(data).thenAccept(reply->{});
+    }
+    public static CompletableFuture<byte[]> getVideo(String sender,String id){
+        JsonObject data=new JsonObject();data.addProperty("op","video_get");
+        data.addProperty("id",id);data.addProperty("sender",sender);
+        return exchangeVideo(data).thenApply(result->Base64.getDecoder().decode(result.get("video").getAsString()));
+    }
+    private static CompletableFuture<JsonObject> exchangeVideo(JsonObject data){
+        if(!supportsVideo())return CompletableFuture.failedFuture(new IOException("Сервис MAX ещё не поддерживает видео"));
+        final long gen=generation;
+        final Identity signing=identity;
+        final Connection current=connection;
+        data.addProperty("room",room);
+        return CompletableFuture.supplyAsync(()->{
+            try{
+                if(gen!=generation)throw new IOException("Соединение изменилось");
+                var route=connection(current.primary,current.customBackup).route();
+                var response=route.send(HTTP,signedEnvelope(signing,data),VIDEO_CONTENT_TYPE).response();
+                if(gen!=generation)throw new IOException("Соединение изменилось");
+                if(response.body().length()>700_000)throw new IOException("Ответ сервиса слишком большой");
+                var result=JsonParser.parseString(response.body()).getAsJsonObject();
+                if(response.statusCode()!=200)throw new IOException(result.has("error")
+                        ?result.get("error").getAsString():"Видео недоступно");
+                return result;
+            }catch(InterruptedException error){
+                Thread.currentThread().interrupt();throw new CompletionException(error);
+            }catch(Exception error){throw new CompletionException(error);}
+        },VIDEO_IO);
+    }
+    private static String signedEnvelope(Identity signing,JsonObject data)throws Exception {
+        String payload=Base64.getEncoder().encodeToString(GSON.toJson(data).getBytes(StandardCharsets.UTF_8));
+        long timestamp=System.currentTimeMillis()/1000;
+        String nonce=UUID.randomUUID().toString();
+        JsonObject envelope=new JsonObject();
+        envelope.addProperty("key",signing.publicKey());
+        envelope.addProperty("timestamp",timestamp);
+        envelope.addProperty("nonce",nonce);
+        envelope.addProperty("payload",payload);
+        envelope.addProperty("signature",signing.sign(timestamp+"\n"+nonce+"\n"+payload));
+        return GSON.toJson(envelope);
     }
     public static boolean message(String target,String text){
         JsonObject p=new JsonObject();p.addProperty("op","message");p.addProperty("target",target);p.addProperty("body",text);
@@ -306,6 +420,6 @@ public final class RelayClient {
     public static void group(String name,List<String> members){JsonObject p=new JsonObject();p.addProperty("op","group");p.addProperty("name",name);p.add("members",GSON.toJsonTree(members));send(p);}
     public static JsonArray messages(){return history;}
     public static JsonArray list(String name){var v=view;return v.has(name)?v.getAsJsonArray(name):new JsonArray();}
-    public static void close(){IO.shutdownNow();HTTP.close();}
+    public static void close(){IO.shutdownNow();VIDEO_IO.shutdownNow();HTTP.close();}
     private RelayClient(){}
 }

@@ -1,4 +1,4 @@
-import base64,hashlib,json,secrets,tempfile,time,unittest
+import base64,hashlib,json,secrets,struct,tempfile,time,unittest
 from pathlib import Path
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding,PublicFormat
@@ -10,10 +10,10 @@ class ContactTests(unittest.TestCase):
   self.ids={n:hashlib.sha256(k.public_key().public_bytes(Encoding.DER,PublicFormat.SubjectPublicKeyInfo)).hexdigest() for n,k in self.keys.items()}
   for n in self.keys:self.req(n)
  def tearDown(self):self.temp.cleanup()
- def req(self,n,op='sync',room='server.example',**kw):
+ def req(self,n,op='sync',room='server.example',*,media=False,**kw):
   key=self.keys[n];stamp=int(time.time());nonce=secrets.token_hex(12)
   p=base64.b64encode(json.dumps(dict(room=room,op=op,nick=n,uuid='uuid-'+n,**kw)).encode()).decode()
-  return self.relay.handle(dict(timestamp=stamp,nonce=nonce,payload=p,key=base64.b64encode(key.public_key().public_bytes(Encoding.DER,PublicFormat.SubjectPublicKeyInfo)).decode(),signature=base64.b64encode(key.sign(f'{stamp}\n{nonce}\n{p}'.encode())).decode()))
+  return self.relay.handle(dict(timestamp=stamp,nonce=nonce,payload=p,key=base64.b64encode(key.public_key().public_bytes(Encoding.DER,PublicFormat.SubjectPublicKeyInfo)).decode(),signature=base64.b64encode(key.sign(f'{stamp}\n{nonce}\n{p}'.encode())).decode()),media=media)
  def invite(self):return self.req('a','contact_request',targetUuid='uuid-b')
  def accept(self):return self.req('b','contact_accept',target=self.ids['a'])
  def test_mutual_persistence_and_privacy(self):
@@ -202,6 +202,36 @@ class ContactTests(unittest.TestCase):
   self.assertEqual(first['board'],[100,75,90,1])
   self.assertEqual(self.req('b')['petroom']['match']['board'],first['board'])
   self.assertIn('error',self.req('b','petroom',action='care',id=match['id'],cell=1,revision=first['revision'])['petroom'])
+
+ def test_video_delivery_and_access(self):
+  from video_attachments import PREFIX,RETENTION
+  def chunk(tag,body):
+   return tag+struct.pack('<I',len(body))+body+(b'\0' if len(body)%2 else b'')
+  # Synthetic JPEG markers suffice for the relay's structural check.
+  # The two-client game fixture covers decoding its own real camera footage.
+  header=chunk(b'avih',struct.pack('<14I',100_000,0,0,16,2,0,1,4096,96,72,0,0,0,0))
+  frames=chunk(b'00dc',b'\xff\xd8example\xff\xd9')*2
+  clip=chunk(b'RIFF',b'AVI '+chunk(b'LIST',b'hdrl'+header)+chunk(b'LIST',b'movi'+frames))
+  encoded=base64.b64encode(clip).decode()
+  video_id='a'*32
+  post=dict(target=self.ids['b'],id=video_id,video=encoded)
+  fetch=dict(sender=self.ids['a'],id=video_id,media=True)
+  with self.assertRaises(ValueError):self.req('a','video_send',media=True,**post)
+  self.invite();self.accept()
+  with self.assertRaises(ValueError):self.req('a','video_send',**post)
+  with self.assertRaises(ValueError):
+   self.req('a','video_send',media=True,**dict(post,video=base64.b64encode(clip[:-4]).decode()))
+  self.assertEqual(self.req('a','video_send',media=True,**post),{'video':video_id})
+  self.assertEqual(self.req('a','video_send',media=True,**post),{'video':video_id})
+  self.assertEqual([m['body'] for m in self.req('b')['messages']],[PREFIX+video_id+':1'])
+  self.assertEqual(self.req('b','video_get',**fetch),{'video':encoded})
+  self.assertEqual(self.req('a','video_get',**fetch),{'video':encoded})
+  with self.assertRaises(ValueError):self.req('c','video_get',**fetch)
+  with self.assertRaises(ValueError):self.req('b','video_get',room='other.example',**fetch)
+  with self.assertRaises(ValueError):self.req('a','message',target=self.ids['b'],body=PREFIX+video_id+':1')
+  with self.relay.db() as db:
+   db.execute('UPDATE video_attachments SET at=?',(int(time.time())-RETENTION-1,))
+  with self.assertRaises(ValueError):self.req('b','video_get',**fetch)
 
  def test_idea_receipt_and_private_storage(self):
   request_id='eed86082-dd72-4150-8d16-0d9628bba010'

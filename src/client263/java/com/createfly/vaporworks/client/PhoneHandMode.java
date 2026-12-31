@@ -15,6 +15,7 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 
 /** Launcher navigation for a raised phone, optionally bound to a held item. */
@@ -34,9 +35,9 @@ public final class PhoneHandMode {
     }
 
     private static KeyMapping bind, hingeBind;
+    private static final HashMap<String, Boolean> HINGES = new HashMap<>();
     private static Object level;
     private static boolean raised, waitUseRelease;
-    private static Boolean hingeOverride;
     private static HeldPhone heldPhone;
     private static int selection, page;
     private static PhoneScreen launcher;
@@ -57,7 +58,7 @@ public final class PhoneHandMode {
         if (mc.level != level || mc.player == null || !mc.player.isAlive() || mc.player.isSpectator()) {
             level = mc.level;
             lower();
-            hingeOverride = null;
+            HINGES.clear();
         }
         if (heldPhone != null && !heldPhone.stillHeld(mc)) lower();
         if (raised && !calling()) {
@@ -82,9 +83,16 @@ public final class PhoneHandMode {
             refreshLauncher();
         }
         while (hingeBind.consumeClick()) {
-            if (mc.gui.screen() != null || (!raised && !calling())) continue;
-            String model = PhoneCallView.handset(mc.player).model();
-            if (foldable(model)) unfolded(!unfolded());
+            if (mc.gui.screen() != null || mc.player == null || !mc.player.isAlive() || mc.player.isSpectator()
+                    || PhoneWallMount.mounted()) continue;
+            if (raised || calling()) {
+                toggleHinge(PhoneCallView.handset(mc.player).model());
+            } else {
+                for (var hand : InteractionHand.values()) {
+                    var phone = PhoneCallView.itemHandset(mc.player.getItemInHand(hand));
+                    if (phone != null && toggleHinge(phone.model())) break;
+                }
+            }
         }
     }
 
@@ -99,14 +107,13 @@ public final class PhoneHandMode {
             mc.gui.hud.setOverlayMessage(Component.literal("Телефон на стене · Y снять"), false);
             return true;
         }
+        if (heldPhone != null && heldPhone.stillHeld(mc) && !player.isShiftKeyDown()) return true;
         if (player.isShiftKeyDown() || calling() || !PhoneCallView.visibleHands(mc)) {
-            PhoneClient.openPreferred();
+            if (calling()) PhoneClient.openCall();
+            else PhoneClient.openPreferred();
             return true;
         }
-        if (heldPhone != null && heldPhone.stillHeld(mc)) {
-            launcherKey(0, true);
-            return true;
-        }
+        if (raised) return true;
         int slot = hand == InteractionHand.MAIN_HAND ? player.getInventory().getSelectedSlot() : Inventory.SLOT_OFFHAND;
         heldPhone = new HeldPhone(player, hand, slot, stack.copy());
         raised = true;
@@ -119,7 +126,6 @@ public final class PhoneHandMode {
         String device = PhoneClient.device();
         if (!launcherDevice.equals(device)) {
             clearUnlock();
-            hingeOverride = null;
             page = 0;
             selection = 0;
             launcherDevice = device;
@@ -149,11 +155,19 @@ public final class PhoneHandMode {
         return heldPhone != null ? heldPhone.hand() : InteractionHand.OFF_HAND;
     }
     public static boolean unfolded() {
-        return hingeOverride != null ? hingeOverride : openByDefault(PhoneCallView.handset(Minecraft.getInstance().player).model());
+        return unfolded(PhoneCallView.handset(Minecraft.getInstance().player).model());
     }
 
     public static boolean openByDefault(String model) { return PhoneFold.of(model) == PhoneFold.FLIP; }
-    public static void unfolded(boolean value) { hingeOverride = value; }
+    public static boolean unfolded(String model) { return HINGES.getOrDefault(model, openByDefault(model)); }
+    public static void unfolded(boolean value) {
+        HINGES.put(PhoneCallView.handset(Minecraft.getInstance().player).model(), value);
+    }
+    private static boolean toggleHinge(String model) {
+        if (!foldable(model)) return false;
+        HINGES.put(model, !unfolded(model));
+        return true;
+    }
     public static boolean foldable(String model) { return PhoneFold.of(model) != null; }
     static PhoneScreen launcher() { return launcher; }
     public static int page() { return page; }

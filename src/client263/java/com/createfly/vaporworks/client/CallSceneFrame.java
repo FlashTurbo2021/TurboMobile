@@ -66,11 +66,14 @@ record CallSceneFrame(CallScene.Lens lens, Vector4f sky, List<Cell> blocks,
     }
 
     static CallSceneFrame collect(Minecraft mc, BlockPos streamOrigin, long streamId) {
+        return collect(mc, streamOrigin, streamId, CallWorldCamera.selfieLens(mc.level, mc.player, 1));
+    }
+
+    static CallSceneFrame collect(Minecraft mc, BlockPos streamOrigin, long streamId, CallScene.Lens actual) {
         var player = mc.player;
         var level = mc.level;
         var origin = player.blockPosition();
         Vec3 offset = Vec3.atLowerCornerOf(origin);
-        var actual = CallWorldCamera.selfieLens(level, player, 1);
         var lens = lens(actual.position().subtract(offset), actual.orientation());
         var color = level.environmentAttributes().getValue(EnvironmentAttributes.SKY_COLOR, actual.position());
         var weather = new WeatherRenderState();

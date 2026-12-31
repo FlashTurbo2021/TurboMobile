@@ -26,7 +26,9 @@ public final class PhoneHandDisplay {
     private static final Matrix4f inverseFace = new Matrix4f();
     private static float left, right, bottom, top, depth;
     private static boolean positioned;
-    private static long nextFrame;
+    private static long nextLauncherFrame;
+    private static int launcherPage, launcherFocus;
+    private static boolean launcherLocked;
     private static PhoneScreen frameOwner;
 
     private PhoneHandDisplay() {}
@@ -83,9 +85,18 @@ public final class PhoneHandDisplay {
             height = Math.round(width / aspect);
         }
         if (width <= 0 || height <= 0) return;
-        long now = System.nanoTime();
-        if (!snapshot && frameOwner == phone && target != null && target.width == width && target.height == height && now < nextFrame) return;
-        nextFrame = now + 33_333_333;
+        if (!app && !snapshot) {
+            long now = System.nanoTime();
+            int page = PhoneHandMode.page(), focus = PhoneHandMode.focus();
+            boolean locked = PhoneHandMode.locked();
+            if (frameOwner == phone && target != null && target.width == width && target.height == height
+                    && page == launcherPage && focus == launcherFocus && locked == launcherLocked
+                    && now < nextLauncherFrame) return;
+            launcherPage = page;
+            launcherFocus = focus;
+            launcherLocked = locked;
+            nextLauncherFrame = now + 100_000_000;
+        }
         if (renderer == null) {
             renderer = new GuiRenderer(GUI, mc.gameRenderer.featureRenderDispatcher(), List.of(
                     new GuiEntityRenderer(mc.getEntityRenderDispatcher()), new GuiSkinRenderer()));
@@ -152,6 +163,7 @@ public final class PhoneHandDisplay {
         float ny = (float) (1 - y * 2 / window.getGuiScaledHeight());
         var near = inverseFace.transformProject(new Vector3f(nx, ny, .75f));
         var ray = inverseFace.transformProject(new Vector3f(nx, ny, .25f)).sub(near);
+        if (Math.abs(ray.z) < 1e-6f) return new Vector3f(-1, -1, 0);
         near.fma((depth - near.z) / ray.z, ray);
         return new Vector3f((near.x - left) / (right - left), (top - near.y) / (top - bottom), 0);
     }

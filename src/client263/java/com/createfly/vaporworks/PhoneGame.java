@@ -6,7 +6,7 @@ import java.util.*;
 public final class PhoneGame {
     public enum Kind { BLOCK, TETRIS, SNAKE, MINES, MERGE, SUDOKU, DINO, BIRD, ORB_BURST, COURIER }
     public static final String[] IDS={"blockblast","tetris","snake","mines","2048","sudoku","dino","bird","bubbles","courier"};
-    public static final String[] TITLES={"Блоки","Тетрис","Змейка","Сапёр","2048","Судоку","Динозаврик","Полёт стрижа","Шаровой залп","Неоновый курьер"};
+    public static final String[] TITLES={"Блоки","Тетрис","Змейка","Сапёр","2048","Судоку","Динозаврик","Floppy Bird","Bubble Pop","City Runner"};
     public final Kind kind;
     public final PhoneDino dino;
     public final PhoneCourier courier;

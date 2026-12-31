@@ -53,8 +53,8 @@ final class PhoneAccessoryEditor extends Screen {
     }
 
     private final PhoneScreen parent;
-    private final PhoneHandset handset;
-    private final String deviceName;
+    private PhoneHandset handset;
+    private String deviceName;
     private final PhoneAccessoryPreview viewport = new PhoneAccessoryPreview();
     private final List<PhoneAccessories.Placement> placements = new ArrayList<>();
     private final Map<String, PhoneAccessoryModel> models = new HashMap<>();
@@ -72,7 +72,7 @@ final class PhoneAccessoryEditor extends Screen {
     private int selected = -1;
     private int dragButton = -1;
     private double pressX, pressY;
-    private int railX, canvasWidth, bottom, inspectorY, paletteY, catalogTop, row, swatchesPerRow, zoomReadout;
+    private int railX, canvasWidth, bottom, inspectorY, paletteY, catalogTop, row, swatchesPerRow, zoomReadout, headerWidth;
     private String profile, status = "";
 
     private PhoneAccessoryEditor(PhoneScreen parent, PhoneHandset handset, String deviceName, boolean unfolded) {
@@ -88,14 +88,24 @@ final class PhoneAccessoryEditor extends Screen {
     static void open(PhoneScreen parent) {
         var client = Minecraft.getInstance();
         var phone = PhoneHandMode.findPhone(client);
-        if (!PhoneHandMode.smartphone(phone)) {
-            parent.feedback("Нужен смартфон в инвентаре");
-            return;
-        }
         var handset = PhoneHandset.from(phone, true);
-        boolean unfolded = PhoneCallView.localHolding(client) ? PhoneHandMode.unfolded()
-                : PhoneHandMode.openByDefault(handset.model());
-        client.gui.setScreen(new PhoneAccessoryEditor(parent, handset, ClientMod.device(phone).model().label(), unfolded));
+        var editor = new PhoneAccessoryEditor(parent, handset, PhoneModelGallery.label(handset.model()),
+                PhoneHandMode.unfolded(handset.model()));
+        client.gui.setScreen(PhoneHandMode.smartphone(phone) ? editor : new PhoneModelGallery(editor));
+    }
+
+    PhoneHandset handset() { return handset; }
+
+    void chooseHandset(PhoneModelGallery.Entry entry) {
+        if (handset.equals(entry.handset())) return;
+        handset = entry.handset();
+        deviceName = entry.label();
+        unfolded = entry.unfolded();
+        models.clear();
+        viewport.foldState(PhoneHandMode.openByDefault(handset.model()), unfolded);
+        viewport.centerView();
+        viewport.side(false);
+        load();
     }
 
     @Override
@@ -109,6 +119,13 @@ final class PhoneAccessoryEditor extends Screen {
         int viewTop = TOP + 25;
         viewport.bounds(MARGIN + 1, viewTop, canvasWidth - 2, bottom - viewTop - 26);
         int done = buttonWidth("Готово") + 8;
+        int grip = buttonWidth("В руке") + 8;
+        int gallery = buttonWidth("Модели") + 8;
+        int modelsX = width - MARGIN - done - grip - gallery - 2 * GAP;
+        headerWidth = modelsX - MARGIN - 6;
+        button("Модели", modelsX, 9, gallery, BUTTON_HEIGHT, () -> minecraft.gui.setScreen(new PhoneModelGallery(this)));
+        button("В руке", modelsX + gallery + GAP, 9, grip, BUTTON_HEIGHT,
+                () -> minecraft.gui.setScreen(new PhoneGripPreview(this, handset, deviceName, unfolded)));
         button("Готово", width - MARGIN - done, 9, done, BUTTON_HEIGHT, this::onClose).emphasis = true;
 
         int toolsX = railX + 7, toolsWidth = sidebar - 14;
@@ -188,7 +205,7 @@ final class PhoneAccessoryEditor extends Screen {
         int gridX = MARGIN + canvasWidth - gridWidth - 5;
         String centerLabel = gridX - centerX - GAP >= buttonWidth("По центру") - 2 ? "По центру" : "Центр";
         button(centerLabel, centerX, controlY, buttonWidth(centerLabel) - 2, BUTTON_HEIGHT, viewport::centerView)
-                .setTooltip(Tooltip.create(Component.literal("Вернуть телефон в центр")));
+                .setTooltip(Tooltip.create(Component.literal("Поставить выбранную сторону прямо по центру")));
         grid = button("Сетка", gridX, controlY, gridWidth, BUTTON_HEIGHT, () -> {
             snapping = !snapping;
             viewport.grid(snapping);
@@ -429,11 +446,14 @@ final class PhoneAccessoryEditor extends Screen {
     }
 
     @Override
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {}
+
+    @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
         graphics.fill(0, 0, width, height, BACKGROUND);
         var label = deviceName + (hinge == null ? "" : unfolded ? " · раскрыт" : " · сложен");
-        PhoneTypography.left(graphics, font, title.getString(), MARGIN, 6, 12, width - MARGIN * 3 - 64, TEXT);
-        PhoneTypography.left(graphics, font, label, MARGIN, 21, 8, width - MARGIN * 3 - 64, MUTED);
+        PhoneTypography.left(graphics, font, title.getString(), MARGIN, 6, 12, headerWidth, TEXT);
+        PhoneTypography.left(graphics, font, label, MARGIN, 21, 8, headerWidth, MUTED);
         int railWidth = width - railX - MARGIN;
         panel(graphics, MARGIN, TOP, canvasWidth, bottom - TOP);
         panel(graphics, railX, TOP, railWidth, bottom - TOP);

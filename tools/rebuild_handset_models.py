@@ -493,10 +493,11 @@ def outer_display(mesh, frame, rear, profile):
     mesh.plate("External OLED glass", glass, rear + .034, rear + .052, .42,
                ("gasket", None), rear=("display", None))
     if profile == "008_open":
-        island = centered(glass.left + .86, glass.top - .35, 1.04, .27)
+        x = (glass.left + glass.right) / 2
+        island = centered(x, glass.top - .35, 1.04, .27)
         mesh.plate("Outer TrueDepth window", island, rear + .050, rear + .068, .132,
                    ("gasket", None), rear=("port", None))
-        mesh.disk("Outer TrueDepth lens", glass.left + .58, glass.top - .35,
+        mesh.disk("Outer TrueDepth lens", x - .284, glass.top - .35,
                   .074, rear + .067, .009, ("optic", None))
     if profile == "010_open":
         mesh.disk("Cover selfie camera", (glass.left + glass.right) / 2, glass.top - .35,
@@ -506,7 +507,8 @@ def outer_display(mesh, frame, rear, profile):
 def port_details(mesh, box, front, rear, profile, cased=False):
     depth = rear - front
     mid = (front + rear) / 2
-    key_depth = mid - depth * (.19 if profile in ("008", "009", "010") else 0)
+    split = profile in ("008", "009", "010")
+    key_depth = mid - depth * (.19 if split else 0)
     y = box.top - 3.2
     if profile in ("001", "005", "008", "008_open", "013"):
         keys = ((1, "Power key", y - 1.84, y - .48),
@@ -540,34 +542,45 @@ def port_details(mesh, box, front, rear, profile, cased=False):
                 mesh.block("Antenna break", (x - .003, antenna_y - .04, front + .05),
                            (x + .003, antenna_y + .04, rear - .151), "dark_metal", sides=(side,))
     x = 8 if not profile.endswith("_open") or profile.startswith("009") else box.right - 2.65
+    port_depth = front + depth * .245 if split else mid
     bottom = box.bottom
     sides = ("down",)
-    mesh.block("USB-C shell", (x - .54, bottom - .027, mid - .161), (x + .54, bottom + .033, mid + .161),
+    mesh.block("USB-C shell", (x - .54, bottom - .027, port_depth - .161), (x + .54, bottom + .033, port_depth + .161),
                "dark_metal", sides=sides)
-    mesh.block("USB-C opening", (x - .448, bottom - .034, mid - .104), (x + .448, bottom - .022, mid + .105),
+    mesh.block("USB-C opening", (x - .448, bottom - .034, port_depth - .104), (x + .448, bottom - .022, port_depth + .105),
                "port", sides=sides)
-    mesh.block("USB-C tongue", (x - .323, bottom - .039, mid - .024), (x + .323, bottom - .031, mid + .024),
+    mesh.block("USB-C tongue", (x - .323, bottom - .039, port_depth - .024), (x + .323, bottom - .031, port_depth + .024),
                "coated_ring", sides=sides)
     for offset in (-1.84, -1.55, -1.26, 1.08, 1.36, 1.64, 1.92):
         if box.left + .46 < x + offset < box.right - .46:
-            mesh.block("Speaker opening", (x + offset - .059, bottom - .028, mid - .061),
-                       (x + offset + .059, bottom + .021, mid + .061), "speaker", sides=sides)
+            mesh.block("Speaker opening", (x + offset - .059, bottom - .028, port_depth - .061),
+                       (x + offset + .059, bottom + .021, port_depth + .061), "speaker", sides=sides)
 
 
 def front_details(mesh, glass, front, profile):
     y = glass.top - .38
     if profile == "009":
         return
-    if profile in ("001", "005", "008", "008_open", "013"):
-        x = glass.right - .88 if profile == "008" else 8
-        wide = profile == "013"
+    if profile == "013":
+        width, depth = 2.15, .41
+        top = glass.top + .004
+        cutout = Rect(8 - width / 2, top - depth, 8 + width / 2, top)
+        mesh.plate("Top notch", cutout, front - .017, front + .002, .14,
+                   ("gasket", None), front=("port", None))
+        mesh.block("Notch connection to the bezel",
+                   (cutout.left, top - .142, front - .020), (cutout.right, top, front + .002),
+                   "port", sides=("north",))
+        mesh.disk("Notch camera glass", 8 - width * .27, top - .205, .081, front - .020, .010,
+                  ("optic", None), north=True)
+    elif profile in ("001", "005", "008", "008_open"):
+        x = (glass.left + glass.right) / 2 if profile == "008" else 8
         if profile == "008_open":
-            x = glass.right - 2.17
-        width, height = (1.89, .33) if wide else (1.04, .27)
-        island = centered(x, y + (.20 if wide else 0), width, height)
+            x = (glass.left + 8) / 2
+        width, height = 1.04, .27
+        island = centered(x, y, width, height)
         mesh.plate("TrueDepth window", island, front - .017, front + .002, height * .48,
                    ("gasket", None), front=("port", None))
-        mesh.disk("Selfie optic", x - width * .273, y + (.20 if wide else 0), .072, front - .017, .010,
+        mesh.disk("Selfie optic", x - width * .273, y, .072, front - .017, .010,
                   ("optic", None), north=True)
     else:
         x = glass.right - 1.73 if profile == "010_open" else 8
@@ -749,6 +762,17 @@ def hand_fit(width, height):
     return min(1, 16 / max(height, width * 1.14))
 
 
+def emitter(parts, profile):
+    direction = "north" if profile == "009" else "south"
+    flash = [part for part in parts if
+             part["faces"].get(direction, {}).get("texture") in ("#flash", "#rounded_flash")]
+    low = [min(part["from"][axis] for part in flash) for axis in range(3)]
+    high = [max(part["to"][axis] for part in flash) for axis in range(3)]
+    return coords([(low[0] + high[0]) / 2, (low[1] + high[1]) / 2,
+                   low[2] if direction == "north" else high[2],
+                   (high[0] - low[0]) / 2, (high[1] - low[1]) / 2]) + [direction == "north"]
+
+
 def hand_transforms(display, fit):
     for side in ("left", "right"):
         third = display[f"thirdperson_{side}hand"]
@@ -810,7 +834,8 @@ def main():
                 case_fit = fit if tint == 1 else hand_fit(w + .282, h + .282)
                 write_model(directory / f"{model}{suffix}.json", parts, case_fit,
                             directory / f"{template}{suffix}.json" if custom else None, melon=melon)
-        calibrations[model] = [*ratios, *coords([rear, front, fit, *glass.xy(), glass_radius])]
+        calibrations[model] = [*ratios, *coords([rear, front, fit, *glass.xy(), glass_radius]),
+                               *emitter(mesh.parts, profile)]
 
     phone = CLIENT / "models/item/handset_014.json"
     old = json.loads(phone.read_bytes())

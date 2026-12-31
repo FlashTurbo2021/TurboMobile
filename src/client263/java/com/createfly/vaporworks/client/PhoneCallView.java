@@ -32,6 +32,7 @@ public final class PhoneCallView {
     private static Object streamLevel;
     private static long streamId, nextScene;
     private static final long SCENE_INTERVAL = 320_000_000L;
+    private static final CallWorldCamera.SelfieRig STREAM_CAMERA = new CallWorldCamera.SelfieRig();
 
     public static void registerKey() {
         PhoneHandMode.registerKey();
@@ -227,6 +228,7 @@ public final class PhoneCallView {
         receivedPayload = sentPayload = "";
         streamOrigin = null;
         streamLevel = null;
+        STREAM_CAMERA.reset();
         nextScene = 0;
     }
 
@@ -254,17 +256,20 @@ public final class PhoneCallView {
                 streamLevel = mc.level;
                 streamOrigin = mc.player.blockPosition();
                 streamId = ThreadLocalRandom.current().nextLong();
+                STREAM_CAMERA.reset();
                 nextScene = 0;
             }
             if (now >= nextScene) {
                 nextScene = now + SCENE_INTERVAL;
-                String frame = CallSceneFrame.collect(mc, streamOrigin, streamId).encode(VoiceBridgeCalls.sceneVersion());
+                var lens = STREAM_CAMERA.lens(mc.level, mc.player, 1, now);
+                String frame = CallSceneFrame.collect(mc, streamOrigin, streamId, lens).encode(VoiceBridgeCalls.sceneVersion());
                 if (!frame.isEmpty()) sentPayload = frame;
             }
             // The relay keeps only the last envelope, including polls between samples.
             if (!sentPayload.isEmpty()) request.addProperty("frame", sentPayload);
         } else {
             sentPayload = "";
+            STREAM_CAMERA.reset();
             nextScene = 0;
         }
 

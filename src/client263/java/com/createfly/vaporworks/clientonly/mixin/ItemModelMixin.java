@@ -1,6 +1,7 @@
 package com.createfly.vaporworks.clientonly.mixin;
 import com.createfly.vaporworks.clientonly.ClientMod;
 import com.createfly.vaporworks.clientonly.FramedDeviceModels;
+import com.createfly.vaporworks.client.PhoneHandMode;
 import net.minecraft.client.renderer.item.ItemModelResolver;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.core.component.DataComponents;
@@ -39,6 +40,12 @@ public class ItemModelMixin {
                 visual.set(DataComponents.CUSTOM_MODEL_DATA,new net.minecraft.world.item.component.CustomModelData(old.floats(),old.flags(),old.strings(),colors));
             }
         }
-        visual.set(DataComponents.ITEM_MODEL,Identifier.fromNamespaceAndPath("vaporworks",d.model().id()));return visual;
+        String id = d.model().id();
+        if (owner == mc.player && mc.player != null && (context == net.minecraft.world.item.ItemDisplayContext.THIRD_PERSON_LEFT_HAND
+                || context == net.minecraft.world.item.ItemDisplayContext.THIRD_PERSON_RIGHT_HAND)
+                && PhoneHandMode.foldable(id)) {
+            id += PhoneHandMode.unfolded(id) ? "_open" : "";
+        }
+        visual.set(DataComponents.ITEM_MODEL,Identifier.fromNamespaceAndPath("vaporworks",id));return visual;
     }
 }

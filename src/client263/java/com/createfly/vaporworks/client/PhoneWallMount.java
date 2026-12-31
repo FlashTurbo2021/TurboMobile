@@ -23,6 +23,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.phys.BlockHitResult;
@@ -143,6 +145,22 @@ public final class PhoneWallMount {
     static boolean lightOn() { return light; }
     static boolean mounted() { return mounted != null; }
     public static String mountedAccessoryProfile() { return mounted == null ? "" : mounted.accessoryProfile(); }
+
+    public static InteractionHand torchHand(Player player) {
+        var client = Minecraft.getInstance();
+        if (player == client.player) {
+            if (!light || mounted != null) return null;
+        } else {
+            var remote = PEERS.get(player.getUUID());
+            if (remote == null || remote.mount != null || (remote.flags & LIGHT) == 0) return null;
+        }
+        return PhoneFlashlight.holdingHand(player);
+    }
+
+    public static PhoneHandset torchHandset(Player player, InteractionHand hand) {
+        if (PhoneCallView.holdingHandset(player)) return PhoneCallView.handset(player);
+        return PhoneHandset.from(player.getItemInHand(hand), false);
+    }
 
     static boolean hidesLocalItem(ItemStack stack) {
         return mounted != null && ItemStack.isSameItemSameComponents(mountedItem, stack);
@@ -376,8 +394,9 @@ public final class PhoneWallMount {
             draw(client.level, pose, collector, eye, mount, peer.getKey(), display);
         }
         PhoneFlashlight.submit(client, pose, collector, eye, mounted, light, PEERS.entrySet().stream()
-                .filter(peer -> (peer.getValue().flags & LIGHT) != 0)
-                .map(peer -> new PhoneFlashlight.Source(peer.getKey(), peer.getValue().mount)).toList());
+                .filter(peer -> peer.getValue().mount != null || (peer.getValue().flags & LIGHT) != 0)
+                .map(peer -> new PhoneFlashlight.Source(peer.getKey(), peer.getValue().mount,
+                        (peer.getValue().flags & LIGHT) != 0)).toList());
     }
 
     private static void draw(ClientLevel level, PoseStack pose, SubmitNodeCollector out, Vec3 eye, Mount mount,

@@ -41,11 +41,11 @@ final class PhoneAccessoryModel {
     }
 
     record Surface(PhoneAccessories.Quad quad, PhoneAccessories.Face face, Material material,
-                   Sprite sprite, Vector2f[] uv, Vector3f normal, int lightEmission) {
+                   Sprite sprite, Vector2f[] uv, Vector3f normal, int lightEmission, HandsetFinish finish) {
         boolean glass() { return material == Material.GLASS; }
 
         Surface clipped(PhoneAccessories.Quad quad, Vector2f[] uv) {
-            return new Surface(quad, face, material, sprite, uv, normal, lightEmission);
+            return new Surface(quad, face, material, sprite, uv, normal, lightEmission, finish);
         }
 
         PhoneAccessories.Quad posed(PhoneAccessories.ItemAttachment item, int color) {
@@ -70,7 +70,7 @@ final class PhoneAccessoryModel {
 
     static PhoneAccessoryModel load(String profile, PhoneHandset handset) {
         boolean open = profile.endsWith("_open");
-        var surfaces = surfaces(handset.stack(open ? profile : handset.model()), handset.model().equals(PhoneHandset.MI_9T), false);
+        var surfaces = surfaces(handset.stack(open ? profile : handset.model()), handset.model());
         if (surfaces.isEmpty()) throw new IllegalStateException("Handset model has no faces");
         var lower = new Vector3f(Float.POSITIVE_INFINITY);
         var upper = new Vector3f(Float.NEGATIVE_INFINITY);
@@ -85,10 +85,12 @@ final class PhoneAccessoryModel {
     }
 
     static List<Surface> itemSurfaces(PhoneAccessories.VanillaItem item) {
-        return surfaces(item.stack(), false, true);
+        return surfaces(item.stack(), "");
     }
 
-    private static List<Surface> surfaces(ItemStack stack, boolean mi, boolean pixelArt) {
+    private static List<Surface> surfaces(ItemStack stack, String handset) {
+        boolean pixelArt = handset.isEmpty();
+        boolean mi = handset.equals(PhoneHandset.MI_9T);
         var client = Minecraft.getInstance();
         var state = new ItemStackRenderState();
         client.getItemModelResolver().updateForTopItem(state, stack, ItemDisplayContext.NONE, client.level, null, 0);
@@ -123,7 +125,8 @@ final class PhoneAccessoryModel {
             var material = texture.endsWith("/call_screen") || mi && tintIndex == 2
                     ? Material.GLASS : texture.equals("item/handset_nothing_glyph") ? Material.DECAL
                     : tintIndex == 0 || !mi && tintIndex == 1 ? Material.CASE : Material.HARDWARE;
-            surfaces.add(new Surface(quad, side, material, pixels, uv, normal, face.materialInfo().lightEmission()));
+            var finish = pixelArt ? HandsetFinish.NONE : HandsetFinish.of(face, handset);
+            surfaces.add(new Surface(quad, side, material, pixels, uv, normal, face.materialInfo().lightEmission(), finish));
         }
         return List.copyOf(surfaces);
     }

@@ -23,6 +23,7 @@ final class PhoneCameraCapture {
     private static final System.Logger LOG = System.getLogger(PhoneCameraCapture.class.getName());
     private final Minecraft client;
     private final Consumer<String> saved;
+    private final Consumer<String> videoSaved;
     private boolean photoRequested, savingPhoto, savingVideo;
     private Recording recording;
     private String status = "";
@@ -75,8 +76,13 @@ final class PhoneCameraCapture {
     }
 
     PhoneCameraCapture(Minecraft client, Consumer<String> saved) {
+        this(client, saved, ignored -> {});
+    }
+
+    PhoneCameraCapture(Minecraft client, Consumer<String> saved, Consumer<String> videoSaved) {
         this.client = client;
         this.saved = saved;
+        this.videoSaved = videoSaved;
     }
 
     boolean recording() { return recording != null; }
@@ -168,7 +174,7 @@ final class PhoneCameraCapture {
         try {
             Screenshot.takeScreenshot(target, image -> Util.ioPool().execute(() -> {
                 try (image) {
-                    var frame = videoFrame(image, crop);
+                    var frame = videoFrame(image, crop, 384);
                     if (active.video == null) active.video = new PhoneVideoFile(active.path, frame.getWidth(), frame.getHeight());
                     active.video.frame(frame, index);
                     written.complete(null);
@@ -181,8 +187,8 @@ final class PhoneCameraCapture {
         }
     }
 
-    private static BufferedImage videoFrame(NativeImage image, Crop crop) {
-        double scale = Math.min(1, 384.0 / Math.max(crop.width, crop.height));
+    static BufferedImage videoFrame(NativeImage image, Crop crop, int maxEdge) {
+        double scale = Math.min(1, (double) maxEdge / Math.max(crop.width, crop.height));
         int width = Math.max(1, (int) Math.round(crop.width * scale));
         int height = Math.max(1, (int) Math.round(crop.height * scale));
         var frame = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
@@ -208,7 +214,11 @@ final class PhoneCameraCapture {
                 if (failure != null) throw new IOException("Video frame unavailable", failure);
                 if (video == null) throw new IOException("No video frames");
                 video.finish(expectedFrames);
-                client.execute(() -> status = "Видео сохранено в videos");
+                client.execute(() -> {
+                    status = "Видео сохранено в галерею";
+                    PhoneVideoView.invalidateFiles();
+                    videoSaved.accept(active.path.getFileName().toString());
+                });
             } catch (IOException | RuntimeException error) {
                 LOG.log(System.Logger.Level.WARNING, "Phone video could not be saved", error);
                 client.execute(() -> status = "Видео недоступно");

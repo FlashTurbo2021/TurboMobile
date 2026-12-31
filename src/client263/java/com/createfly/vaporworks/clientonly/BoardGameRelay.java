@@ -16,14 +16,14 @@ public final class BoardGameRelay {
     public static final String CHESS = "chess";
     public static final String COLOR_CARDS = "colorcards";
     public static final String COURIER_RACE = "courierrace", PET_ROOM = "petroom";
-    public static final List<String> APPS = List.of(TIC_TAC_TOE, BATTLESHIP, CHESS, COLOR_CARDS, COURIER_RACE, PET_ROOM);
+    public static final List<String> APPS = List.of(TIC_TAC_TOE, BATTLESHIP, CHESS, COLOR_CARDS, COURIER_RACE);
 
     public static String title(String app) {
         return switch (app) {
             case BATTLESHIP -> "Морской бой";
             case CHESS -> "Шахматы";
             case COLOR_CARDS -> "Цветные карты";
-            case COURIER_RACE -> "Неоновый курьер";
+            case COURIER_RACE -> "City Runner";
             case PET_ROOM -> "Общий питомец";
             default -> "Крестики-нолики";
         };

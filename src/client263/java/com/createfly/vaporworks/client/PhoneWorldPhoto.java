@@ -14,13 +14,20 @@ public final class PhoneWorldPhoto {
     private final CallWorldCamera camera = new CallWorldCamera(2);
     private final PhoneCameraCapture capture;
     private boolean selfie, portrait, videoMode;
+    private PhoneRoundCapture round;
     private PhoneCameraCapture.Zoom zoom = PhoneCameraCapture.Zoom.NORMAL;
 
     PhoneWorldPhoto(Minecraft client, Consumer<String> saved) {
+        this(client, saved, ignored -> {});
+    }
+
+    PhoneWorldPhoto(Minecraft client, Consumer<String> saved, Consumer<String> videoSaved) {
         this.client = client;
         capture = new PhoneCameraCapture(client, file -> {
             PhonePictureView.invalidateFiles();
             if (current() == this) saved.accept(file);
+        }, file -> {
+            if (current() == this) videoSaved.accept(file);
         });
     }
 
@@ -54,6 +61,21 @@ public final class PhoneWorldPhoto {
         if (client.level != null) capture.shoot(videoMode);
     }
 
+    boolean recordingRound() { return round != null; }
+
+    void recordRound(java.util.function.BiConsumer<byte[], Throwable> finished) {
+        if (round == null) round = new PhoneRoundCapture(client, (bytes, error) -> {
+            round = null;
+            finished.accept(bytes, error);
+        });
+    }
+
+    void cancelRound() {
+        if (round == null) return;
+        round.close();
+        round = null;
+    }
+
     private static PhoneWorldPhoto current() {
         return Minecraft.getInstance().gui.screen() instanceof PhoneScreen phone ? phone.worldPhoto() : null;
     }
@@ -82,6 +104,7 @@ public final class PhoneWorldPhoto {
         }
         camera.captureLocal(client, client.player, !selfie, zoom.fov(CallWorldCamera.FOV));
         var target = frame();
+        if (round != null) round.accept(target);
         if (target == null) capture.unavailable();
         else capture.accept(target, crop(target));
     }
@@ -107,11 +130,37 @@ public final class PhoneWorldPhoto {
                 dx, dy, dx + dw, dy + dh, u0, u1, 1 - v0, 1 - v1);
     }
 
+    void drawRound(GuiGraphicsExtractor graphics, int x, int y, int diameter) {
+        PhoneButton.circle(graphics, x, y, diameter, 0xff11151b);
+        var target = frame();
+        if (target == null) return;
+        var crop = PhoneCameraCapture.Crop.center(target, 1, 1);
+        float u = (float) crop.x() / target.width, v = 1 - (float) crop.y() / target.height;
+        float du = crop.width() / (float) (target.width * diameter);
+        float dv = crop.height() / (float) (target.height * diameter);
+        var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+        for (int first = 0; first < diameter;) {
+            int inset = circleInset(first, diameter);
+            int end = first + 1;
+            while (end < diameter && circleInset(end, diameter) == inset) end++;
+            graphics.blit(target.getColorTextureView(), sampler, x + inset, y + first,
+                    x + diameter - inset, y + end, u + inset * du, u + (diameter - inset) * du,
+                    v - first * dv, v - end * dv);
+            first = end;
+        }
+    }
+
+    private static int circleInset(int row, int diameter) {
+        double radius = diameter / 2.0, y = row + .5 - radius;
+        return (int) Math.round(radius - Math.sqrt(radius * radius - y * y));
+    }
+
     private PhoneCameraCapture.Crop crop(RenderTarget frame) {
         return PhoneCameraCapture.Crop.center(frame, ratioWidth(), ratioHeight());
     }
 
     void close() {
+        cancelRound();
         capture.close();
         camera.close();
     }

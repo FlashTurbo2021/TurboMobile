@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);let csrf='',tab='players',offset=0,busy=
 const names={players:'Игроки',phone:'Номера и организации',rules:'Наборы восстановления',ideas:'Идеи',audit:'Журнал действий'};
 function notice(text,error=false){$('status').textContent=text;$('status').classList.toggle('error',error)}
 function signedIn(user){$('login').hidden=true;$('workspace').hidden=false;$('logout').hidden=false;$('identity').textContent=user}
-function signedOut(){$('login').hidden=false;$('workspace').hidden=true;$('logout').hidden=true;$('password').value='';resetPlayerTable();$('identity').textContent='Защищённый вход';$('title').textContent='Добро пожаловать';csrf=''}
+function signedOut(){$('login').hidden=false;$('workspace').hidden=true;$('logout').hidden=true;$('password').value='';resetPlayerTable();resetIdeas();$('identity').textContent='Защищённый вход';$('title').textContent='Добро пожаловать';csrf=''}
 async function api(op,data,query={}){const options={credentials:'same-origin',cache:'no-store',headers:{}};if(data!==undefined){options.method='POST';options.headers={'Content-Type':'application/json','X-CSRF-Token':csrf};options.body=JSON.stringify(data)}const r=await fetch('/admin/api/'+op+'?'+new URLSearchParams(query),options);const result=await r.json();if(!r.ok){if(r.status===401&&op!=='login')signedOut();throw new Error(result.error||'Ошибка запроса')}return result}
 function node(tag,text,className){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n}
 function date(sec){return new Date(sec*1000).toLocaleString('ru-RU')}
@@ -122,15 +122,106 @@ for(const [formId, action] of [['phone-player-form', 'player'], ['phone-org-form
     };
 }
 async function loadRooms(){const r=await api('rooms'),selected=room();$('room').replaceChildren(...r.rooms.map(v=>{const o=node('option',v);o.value=v;return o}));if(r.rooms.includes(selected))$('room').value=selected;else if(r.rooms.includes('play.neft.games'))$('room').value='play.neft.games';$('room').disabled=!r.rooms.length}
+let ideaPages = [null], ideaNext = null, ideaTopic = null, replyBefore = null, replyNext = null, replyDraftId = null;
+function ideaMessage(label, body, className = '') {
+    const card = node('article', undefined, 'message idea-message ' + className);
+    card.append(node('header', label), node('p', body));
+    return card;
+}
+function resetIdeas() {
+    ideaPages = [null];
+    ideaNext = null;
+    ideaTopic = replyBefore = replyNext = replyDraftId = null;
+    $('idea-reply-form').reset();
+    $('idea-reply-form').hidden = true;
+    for (const id of ['idea-list', 'idea-topic', 'idea-replies']) $(id).replaceChildren();
+    $('idea-inbox').hidden = false;
+    $('idea-thread').hidden = true;
+}
+async function loadIdeaThread(topic, before) {
+    const session = csrf;
+    const query = before === null ? {topic} : {topic, before};
+    const result = await api('idea_thread', undefined, query);
+    if (csrf !== session || tab !== 'ideas' || topic !== ideaTopic || before !== replyBefore) return;
+    drawIdeaThread(result);
+}
+function drawIdeaThread(result) {
+    const idea = result.topic;
+    $('idea-topic').replaceChildren(ideaMessage([idea.nick, idea.room, date(idea.at)].join(' · '), idea.body));
+    $('idea-replies').replaceChildren(...result.replies.map(reply =>
+        ideaMessage((reply.role === 'admin' ? 'Команда TurboMobile' : idea.nick) + ' · ' + date(reply.at),
+            reply.body, reply.role === 'admin' ? 'idea-admin-reply' : '')));
+    replyNext = result.nextBefore;
+    $('idea-older').hidden = replyNext === null;
+    $('idea-newest').hidden = replyBefore === null;
+    $('idea-reply-form').hidden = false;
+}
 async function loadIdeas() {
-    const {rows} = await api('ideas', undefined, {room: room()});
+    if (ideaTopic !== null) return loadIdeaThread(ideaTopic, replyBefore);
+    const selectedRoom = $('ideas-scope').value === 'room' ? room() : null;
+    const before = ideaPages.at(-1), session = csrf;
+    const query = {};
+    if (selectedRoom) query.room = selectedRoom;
+    if (before !== null) query.before = before;
+    const {rows, nextBefore} = await api('ideas', undefined, query);
+    if (csrf !== session || tab !== 'ideas' || ideaTopic !== null || before !== ideaPages.at(-1)
+            || selectedRoom !== ($('ideas-scope').value === 'room' ? room() : null)) return;
     const cards = rows.map(idea => {
-        const card = node('article', undefined, 'message');
-        card.append(node('header', idea.nick + ' · ' + date(idea.at)), node('p', idea.body));
+        const card = ideaMessage([idea.nick, idea.room, date(idea.at)].join(' · '), idea.body);
+        const open = node('button', idea.replyCount ? 'Обсуждение · ' + idea.replyCount : 'Открыть обсуждение');
+        open.type = 'button';
+        open.onclick = () => {
+            ideaTopic = idea.id;
+            replyBefore = replyNext = replyDraftId = null;
+            $('idea-reply-form').reset();
+            $('idea-reply-form').hidden = true;
+            $('idea-replies').replaceChildren();
+            $('idea-topic').replaceChildren(ideaMessage([idea.nick, idea.room, date(idea.at)].join(' · '), idea.body));
+            $('idea-newest').hidden = $('idea-older').hidden = true;
+            $('idea-inbox').hidden = true;
+            $('idea-thread').hidden = false;
+            $('idea-back').focus();
+            refresh();
+        };
+        card.append(open);
         return card;
     });
     $('idea-list').replaceChildren(...(cards.length ? cards : [node('p', 'Предложений пока нет')]));
+    ideaNext = nextBefore;
+    $('ideas-prev').disabled = ideaPages.length <= 1;
+    $('ideas-next').disabled = ideaNext === null;
 }
+$('ideas-scope').onchange = () => { ideaPages = [null]; refresh(); };
+$('ideas-prev').onclick = () => { if (ideaPages.length > 1) ideaPages.pop(); refresh(); };
+$('ideas-next').onclick = () => { if (ideaNext !== null) ideaPages.push(ideaNext); refresh(); };
+$('idea-back').onclick = () => {
+    ideaTopic = null;
+    $('idea-thread').hidden = true;
+    $('idea-inbox').hidden = false;
+    $('ideas-scope').focus();
+    refresh();
+};
+$('idea-older').onclick = () => { if (replyNext !== null) replyBefore = replyNext; refresh(); };
+$('idea-newest').onclick = () => { replyBefore = null; refresh(); };
+$('idea-body').oninput = () => { replyDraftId = null; };
+$('idea-reply-form').onsubmit = async event => {
+    event.preventDefault();
+    const topic = ideaTopic, session = csrf, field = $('idea-body'), button = event.submitter;
+    const body = field.value.trim();
+    if (!body || topic === null) return;
+    const id = replyDraftId ??= crypto.randomUUID();
+    button.disabled = true;
+    try {
+        const result = await api('idea_thread', {topic, id, body});
+        if (csrf !== session || ideaTopic !== topic) return;
+        if (id === replyDraftId) { field.value = ''; replyDraftId = null; }
+        replyBefore = null;
+        drawIdeaThread(result);
+        notice('Ответ отправлен');
+    } catch (error) {
+        if (ideaTopic === topic) notice(error.message, true);
+    } finally { button.disabled = false; }
+};
 async function refresh(){
     if(!csrf) return;
     if(busy){refreshQueued=true;return}
@@ -160,7 +251,7 @@ async function refresh(){
 $('login-form').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{const r=await api('login',{user:$('user').value,password:$('password').value});csrf=r.csrf;$('password').value='';signedIn(r.user);selectTab('players');await refresh()}catch(err){notice(err.message,true)}finally{b.disabled=false}};
 $('logout').onclick=async()=>{try{await api('logout',{});signedOut();notice('Вы вышли')}catch(e){notice(e.message,true)}};
 for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>{selectTab(b.dataset.tab);refresh()};
-$('room').onchange=()=>{if(!globalPlayers())offset=0;$('contacts-form').reset();$('phone-player-form').reset();$('phone-org-form').reset();refresh()};
+$('room').onchange=()=>{if(!globalPlayers())offset=0;if($('ideas-scope').value==='room')ideaPages=[null];$('contacts-form').reset();$('phone-player-form').reset();$('phone-org-form').reset();refresh()};
 function resetPlayerTable(){
     offset=0;
     $('players-body').replaceChildren();
@@ -182,7 +273,7 @@ $('players-filter').onsubmit=e=>{
 };$('refresh').onclick=()=>{refresh()};$('players-prev').onclick=()=>{offset=Math.max(0,offset-100);refresh()};$('players-next').onclick=()=>{offset+=100;refresh()};
 $('rules-form').onsubmit=async e=>{e.preventDefault();try{await api('rules',{room:room(),rules:JSON.parse($('rule-json').value)});notice('Правила сохранены. Клиенты получат их при следующем обновлении.')}catch(err){notice(err.message,true)}};
 (async()=>{try{const r=await api('session');csrf=r.csrf;signedIn(r.user);selectTab('players');await refresh()}catch{signedOut()}})();
-setInterval(()=>{if(!document.hidden&&csrf&&tab==='players')refresh()},7000);
+setInterval(()=>{if(!document.hidden&&csrf&&(tab==='players'||tab==='ideas'&&ideaPages.length===1&&replyBefore===null))refresh()},7000);
 
 $('contacts-form').onsubmit=async e=>{
     e.preventDefault();
