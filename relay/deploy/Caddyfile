@@ -1,9 +1,14 @@
 relay.YOUR-DOMAIN.example {
-    request_body {
-        max_size 64KB
-    }
-    reverse_proxy /api 127.0.0.1:8787 {
-        header_up X-Real-IP {http.request.remote.host}
-    }
-    respond 404
+	@videoEnvelope header Content-Type application/vnd.turbomobile.video+json
+	@regularEnvelope not header Content-Type application/vnd.turbomobile.video+json
+	request_body @videoEnvelope {
+		max_size 900000
+	}
+	request_body @regularEnvelope {
+		max_size 65536
+	}
+	reverse_proxy /api 127.0.0.1:8787 {
+		header_up X-Real-IP {http.request.remote.host}
+	}
+	respond 404
 }
