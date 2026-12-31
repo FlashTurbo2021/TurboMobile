@@ -7,6 +7,7 @@ import net.minecraft.resources.Identifier;
 import java.nio.file.*;
 
 final class PhoneTheme {
+    private static final int RECENT_APP_HISTORY = 8;
     transient String device="samsung";
     boolean dark=true,sound=true;
     boolean laptopExpanded;
@@ -25,6 +26,7 @@ final class PhoneTheme {
     boolean facePreviewRegistered;
     boolean fingerprint(){return PhoneStyle.hasFingerprint(device)&&Boolean.TRUE.equals(fingerprintEnabled);}
     java.util.Map<String,Integer> appSlots=new java.util.LinkedHashMap<>();
+    java.util.List<String> recentApps=new java.util.ArrayList<>();
     java.util.Map<String,Integer> desktopSlots;
     int doomSensitivity=100,doomVolume=70;
     int homePages=1;
@@ -40,9 +42,19 @@ final class PhoneTheme {
         try{if(Files.exists(path))t=PhoneData.JSON.fromJson(Files.readString(path),PhoneTheme.class);}catch(Exception e){com.createfly.vaporworks.clientonly.ClientMod.LOG.warn("Cannot load phone preferences",e);}
         if(t==null)t=new PhoneTheme();t.storage=path;t.device=PhoneClient.device();t.bricked=false;
         if(t.appSlots==null)t.appSlots=new java.util.LinkedHashMap<>();if(t.installed==null)t.installed=new java.util.LinkedHashSet<>();
+        if(t.recentApps==null)t.recentApps=new java.util.ArrayList<>();
+        if(t.recentApps.size()>RECENT_APP_HISTORY)t.recentApps.subList(RECENT_APP_HISTORY,t.recentApps.size()).clear();
         if(t.records==null)t.records=new java.util.HashMap<>();if(t.pinHash==null)t.pinHash="";if(t.ownerName==null)t.ownerName="";if(t.customWallpaper==null)t.customWallpaper="";
         t.wallpaper=Math.floorMod(t.wallpaper,PhoneWallpapers.COUNT);t.doomSensitivity=Math.clamp(t.doomSensitivity,25,400);t.doomVolume=Math.clamp(t.doomVolume,0,100);return t;
     }
+    void rememberApp(String id) {
+        if (!recentApps.isEmpty() && id.equals(recentApps.getFirst())) return;
+        recentApps.removeIf(id::equals);
+        recentApps.addFirst(id);
+        if (recentApps.size() > RECENT_APP_HISTORY) recentApps.removeLast();
+        save();
+    }
+    int profileSeed() { return storage == null ? 0 : storage.hashCode(); }
     static PhoneTheme loadLaptop(){
         var path=PhoneClient.themePath().resolveSibling("laptop.json");PhoneTheme t=null;
         try{if(Files.exists(path))t=PhoneData.JSON.fromJson(Files.readString(path),PhoneTheme.class);}catch(Exception ignored){}

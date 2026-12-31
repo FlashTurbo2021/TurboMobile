@@ -109,7 +109,8 @@ final class PhoneStyle {
    PhoneTypography.centered(g,f,date.format(DateTimeFormatter.ofPattern("MMMM",Locale.forLanguageTag("ru"))),x+w/2,y+h-20,9,w-12,ink);
   }
  }
- static void homeChrome(GuiGraphicsExtractor g,Font f,PhoneTheme t,int x,int y,int w,int h){
+ static void homeChrome(GuiGraphicsExtractor g,Font f,PhoneTheme t,PhoneLauncherGrid grid){
+  int x=grid.left(),y=grid.top(),w=grid.width(),h=grid.height();
   if(pixel(t.device)){int container=t.iconContainer(),pale=t.iconInk();
    PhoneButton.rounded(g,x+13,y+h-42,w-26,25,13,(container&0xffffff)|0xd0000000);
    PhoneTypography.centered(g,f,"G",x+25,y+h-34,9,14,pale);
@@ -117,8 +118,11 @@ final class PhoneStyle {
    PhoneIcons.draw(g,"mic",x+w-47,y+h-29,13,pale);
    PhoneIcons.draw(g,"search_lens",x+w-22,y+h-29,13,pale);
   }
-  int dy=y+dockY(t.device,h);
-  if(ios(t.device))glass(g,x+10,dy-7,w-20,54,20,0x60777b89);
+  int dy=grid.dockY();
+  if(grid.hasRecentDock()){
+   glass(g,x+10,dy-7,w-20,54,18,0x60777b89);
+   PhoneButton.rounded(g,grid.dockDividerX(),dy+4,1,30,1,0x56ffffff);
+  }else if(ios(t.device))glass(g,x+10,dy-7,w-20,54,20,0x60777b89);
   else if(t.device.equals("handset_006"))glass(g,x+12,dy-6,w-24,52,19,0x23353a45);
  }
  private PhoneStyle(){}

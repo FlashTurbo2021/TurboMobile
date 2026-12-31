@@ -5,6 +5,8 @@ import com.createfly.vaporworks.PhoneHomeLayout;
 /** Projects the saved four-column pages onto the current display. */
 record PhoneLauncherGrid(String device, int left, int top, int width, int height, int columns) {
     static final int MAX_GROUPS = 24;
+    static final int RECENT_COUNT = 4;
+    static final int NAVIGATION_WIDTH = 48;
     private static final int SLOTS_PER_PAGE = 20;
 
     static int columns(String device, boolean unfolded) {
@@ -17,36 +19,60 @@ record PhoneLauncherGrid(String device, int left, int top, int width, int height
     static int group(int slot) { return slot / SLOTS_PER_PAGE * 2 + slot % 4 / 2; }
     static int view(int group, int columns) { return group / (columns / 2); }
     static boolean visible(int slot, int view, int columns) {
-        return PhoneHomeLayout.dock(slot) || view(group(slot), columns) == view;
+        if (recent(slot)) return columns > 4;
+        return slot >= 0 && (PhoneHomeLayout.dock(slot) || view(group(slot), columns) == view);
     }
 
-    static int row(int slot) { return slot % SLOTS_PER_PAGE / 4; }
+    // Recent tiles are display-only slots. Saved positions use nonnegative indices.
+    static int recentSlot(int index) { return index - RECENT_COUNT - 1; }
+    static int recentIndex(int slot) { return slot - recentSlot(0); }
+    static boolean recent(int slot) { return slot >= recentSlot(0) && slot < -1; }
+    static boolean dock(int slot) { return PhoneHomeLayout.dock(slot) || recent(slot); }
+    private static int dockIndex(int slot) { return recent(slot) ? 4 + recentIndex(slot) : slot - 16; }
+    private static int dockColumns(int columns) { return columns > 4 ? 4 + RECENT_COUNT : 4; }
+
+    static int row(int slot) { return dock(slot) ? 4 : slot % SLOTS_PER_PAGE / 4; }
 
     static int column(int slot, int columns) {
-        if (PhoneHomeLayout.dock(slot)) return ((slot % 4 * 2 + 1) * columns) / 8;
         return group(slot) % (columns / 2) * 2 + slot % 2;
+    }
+
+    static int navigationX(int slot, int columns) {
+        int span = dock(slot) ? dockColumns(columns) : columns;
+        int index = dock(slot) ? dockIndex(slot) : column(slot, columns);
+        return (index * 2 + 1) * NAVIGATION_WIDTH / (span * 2);
     }
 
     int view(int group) { return view(group, columns); }
     int firstGroup(int view) { return view * (columns / 2); }
     boolean visible(int slot, int view) { return visible(slot, view, columns); }
+    boolean hasRecentDock() { return columns > 4; }
 
     private int hingeGap() { return columns == 8 ? 8 : 0; }
-    int cell() { return columns == 4 ? dockCell() : (width - 22 - hingeGap()) / columns; }
-    private int dockCell() { return (width - 30) / 4; }
-    private int dockLeft() { return left + (width - dockCell() * 4) / 2; }
+    int cell() { return hasRecentDock() ? (width - 22 - hingeGap()) / columns : dockCell(); }
+    private int dockGap() { return hasRecentDock() ? 12 : 0; }
+    private int dockCell() { return (width - 30 - dockGap()) / dockColumns(columns); }
+    private int dockLeft() { return left + (width - dockCell() * dockColumns(columns) - dockGap()) / 2; }
+    int dockDividerX() { return dockLeft() + 4 * dockCell() + dockGap() / 2; }
     private int gridLeft() { return left + (width - cell() * columns - hingeGap()) / 2; }
     private int columnLeft(int column) {
         return gridLeft() + column * cell() + (column >= columns / 2 ? hingeGap() : 0);
     }
 
     int cellX(int slot) {
-        return PhoneHomeLayout.dock(slot) ? dockLeft() + slot % 4 * dockCell() : columnLeft(column(slot, columns));
+        if (!dock(slot)) return columnLeft(column(slot, columns));
+        int index = dockIndex(slot);
+        return dockLeft() + index * dockCell() + (index >= 4 ? dockGap() : 0);
     }
-    int cellY(int slot) { return PhoneHomeLayout.dock(slot) ? dockY() : gridTop() + row(slot) * step(); }
-    int tileSize(int slot) { return PhoneStyle.pixel(device) ? 32 : PhoneHomeLayout.dock(slot) ? 38 : 40; }
+    int cellY(int slot) {
+        return dock(slot) ? dockY() + (dockTileSize() - tileSize(slot)) / 2 : gridTop() + row(slot) * step();
+    }
+    private int dockTileSize() { return PhoneStyle.pixel(device) ? 32 : 38; }
+    int tileSize(int slot) {
+        return dock(slot) ? Math.min(dockTileSize(), dockCell() - 6) : PhoneStyle.pixel(device) ? 32 : 40;
+    }
     int tileX(int slot) {
-        int span = PhoneHomeLayout.dock(slot) ? dockCell() : cell();
+        int span = dock(slot) ? dockCell() : cell();
         return cellX(slot) + (span - tileSize(slot)) / 2;
     }
     int buttonHeight() { return PhoneStyle.pixel(device) ? 46 : 59; }
@@ -75,7 +101,14 @@ record PhoneLauncherGrid(String device, int left, int top, int width, int height
     int slotAt(int view, double x, double y) {
         if (y >= dockY() - 4 && y < dockY() + 44) {
             double dockX = x - dockLeft();
-            return dockX >= 0 && dockX < dockCell() * 4 ? 16 + (int) (dockX / dockCell()) : -1;
+            int split = dockCell() * 4;
+            if (dockX >= split) {
+                if (dockX < split + dockGap()) return -1;
+                dockX -= dockGap();
+            }
+            if (dockX < 0 || dockX >= dockCell() * dockColumns(columns)) return -1;
+            int index = (int) (dockX / dockCell());
+            return index < 4 ? 16 + index : recentSlot(index - 4);
         }
         double gridX = x - gridLeft(), gridY = y - gridTop();
         if (gridY < 0 || gridY >= 4 * step()) return -1;

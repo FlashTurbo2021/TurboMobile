@@ -108,7 +108,8 @@ final class TurboMobileFeatureVerification {
 
     private enum Step {
         START, LAUNCHER_GRID, LAUNCHER_CLOSE_GRID, LAUNCHER_DOCK, LAUNCHER_CLOSE_DOCK,
-        MARKET_FILTERS, MARKET_INSTALLED, FOLD_SPREAD, FOLD_APP, FOLD_COLLAPSED,
+        MARKET_FILTERS, MARKET_INSTALLED, FOLD_SPREAD, FOLD_APP, FOLD_RECENT_READY, FOLD_RECENT_OPEN,
+        FOLD_RECENT_CLOSE, FOLD_COLLAPSED,
         SEA_SETUP, CHESS_ART, SOLITAIRE_WIN,
         ARCADE_COURIER, ARCADE_JUMP, ARCADE_SLIDE, COURIER_VAN, COURIER_ROOF, ARCADE_ORBIT, ARCADE_AIM, ARCADE_BLAST, ARCADE_BIRD, ARCADE_PET,
         MARKUP_START, MARKUP, SHARED_PHOTO, CAMERA, CAMERA_PHOTO, CAMERA_VIDEO, CAMERA_FILE, GALLERY_VIDEO,
@@ -119,7 +120,7 @@ final class TurboMobileFeatureVerification {
         TOSS, RAISED_TOSS_READY, RAISED_TOSS, TOSS_MISS, SPIN, TRICK_DROP, SPIN_HELD, SPIN_RELEASE,
         FLIP_OPEN, FLIP_CLOSED, FLIP_REOPEN, PROP_INSPECT, PROP_RELEASE, PROP_TOSS, PROP_MISS, PROP_DROP,
         F5_MI, F5_PRO, PRO_EDITOR, MODEL_CATALOG, GRIP_FRONT, GRIP_REAR, LOWERED_FOLD_OPEN, LOWERED_FOLD_CLOSED, OFFHAND_FOLD,
-        HANDSET_GALLERY, NOTHING_GLASS_TURN, MELON_EDGE, MELON_HELD, MELON_MENU, MELON_MARKET, MELON_F5, F5_RETURN,
+        HANDSET_GALLERY, NOTHING_GLASS_TURN, MELON_EDGE, MELON_HELD, MELON_RECENT, MELON_MENU, MELON_MARKET, MELON_F5, F5_RETURN,
         FLASHLIGHT_OFF, FLASHLIGHT_ON, FLASHLIGHT_FLOOR_OFF, FLASHLIGHT_FLOOR_ON, FLASHLIGHT_COMPARE, FLASHLIGHT_F5,
         NOTHING_DAY, NOTHING_NIGHT, NOTHING_NIGHT_CHECK, GLYPH_DARK, GLYPH_DROP, GLYPH_PICKUP, GLYPH_COMPARE,
         ANVIL_PREVIEWS, ANVIL_CREATIVE, ANVIL_RECEIVED
@@ -132,7 +133,8 @@ final class TurboMobileFeatureVerification {
     String result() {
         return "FlashTurbo2021 metadata, filmed grid and dock icon transitions in both directions, "
                 + "market category partition and filtered install, two interactive Fold pages and retained slots on collapse, "
-                + "six Melon launcher columns, "
+                + "six Melon launcher columns, persistent recent shortcuts with distinct random suggestions, "
+                + "recent-tile launch and return animations, held Melon recent-tile key navigation, "
                 + "manual Battleship setup and first shot, textured chess board and legal move, Klondike victory and undo, "
                 + "solo and friend courier controls, courier tap, lane swipes, jump, slide and a roof landing, "
                 + "offline orb arena, orbit, aim and release, chain bursts, solo Floppy Bird and solo Tamagotchi, "
@@ -271,6 +273,7 @@ final class TurboMobileFeatureVerification {
                                 && !marketRows().contains("music"), "install completed in the chosen category");
                 PhoneHomeLayout.move(theme.appSlots, "clock", 24);
                 PhoneHomeLayout.move(theme.appSlots, "ideas", 30);
+                theme.recentApps.clear();
                 theme.save();
                 open(phone, "home");
                 require(launcherGrid(phone).columns() == 4 && !visibleHomeIcon(phone, "Часы"),
@@ -287,6 +290,12 @@ final class TurboMobileFeatureVerification {
                 require(grid.cellX(theme.appSlots.get("clock")) > grid.left() + grid.width() / 2
                                 && theme.appSlots.get("clock") == 24 && theme.appSlots.get("ideas") == 30,
                         "the second page appears to the right and its original app slots are preserved");
+                var suggestions = recentDock(phone);
+                require(theme.recentApps.isEmpty() && suggestions.size() == 4 && Set.copyOf(suggestions).size() == 4
+                                && suggestions.stream().noneMatch(id -> PhoneHomeLayout.dock(theme.appSlots.get(id))),
+                        "an empty history fills all four recent positions with distinct unpinned apps");
+                open(phone, "home");
+                require(recentDock(phone).equals(suggestions), "random suggestions keep their order on a launcher rebuild");
                 verifyLauncherProjection();
                 capture = "turbomobile-fold-launcher.png";
                 next(Step.FOLD_APP);
@@ -299,6 +308,41 @@ final class TurboMobileFeatureVerification {
                 }
                 if (ticks < 9) return false;
                 open(phone, "home");
+                require(recentDock(phone).getFirst().equals("clock"), "the last app takes the first recent position");
+                method("launchApp", String.class).invoke(phone, "settings");
+                next(Step.FOLD_RECENT_READY);
+            }
+            case FOLD_RECENT_READY -> {
+                if (ticks < 9) return false;
+                open(phone, "home");
+                require(recentDock(phone).subList(0, 2).equals(List.of("settings", "clock"))
+                                && PhoneTheme.load().recentApps.equals(List.of("settings", "clock")),
+                        "opening another app saves a newest-first history without recording suggestions");
+                capture = "turbomobile-recent-dock.png";
+                next(Step.FOLD_RECENT_OPEN);
+            }
+            case FOLD_RECENT_OPEN -> {
+                if (ticks == 1) {
+                    int slot = PhoneLauncherGrid.recentSlot(1);
+                    var at = launcherPointer(slot);
+                    require(phone.mouseClicked(at, false), "touch the second recent tile");
+                    method("startHomeDrag", long.class).invoke(phone, field("homeDownAt").getLong(phone) + 320);
+                    require(field("draggedHome").get(phone).equals(""), "recent shortcuts remain in the dock on a long press");
+                    require(phone.mouseReleased(at) && app().equals("clock") && field("zoomSlot").getInt(phone) == slot,
+                            "the recent app opens from its tile rather than its grid position");
+                }
+                if (ticks < 16) return false;
+                clickControl("Домой");
+                require(field("appClosingAt").getLong(phone) > 0
+                                && field("zoomSlot").getInt(phone) == PhoneLauncherGrid.recentSlot(0),
+                        "closing animates to the recent app's new position");
+                next(Step.FOLD_RECENT_CLOSE);
+            }
+            case FOLD_RECENT_CLOSE -> {
+                if (ticks < 12) return false;
+                require(app().equals("home") && recentDock(phone).subList(0, 2).equals(List.of("clock", "settings"))
+                                && PhoneTheme.load().recentApps.equals(List.of("clock", "settings")),
+                        "reopening the recent app moves it to the front without adding a duplicate");
                 toggleLauncherFold();
                 next(Step.FOLD_COLLAPSED);
             }
@@ -720,7 +764,8 @@ final class TurboMobileFeatureVerification {
                 if (ticks < 22) return false;
                 require(foldLift > .045f && Math.abs(motion.hingeSpeed()) < .01f, "folding pulls the cords, then the hinge settles");
                 var ids = PhoneHandMode.apps().stream().map(PhoneHandMode.App::id).toList();
-                require(PhoneHandMode.columns() == 8 && ids.contains("camera") && ids.contains("clock"),
+                require(PhoneHandMode.columns() == 8 && ids.contains("camera") && ids.contains("clock")
+                                && PhoneHandMode.apps().stream().filter(entry -> PhoneLauncherGrid.recent(entry.slot())).count() == 4,
                         "the raised Duo projects the same two launcher pages");
                 clickHandModeBinding("hingeBind");
                 next(Step.ITEM_SWING);
@@ -1264,7 +1309,37 @@ final class TurboMobileFeatureVerification {
                 if (ticks < 10 || PhoneHandDisplay.frame() == null) return false;
                 require(PhoneHandMode.usingHeldPhone() && PhoneCallView.handset(client.player).model().equals(PhoneHandset.MELON),
                         "the renamed melon item opens the live launcher in hand");
+                var recents = PhoneHandMode.apps().stream().filter(entry -> PhoneLauncherGrid.recent(entry.slot())).toList();
+                require(recents.size() == 4 && recents.stream().map(PhoneHandMode.App::id).distinct().count() == 4,
+                        "four distinct recent shortcuts appear on the held Melon");
+                var target = recents.stream().filter(entry -> Set.of("clock", "settings", "ideas", "market").contains(entry.id()))
+                        .findFirst().orElseThrow();
+                for (int attempts = 0; attempts < 24 && !PhoneHandMode.apps().get(PhoneHandMode.focus()).equals(target); attempts++) {
+                    PhoneHandMode.key(InputConstants.PRESS, new KeyEvent(InputConstants.KEY_RIGHT, 0, 0));
+                }
+                require(PhoneHandMode.apps().get(PhoneHandMode.focus()).equals(target),
+                        "the arrow keys reach a recent tile");
                 capture = "turbomobile-melon-held.png";
+                next(Step.MELON_RECENT);
+            }
+            case MELON_RECENT -> {
+                var target = PhoneHandMode.apps().get(PhoneHandMode.focus());
+                if (ticks == 1) {
+                    PhoneHandMode.key(InputConstants.PRESS, new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                    return false;
+                }
+                if (ticks < 10) return false;
+                require(client.gui.screen() instanceof PhoneScreen held && held.handDisplay()
+                                && target.id().equals(field("app").get(held))
+                                && field("zoomSlot").getInt(held) == target.slot(),
+                        "Enter launches the chosen tile at its position on the held screen");
+                var held = (PhoneScreen) client.gui.screen();
+                String recent = (String) field("app").get(held);
+                held.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0));
+                require(client.gui.screen() == null && PhoneHandMode.usingHeldPhone()
+                                && PhoneHandMode.apps().get(PhoneHandMode.focus()).equals(
+                                        new PhoneHandMode.App(recent, PhoneLauncherGrid.recentSlot(0))),
+                        "returning to the held launcher restores focus to the reordered tile");
                 next(Step.MELON_MENU);
             }
             case MELON_MENU -> {
@@ -1283,6 +1358,9 @@ final class TurboMobileFeatureVerification {
                             .map(slot -> PhoneLauncherGrid.column(slot, grid.columns())).distinct().count();
                     require(grid.columns() == 6 && occupied == 6 && PhoneHandMode.columns() == 6,
                             "six active shortcut columns fit the square screen and the held model");
+                    require(recentDock(menu).equals(PhoneHandMode.apps().stream()
+                                    .filter(entry -> PhoneLauncherGrid.recent(entry.slot())).map(PhoneHandMode.App::id).toList()),
+                            "held and full-screen Melon launchers share the same dock order");
                 }
                 if (ticks < 12) return false;
                 capture = "turbomobile-melon-menu.png";
@@ -1703,10 +1781,18 @@ final class TurboMobileFeatureVerification {
 
     private void clickHomeIcon(String id) throws Exception {
         var theme = (PhoneTheme) field("theme").get(phone);
-        int slot = theme.appSlots.get(id);
-        var grid = launcherGrid(phone);
-        var at = phonePointer(grid.tileX(slot) + grid.tileSize(slot) / 2.0, grid.cellY(slot) + 14);
+        var at = launcherPointer(theme.appSlots.get(id));
         require(phone.mouseClicked(at, false) && phone.mouseReleased(at), "touch launcher icon " + id);
+    }
+
+    private MouseButtonEvent launcherPointer(int slot) throws Exception {
+        var grid = launcherGrid(phone);
+        return phonePointer(grid.tileX(slot) + grid.tileSize(slot) / 2.0, grid.cellY(slot) + 14);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<String> recentDock(PhoneScreen screen) throws Exception {
+        return (List<String>) field("recentDock").get(screen);
     }
 
     private static PhoneLauncherGrid launcherGrid(PhoneScreen screen) throws Exception {
@@ -1748,6 +1834,19 @@ final class TurboMobileFeatureVerification {
                     require(grid.widgetGroupAt(view, grid.widgetX(group) + grid.widgetWidth() / 2.0) == group,
                             "widget dragging uses the same group as rendering on " + grid.device());
                 }
+            }
+            for (int i = 0; i < PhoneLauncherGrid.RECENT_COUNT; i++) {
+                int slot = PhoneLauncherGrid.recentSlot(i);
+                require(grid.visible(slot, 0) == grid.hasRecentDock(), "recent tiles require a wide display");
+                if (!grid.hasRecentDock()) continue;
+                double center = grid.tileX(slot) + grid.tileSize(slot) / 2.0;
+                require(center > grid.dockDividerX() && center < grid.left() + grid.width()
+                                && grid.slotAt(0, center, grid.cellY(slot) + 14) == slot,
+                        "every recent tile fits and maps to its own hit target on " + grid.device());
+            }
+            if (grid.hasRecentDock()) {
+                require(grid.slotAt(0, grid.dockDividerX(), grid.dockY() + 14) == -1,
+                        "the dock divider is outside the pin and recent hit targets");
             }
         }
     }

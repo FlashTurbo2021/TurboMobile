@@ -91,7 +91,7 @@ public final class PhoneClient {
         }
         client.gui.setScreen(screen);
     }
-    static void openFromHand(String app) {
+    static void openFromHand(PhoneHandMode.App app) {
         var screen = new PhoneScreen(snapshot());
         screen.openFromHand(app, PhoneHandMode.heldPhone());
         screen.handDisplay(true);

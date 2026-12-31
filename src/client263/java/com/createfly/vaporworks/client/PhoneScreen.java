@@ -148,7 +148,7 @@ public final class PhoneScreen extends Screen {
         if(homeGesture&&draggedHome.isEmpty()&&Math.abs(homePointerX-homeDownX)>10)return (float)Math.clamp(homePointerX-homeDownX,-pw,pw);
         return pageFrom*(1-PhoneLock.ease((System.currentTimeMillis()-pageAt)/300.0));
     }
-    private String handApp = "home";
+    private PhoneHandMode.App handApp;
     private boolean handLaunchPending;
     private boolean fromHand;
     private boolean handDisplay;
@@ -183,7 +183,7 @@ public final class PhoneScreen extends Screen {
     }
 
 
-    void openFromHand(String target, PhoneHandMode.HeldPhone phone) {
+    void openFromHand(PhoneHandMode.App target, PhoneHandMode.HeldPhone phone) {
         fromHand = true;
         homeGroup = PhoneHandMode.group();
         heldPhone = phone;
@@ -197,16 +197,16 @@ public final class PhoneScreen extends Screen {
     }
 
     void openCallFromHand() {
-        openFromHand("home", null);
+        openFromHand(null, null);
         handCallOnly = true;
         handDisplay(true);
     }
 
     private void launchHandApp() {
         var next = handApp;
-        handApp = "home";
+        handApp = null;
         handLaunchPending = false;
-        if (!next.equals("home")) launchApp(next);
+        if (next != null) launchApp(next.id(), next.slot());
     }
 
     private void unlock(){
@@ -266,20 +266,20 @@ public final class PhoneScreen extends Screen {
         center(g,LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM",Locale.forLanguageTag("ru"))),top+141,0xffe3edff);
         if(!lockHint.isEmpty()){var lines=font.split(PhoneTheme.label(lockHint),w);int y=top+263;for(var line:lines){PhoneTypography.draw(g,font,line,x,y,0xffffc5d0);y+=12;}}
     }
-    private void renderHomePage(GuiGraphicsExtractor g, PhoneLauncherGrid grid, int view, float offset, String hiddenIcon) {
+    private void renderHomePage(GuiGraphicsExtractor g, PhoneLauncherGrid grid, int view, float offset, int hiddenSlot) {
         g.pose().pushMatrix();
         g.pose().translate(offset, 0);
         for (String id : homeApps()) {
             Integer slot = theme.appSlots.get(id);
             if (slot == null || PhoneHomeLayout.dock(slot) || !grid.visible(slot, view)
-                    || id.equals(draggedHome) || id.equals(hiddenIcon)) continue;
+                    || id.equals(draggedHome) || slot == hiddenSlot) continue;
             drawLauncherIcon(g, grid, id, slot);
         }
         g.pose().popMatrix();
     }
 
     private void drawLauncherIcon(GuiGraphicsExtractor g, PhoneLauncherGrid grid, String id, int slot) {
-        if (PhoneHomeLayout.dock(slot)) {
+        if (PhoneLauncherGrid.dock(slot)) {
             PhoneButton.appTile(g, appIcon(id), appColor(id), grid.tileX(slot), grid.cellY(slot), grid.tileSize(slot), false);
         } else {
             PhoneButton.drawApp(g, font, appTitle(id), appIcon(id), appColor(id),
@@ -322,6 +322,8 @@ public final class PhoneScreen extends Screen {
     private int gameDialogState=-1;
     private int homeGroup,installTicks;
     private String pressedHome="",draggedHome="";
+    private int pressedHomeSlot = -1;
+    private List<String> recentDock = List.of();
     private double homeDownX,homeDownY,homePointerX,homePointerY;
     private long homeDownAt,homeEdgeAt,homeWheelAt;
     private boolean homeGesture;
@@ -598,35 +600,47 @@ public final class PhoneScreen extends Screen {
     private void buyLoot(String kind){if(lootPending)return;lootPending=true;request("lootbox",kind,"",0);}
     private boolean distributionApp(String id){return !Distribution.CURSEFORGE||(!webApp(id)&&!id.equals("doom"));}
     private void launchApp(String id) {
+        launchApp(id, theme.appSlots.getOrDefault(id, -1));
+    }
+
+    private void launchApp(String id, int slot) {
         String previousIcon = launchingIcon;
+        int previousSlot = launchingSlot;
         launchingIcon = id;
+        launchingSlot = slot;
         try {
-            activateApp(id);
+            if (activateApp(id) && supportsRecentDock() && homeApps().contains(id)) {
+                theme.rememberApp(id);
+                if (fromHand && id.equals(FoxMobileApp.ID)) PhoneHandMode.refreshLauncher();
+            }
         } finally {
             launchingIcon = previousIcon;
+            launchingSlot = previousSlot;
         }
     }
 
-    private void activateApp(String id){
-        if(!distributionApp(id)){status("Недоступно в сборке CurseForge");return;}
-        if(id.equals("camera")){openWorldPhoto("");return;}
+    private boolean activateApp(String id){
+        if(!distributionApp(id)){status("Недоступно в сборке CurseForge");return false;}
+        if(id.equals("camera")){openWorldPhoto("");return worldPhoto != null;}
         if(id.equals(FoxMobileApp.ID)){
             if(!FoxMobileApp.installed())status("В этой сборке нет Fox Mobile");
             else if(!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("voicechat"))status("Установи Simple Voice Chat для Fox Mobile");
-            else if(!FoxMobileApp.open(minecraft))status("Не удалось открыть Fox Mobile");
-            return;
+            else if(FoxMobileApp.open(minecraft))return true;
+            else status("Не удалось открыть Fox Mobile");
+            return false;
         }
-        if(DOWNLOADS.contains(id)&&!theme.installed.contains(installKey(id))){go("market");status("Установите «"+appTitle(id)+"»");return;}
-        if(id.equals("solitaire")){if(solitaire==null)solitaire=new PhoneSolitaire();go(id);return;}
-        if(id.equals("four")){fourShowContacts=false;go(id);return;}
-        if(BoardGameRelay.APPS.contains(id)){acceptTableGames();go(id);return;}
-        if(id.equals(PocketPet.APP)){pocketPet();go(id);return;}
-        if(id.equals("durak")){go(id);cardsAction("list","",0);return;}
-        if(webApp(id)){if(browser!=null)browser.detach();browser=PhoneBrowser.acquire(id);webFocus=!handDisplay;webMenu=false;go(id);return;}
-        if(id.equals("doom")){if(doom!=null)doom.close();doom=new PhoneDoom();doom.sensitivity(theme.doomSensitivity);doom.volume(theme.doomVolume);go("doom");return;}
-        if(id.equals("game_courier")){acceptTableGames();go(BoardGameRelay.COURIER_RACE);return;}
-        if(id.startsWith("game_")){launchGame(Arrays.asList(PhoneGame.IDS).indexOf(id.substring(5)));return;}
+        if(DOWNLOADS.contains(id)&&!theme.installed.contains(installKey(id))){go("market");status("Установите «"+appTitle(id)+"»");return false;}
+        if(id.equals("solitaire")){if(solitaire==null)solitaire=new PhoneSolitaire();go(id);return true;}
+        if(id.equals("four")){fourShowContacts=false;go(id);return true;}
+        if(BoardGameRelay.APPS.contains(id)){acceptTableGames();go(id);return true;}
+        if(id.equals(PocketPet.APP)){pocketPet();go(id);return true;}
+        if(id.equals("durak")){go(id);cardsAction("list","",0);return true;}
+        if(webApp(id)){if(browser!=null)browser.detach();browser=PhoneBrowser.acquire(id);webFocus=!handDisplay;webMenu=false;go(id);return true;}
+        if(id.equals("doom")){if(doom!=null)doom.close();doom=new PhoneDoom();doom.sensitivity(theme.doomSensitivity);doom.volume(theme.doomVolume);go("doom");return true;}
+        if(id.equals("game_courier")){acceptTableGames();go(BoardGameRelay.COURIER_RACE);return true;}
+        if(id.startsWith("game_")){launchGame(Arrays.asList(PhoneGame.IDS).indexOf(id.substring(5)));return true;}
         if(id.equals("navigator")){if(railwayApp==null)railwayApp=PhoneNavigationApp.create(this);go(id);if(railwayApp!=null)railwayApp.open();else navQuery();rebuildWidgets();}else go(id);
+        return true;
     }
     private PhoneLauncherGrid launcherGrid() {
         boolean unfolded = handsetUnfolded || !handDisplay && foldable == PhoneFold.DUO && pw == foldable.openWidth;
@@ -864,10 +878,35 @@ public final class PhoneScreen extends Screen {
         for(String id:DOWNLOADS)if(distributionApp(id)&&theme.installed.contains(installKey(id)))result.add(id);
         return result;
     }
+
+    private boolean supportsRecentDock() {
+        return !laptop && PhoneLauncherGrid.columns(theme.device, true) > 4;
+    }
+
+    private void refreshRecentDock(List<String> apps) {
+        if (!supportsRecentDock()) return;
+        var candidates = new ArrayList<>(apps);
+        candidates.removeIf(id -> PhoneHomeLayout.dock(theme.appSlots.getOrDefault(id, -1)));
+        if (!FoxMobileApp.installed() || !net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("voicechat")) {
+            candidates.remove(FoxMobileApp.ID);
+        }
+        var shortcuts = new LinkedHashSet<>(theme.recentApps);
+        shortcuts.retainAll(candidates);
+        // Keep the random suggestions stable across reopens and launcher rebuilds.
+        Collections.shuffle(candidates, new Random(theme.profileSeed()));
+        shortcuts.addAll(candidates);
+        recentDock = shortcuts.stream().limit(PhoneLauncherGrid.RECENT_COUNT).toList();
+    }
+
     List<PhoneHandMode.App> handLauncher() {
         theme.device = mi9t() ? PhoneClient.miFirmware().style : PhoneClient.device();
         configureHomeLayout();
-        return homeApps().stream().map(id -> new PhoneHandMode.App(id, theme.appSlots.get(id))).toList();
+        var entries = new ArrayList<PhoneHandMode.App>();
+        for (String id : homeApps()) entries.add(new PhoneHandMode.App(id, theme.appSlots.get(id)));
+        for (int i = 0; i < recentDock.size(); i++) {
+            entries.add(new PhoneHandMode.App(recentDock.get(i), PhoneLauncherGrid.recentSlot(i)));
+        }
+        return List.copyOf(entries);
     }
 
     int handLastGroup() { return launcherLastGroup(); }
@@ -887,7 +926,7 @@ public final class PhoneScreen extends Screen {
         }
         var grid = new PhoneLauncherGrid(theme.device, 0, 0, width, height, PhoneHandMode.columns());
         int view = grid.view(PhoneHandMode.group());
-        PhoneStyle.homeChrome(g,font,theme,0,0,pw,ph);
+        PhoneStyle.homeChrome(g, font, theme, grid);
         renderWidgetPage(g, grid, view, 0);
         var apps = PhoneHandMode.apps();
         int focus = PhoneHandMode.focus();
@@ -937,6 +976,7 @@ public final class PhoneScreen extends Screen {
             homeGroup = Math.min(homeGroup, launcherLastGroup());
         }
         if (!previous.equals(theme.appSlots)) theme.save();
+        refreshRecentDock(apps);
     }
 
     private void homeWidgets() {
@@ -962,11 +1002,19 @@ public final class PhoneScreen extends Screen {
                         .icon(appIcon(id), appColor(id));
             }
         }
+        if (grid.hasRecentDock()) {
+            for (int i = 0; i < recentDock.size(); i++) {
+                String id = recentDock.get(i);
+                int slot = PhoneLauncherGrid.recentSlot(i), size = grid.tileSize(slot);
+                button(appTitle(id), grid.tileX(slot), grid.cellY(slot), size, size,
+                        () -> launchHomeIcon(id, slot)).hitOnly();
+            }
+        }
     }
 
     private void launchHomeIcon(String id, int slot) {
-        if (!PhoneHomeLayout.dock(slot)) homeGroup = PhoneLauncherGrid.group(slot);
-        launchApp(id);
+        if (!PhoneLauncherGrid.dock(slot)) homeGroup = PhoneLauncherGrid.group(slot);
+        launchApp(id, slot);
     }
 
     private void homeMenuAction(boolean wallpaper) {
@@ -2620,12 +2668,24 @@ public final class PhoneScreen extends Screen {
 
     private static final int APP_OPEN_MS = 360, APP_CLOSE_MS = 300;
     private String launchingIcon, zoomIcon;
+    private int launchingSlot = -1, zoomSlot = -1;
     private long appZoomAt, appClosingAt;
     private float closeFrom;
 
     private void go(String next) {
         if (!app.equals("home") && next.equals("home") && (laptop || zoomIcon != null && !landscape)) {
             if (appClosingAt == 0) {
+                if (!laptop) {
+                    refreshRecentDock(homeApps());
+                    if (PhoneLauncherGrid.recent(zoomSlot)) {
+                        int index = recentDock.indexOf(zoomIcon);
+                        if (index < 0 || !launcherGrid().hasRecentDock()) {
+                            goNow(next);
+                            return;
+                        }
+                        zoomSlot = PhoneLauncherGrid.recentSlot(index);
+                    }
+                }
                 long now = System.currentTimeMillis();
                 closeFrom = appOpenness(now);
                 appClosingAt = now;
@@ -2660,12 +2720,14 @@ public final class PhoneScreen extends Screen {
         boolean fromLauncher = app.equals("home") && !next.equals("home") && !laptop && !landscape;
         if (next.equals("home")) {
             zoomIcon = null;
+            zoomSlot = -1;
         } else if (fromLauncher) {
-            zoomIcon = launchingIcon;
-            Integer slot = zoomIcon == null ? null : theme.appSlots.get(zoomIcon);
-            if (slot != null && fromHand && !PhoneHomeLayout.dock(slot)) homeGroup = PhoneLauncherGrid.group(slot);
+            if (launchingSlot >= 0 && fromHand && !PhoneLauncherGrid.dock(launchingSlot)) {
+                homeGroup = PhoneLauncherGrid.group(launchingSlot);
+            }
             var grid = launcherGrid();
-            if (slot == null || !grid.visible(slot, grid.view(homeGroup))) zoomIcon = null;
+            zoomSlot = grid.visible(launchingSlot, grid.view(homeGroup)) ? launchingSlot : -1;
+            zoomIcon = zoomSlot == -1 ? null : launchingIcon;
         }
         widgetMenu = null;
         if (fromHand && next.equals("home") && !app.equals("home") && !lockVisible()
@@ -3472,6 +3534,7 @@ public final class PhoneScreen extends Screen {
                         }
                     }, installed ? "Удалить" : "", installed ? () -> {
                         theme.installed.remove(key);
+                        theme.recentApps.remove(id);
                         theme.save();
                         rebuildWidgets();
                     } : null));
@@ -3935,7 +3998,7 @@ public final class PhoneScreen extends Screen {
         if(lockVisible()&&lockMode.equals("finger")&&now-biometricAt>280)unlock();
         if(homeGesture&&!minecraft.isWindowActive()){homeGesture=false;pressedHome=draggedHome="";pageFrom=0;rebuildWidgets();}
         if(!homeGesture&&pageAt>0&&now-pageAt>=300){pageFrom=0;previousHome=-1;}
-        if(homeGesture&&draggedHome.isEmpty()&&!pressedHome.isEmpty()&&System.currentTimeMillis()-homeDownAt>=280&&Math.hypot(homePointerX-homeDownX,homePointerY-homeDownY)<10){draggedHome=pressedHome;rebuildWidgets();}
+        if (homeGesture) startHomeDrag(now);
         if(app.equals("home")&&!draggedHome.isEmpty()&&homePointerY>=top+74&&System.currentTimeMillis()-homeEdgeAt>650){
             if(homePointerX<left+18&&launcherGrid().view(homeGroup)>0)turnHome(-1);
             else if(homePointerX>left+pw-18)turnHome(1);
@@ -4213,10 +4276,10 @@ public final class PhoneScreen extends Screen {
         if (theme.bricked && !laptop) {
             PhoneBootScreen.draw(g, font, theme, left, top, pw, ph, bootAt);
         } else {
-            Integer slot = zoomIcon == null ? null : theme.appSlots.get(zoomIcon);
             float openness = appOpenness(System.currentTimeMillis());
-            if (slot != null && openness < 1 && !landscape && !lockVisible() && comms.phase().equals("idle")) {
-                renderAppZoom(g, partial, updateScroll, slot, openness);
+            if (zoomIcon != null && openness < 1 && !landscape && !lockVisible() && comms.phase().equals("idle")
+                    && (!PhoneLauncherGrid.recent(zoomSlot) || launcherGrid().hasRecentDock())) {
+                renderAppZoom(g, partial, updateScroll, zoomSlot, openness);
             } else {
                 renderPhoneContent(g, mx, my, partial, updateScroll, true);
             }
@@ -4228,7 +4291,7 @@ public final class PhoneScreen extends Screen {
     private void renderAppZoom(GuiGraphicsExtractor g, float partial, boolean updateScroll, int slot, float openness) {
         var grid = launcherGrid();
         int iconSize = grid.tileSize(slot), iconX = grid.tileX(slot), iconY = grid.cellY(slot);
-        float iconShift = !PhoneHomeLayout.dock(slot) && appClosingAt == 0 ? pageShift() : 0;
+        float iconShift = !PhoneLauncherGrid.dock(slot) && appClosingAt == 0 ? pageShift() : 0;
         int x = Math.round(net.minecraft.util.Mth.lerp(openness, iconX + iconShift, left));
         int y = Math.round(net.minecraft.util.Mth.lerp(openness, iconY, top));
         int w = Math.round(net.minecraft.util.Mth.lerp(openness, iconSize, pw));
@@ -4241,12 +4304,12 @@ public final class PhoneScreen extends Screen {
         g.enableScissor(left + 4, grid.gridTop() - 4, left + pw - 4, grid.dotsY() - 6);
         float shift = pageShift();
         int view = grid.view(homeGroup), neighbor = neighborHome(grid, shift);
-        renderHomePage(g, grid, view, shift, zoomIcon);
+        renderHomePage(g, grid, view, shift, slot);
         if (Math.abs(shift) > .1f && neighbor >= 0 && neighbor <= grid.view(launcherLastGroup()) && neighbor != view) {
-            renderHomePage(g, grid, neighbor, shift + (shift < 0 ? pw : -pw), null);
+            renderHomePage(g, grid, neighbor, shift + (shift < 0 ? pw : -pw), -1);
         }
         g.disableScissor();
-        drawHomeDock(g, grid, zoomIcon);
+        drawHomeDock(g, grid, slot);
         g.nextStratum();
         int panelFill = theme.bg();
         float panelOpacity = PhoneLock.ease(openness / .26);
@@ -4286,7 +4349,7 @@ public final class PhoneScreen extends Screen {
     }
 
     private void drawLauncherDecoration(GuiGraphicsExtractor g, PhoneLauncherGrid grid) {
-        PhoneStyle.homeChrome(g, font, theme, left, top, pw, ph);
+        PhoneStyle.homeChrome(g, font, theme, grid);
         float shift = pageShift();
         int view = grid.view(homeGroup), neighbor = neighborHome(grid, shift);
         g.enableScissor(left + 4, top + 32, left + pw - 4, grid.dockY() - 24);
@@ -4308,11 +4371,17 @@ public final class PhoneScreen extends Screen {
         }
     }
 
-    private void drawHomeDock(GuiGraphicsExtractor g, PhoneLauncherGrid grid, String hiddenIcon) {
+    private void drawHomeDock(GuiGraphicsExtractor g, PhoneLauncherGrid grid, int hiddenSlot) {
         for (String id : homeApps()) {
             Integer slot = theme.appSlots.get(id);
-            if (slot == null || !PhoneHomeLayout.dock(slot) || id.equals(draggedHome) || id.equals(hiddenIcon)) continue;
+            if (slot == null || !PhoneHomeLayout.dock(slot) || id.equals(draggedHome) || slot == hiddenSlot) continue;
             drawLauncherIcon(g, grid, id, slot);
+        }
+        if (grid.hasRecentDock()) {
+            for (int i = 0; i < recentDock.size(); i++) {
+                int slot = PhoneLauncherGrid.recentSlot(i);
+                if (slot != hiddenSlot) drawLauncherIcon(g, grid, recentDock.get(i), slot);
+            }
         }
     }
 
@@ -4648,11 +4717,11 @@ public final class PhoneScreen extends Screen {
             if (Math.abs(shift) > .1f) {
                 int neighbor = neighborHome(grid, shift);
                 if (neighbor >= 0 && neighbor <= grid.view(launcherLastGroup()) && neighbor != grid.view(homeGroup)) {
-                    renderHomePage(g, grid, neighbor, shift + (shift < 0 ? pw : -pw), null);
+                    renderHomePage(g, grid, neighbor, shift + (shift < 0 ? pw : -pw), -1);
                 }
             }
             g.pose().pushMatrix();g.pose().translate(shift,0);super.extractRenderState(g,(int)(localX(mx,my)),(int)(localY(mx,my)),partial);g.pose().popMatrix();g.disableScissor();
-            drawHomeDock(g, grid, null);
+            drawHomeDock(g, grid, -1);
         }else {if(webOpen()||app.equals("doom")){g.disableScissor();g.enableScissor(left+4,top+4,left+pw-4,top+ph-4);}super.extractRenderState(g,(int)(localX(mx,my)),(int)(localY(mx,my)),partial);}
         if(handDisplay && !homeMenu && getFocused() instanceof AbstractWidget widget
                 && widget.active && widget.visible && widget!=contactNavigation && !(widget instanceof PhoneScrollList) && !(widget instanceof PhoneGallery)) {
@@ -5003,7 +5072,16 @@ public final class PhoneScreen extends Screen {
         if(e.button()==InputConstants.MOUSE_BUTTON_LEFT&&app.equals("home")&&PhoneStyle.pixel(theme.device)&&comms.phase().equals("idle")&&xx>=left+13&&xx<left+pw-13&&yy>=top+ph-42&&yy<top+ph-17){launchApp("browser");if(browser!=null){browser.home();rebuildWidgets();}webFocus=false;webTextFocus(false);if(browserAddress!=null){setFocused(browserAddress);browserAddress.setFocused(true);browserAddress.setHighlightPos(0);}return true;}
         if(!theme.bricked&&app.equals("home")&&comms.phase().equals("idle")&&e.button()==com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT&&xx>=left&&xx<left+pw&&yy>=top+38&&yy<top+ph-17){
             homeGesture=true;homeDownX=homePointerX=xx;homeDownY=homePointerY=yy;homeDownAt=homeEdgeAt=System.currentTimeMillis();pressedHome="";
-            int slot=homeCell(xx,yy);for(var entry:theme.appSlots.entrySet())if(entry.getValue()==slot)pressedHome=entry.getKey();String widget=widgetAt(xx,yy);if(!widget.isEmpty())pressedHome=widget;return true;
+            pressedHomeSlot = homeCell(xx,yy);
+            if (PhoneLauncherGrid.recent(pressedHomeSlot)) {
+                int index = PhoneLauncherGrid.recentIndex(pressedHomeSlot);
+                if (index < recentDock.size()) pressedHome = recentDock.get(index);
+            } else {
+                for (var entry : theme.appSlots.entrySet()) if (entry.getValue() == pressedHomeSlot) pressedHome = entry.getKey();
+                String widget = widgetAt(xx, yy);
+                if (!widget.isEmpty()) pressedHome = widget;
+            }
+            return true;
         }
         if(gameOpen()&&comms.phase().equals("idle")&&!game.over&&!game.paused){
             int gameLeft=left+(pw-236)/2;
@@ -5036,16 +5114,24 @@ public final class PhoneScreen extends Screen {
         }if(draggingScroll){draggingScroll=false;return true;}if(scrollPanel!=null&&scrollPanel.mouseReleased(pointer(e)))return true;return super.mouseReleased(pointer(e));}
     private boolean removableHome(){return draggedHome.startsWith("@")||DOWNLOADS.contains(draggedHome);}
     private boolean homeRemoveTarget(double x,double y){return removableHome()&&x>=left+44&&x<left+pw-44&&y>=top+35&&y<top+69;}
+    private void startHomeDrag(long now) {
+        if (draggedHome.isEmpty() && !pressedHome.isEmpty() && !PhoneLauncherGrid.recent(pressedHomeSlot)
+                && now - homeDownAt >= 280 && Math.hypot(homePointerX - homeDownX, homePointerY - homeDownY) < 10) {
+            draggedHome = pressedHome;
+            rebuildWidgets();
+        }
+    }
     private void finishHomeGesture(double x,double y){
         homePointerX=x;homePointerY=y;
         float releasedShift=pageShift();String pressed=pressedHome;
-        homeGesture=false;pressedHome="";
+        int pressedSlot = pressedHomeSlot;
+        homeGesture=false;pressedHome="";pressedHomeSlot=-1;
         pageFrom=releasedShift;pageAt=System.currentTimeMillis();previousHome=-1;
         if(!draggedHome.isEmpty()){
             var widget=homeWidget(draggedHome);
             if(homeRemoveTarget(x,y)){
                 if(widget!=null)theme.homeWidgets.remove(widget);
-                else {theme.installed.remove(installKey(draggedHome));theme.appSlots.remove(draggedHome);}
+                else {theme.installed.remove(installKey(draggedHome));theme.appSlots.remove(draggedHome);theme.recentApps.remove(draggedHome);}
                 theme.save();
             }
             else if (widget != null) {
@@ -5077,6 +5163,8 @@ public final class PhoneScreen extends Screen {
             if (widget != null) {
                 homeGroup = WidgetPosition.of(widget).group();
                 go("widgets");
+            } else if (PhoneLauncherGrid.recent(pressedSlot)) {
+                launchHomeIcon(pressed, pressedSlot);
             } else if (theme.appSlots.containsKey(pressed)) {
                 launchHomeIcon(pressed, theme.appSlots.get(pressed));
             }
@@ -5090,7 +5178,7 @@ public final class PhoneScreen extends Screen {
             return true;
         }
         if(photoDragging&&worldPhoto()!=null){worldPhoto.aim(dx/phoneScale(),dy/phoneScale());return true;}if(flipCover()||hingeMoving())return true;if(desktopDrag(localX(e.x(),e.y()),localY(e.x(),e.y())))return true;if(windowDragging){double xx=localX(e.x(),e.y()),yy=localY(e.x(),e.y());windowX=Math.clamp(windowX+(int)Math.round(xx-windowDragX),-60,60);windowY=Math.clamp(windowY+(int)Math.round(yy-windowDragY),-40,40);windowDragX=xx;windowDragY=yy;rebuildWidgets();return true;}if(hardware!=null&&hardware.drag(localX(e.x(),e.y()),localY(e.x(),e.y())))return true;if(theme.bricked)return true;if(solitaireDragging){solitaireX=localX(e.x(),e.y());solitaireY=localY(e.x(),e.y());return true;}if(statusGesture){statusDx=localX(e.x(),e.y())-statusDownX;statusDy=localY(e.x(),e.y())-statusDownY;return true;}if(colorDragging){pickColor(localX(e.x(),e.y()),localY(e.x(),e.y()));return true;}if(mergeSwipe)return true;if(webOpen()&&webPressed){browser.mouse(506,webX(localX(e.x(),e.y())),webY(localY(e.x(),e.y())),webButton(e.button()));return true;}if(doomMouseCaptured())return true;if(blockDragging){blockX=localX(e.x(),e.y());blockY=localY(e.x(),e.y());return true;}if(lockGesture)return true;if(homeGesture){
-            if(draggedHome.isEmpty()&&!pressedHome.isEmpty()&&Math.hypot(homePointerX-homeDownX,homePointerY-homeDownY)<10&&System.currentTimeMillis()-homeDownAt>=280){draggedHome=pressedHome;rebuildWidgets();}
+            startHomeDrag(System.currentTimeMillis());
             homePointerX=localX(e.x(),e.y());homePointerY=localY(e.x(),e.y());return true;}
         if(draggingScroll){dragScroll(localY(e.x(),e.y()));return true;}if(scrollPanel!=null&&scrollPanel.mouseDragged(pointer(e),(dx*Math.cos(contentAngle())+dy*Math.sin(contentAngle()))/phoneScale(),(-dx*Math.sin(contentAngle())+dy*Math.cos(contentAngle()))/phoneScale()))return true;return super.mouseDragged(pointer(e),(dx*Math.cos(contentAngle())+dy*Math.sin(contentAngle()))/phoneScale(),(-dx*Math.sin(contentAngle())+dy*Math.cos(contentAngle()))/phoneScale());}
     private void dragScroll(double yy){
