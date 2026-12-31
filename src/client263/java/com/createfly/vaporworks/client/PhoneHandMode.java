@@ -1,5 +1,6 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.PhoneHomeLayout;
 import com.createfly.vaporworks.clientonly.ClientMod;
 import com.createfly.vaporworks.clientonly.VoiceBridgeCalls;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -20,9 +21,7 @@ import java.util.List;
 
 /** Launcher navigation for a raised phone, optionally bound to a held item. */
 public final class PhoneHandMode {
-    record App(String id, int slot) {
-        int position() { return slot % 20; }
-    }
+    record App(String id, int slot) {}
 
     private record Entry(String label, Runnable action) {}
 
@@ -39,9 +38,11 @@ public final class PhoneHandMode {
     private static Object level;
     private static boolean raised, waitUseRelease;
     private static HeldPhone heldPhone;
-    private static int selection, page;
+    private static int selection, group;
     private static PhoneScreen launcher;
     private static List<App> launcherApps = List.of();
+    private static List<App> visibleApps = List.of();
+    private static int visibleView = -1, visibleColumns;
     private static String launcherDevice = "", unlockedPin = "";
 
     private PhoneHandMode() {}
@@ -126,13 +127,14 @@ public final class PhoneHandMode {
         String device = PhoneClient.device();
         if (!launcherDevice.equals(device)) {
             clearUnlock();
-            page = 0;
+            group = 0;
             selection = 0;
             launcherDevice = device;
         }
         launcher = new PhoneScreen(PhoneClient.snapshot());
         launcherApps = launcher.handLauncher();
-        page = Math.min(page, launcher.handPages() - 1);
+        group = Math.min(group, launcher.handLastGroup());
+        visibleView = -1;
     }
 
     static void lower() {
@@ -140,7 +142,9 @@ public final class PhoneHandMode {
         heldPhone = null;
         launcher = null;
         launcherApps = List.of();
-        selection = page = 0;
+        visibleApps = List.of();
+        visibleView = -1;
+        selection = group = 0;
         clearUnlock();
     }
 
@@ -161,16 +165,26 @@ public final class PhoneHandMode {
     public static boolean openByDefault(String model) { return PhoneFold.of(model) == PhoneFold.FLIP; }
     public static boolean unfolded(String model) { return HINGES.getOrDefault(model, openByDefault(model)); }
     public static void unfolded(boolean value) {
-        HINGES.put(PhoneCallView.handset(Minecraft.getInstance().player).model(), value);
+        setHinge(PhoneCallView.handset(Minecraft.getInstance().player).model(), value);
     }
     private static boolean toggleHinge(String model) {
         if (!foldable(model)) return false;
-        HINGES.put(model, !unfolded(model));
+        setHinge(model, !unfolded(model));
         return true;
     }
+
+    private static void setHinge(String model, boolean unfolded) {
+        var before = model.equals(launcherDevice) ? apps() : List.<App>of();
+        var focused = before.isEmpty() ? null : before.get(Math.min(selection, before.size() - 1));
+        if (focused != null && !PhoneHomeLayout.dock(focused.slot())) group = PhoneLauncherGrid.group(focused.slot());
+        HINGES.put(model, unfolded);
+        if (focused != null) selection = Math.max(0, apps().indexOf(focused));
+    }
+
     public static boolean foldable(String model) { return PhoneFold.of(model) != null; }
     static PhoneScreen launcher() { return launcher; }
-    public static int page() { return page; }
+    static int group() { return group; }
+    static int columns() { return PhoneLauncherGrid.columns(launcherDevice, unfolded(launcherDevice)); }
     public static int focus() { return Math.min(selection, Math.max(0, apps().size() - 1)); }
 
     static boolean matchesHingeBind(KeyEvent event) { return hingeBind != null && hingeBind.matches(event); }
@@ -222,8 +236,15 @@ public final class PhoneHandMode {
 
     static List<App> apps() {
         if (launcher == null) return List.of();
-        return launcherApps.stream().filter(app -> app.slot() / 20 == page || app.position() >= 16)
-                .sorted(Comparator.comparingInt(App::position)).toList();
+        int columns = columns(), view = PhoneLauncherGrid.view(group, columns);
+        if (view != visibleView || columns != visibleColumns) {
+            visibleApps = launcherApps.stream().filter(app -> PhoneLauncherGrid.visible(app.slot(), view, columns))
+                    .sorted(Comparator.comparingInt(app -> PhoneLauncherGrid.row(app.slot()) * columns
+                            + PhoneLauncherGrid.column(app.slot(), columns))).toList();
+            visibleView = view;
+            visibleColumns = columns;
+        }
+        return visibleApps;
     }
 
     private static void launcherKey(int step, boolean confirm) {
@@ -234,27 +255,35 @@ public final class PhoneHandMode {
             PhoneClient.openFromHand(locked() ? "home" : apps.get(focus).id());
             return;
         }
+        int columns = columns();
         if (Math.abs(step) == 1) {
             int target = focus + step;
-            if ((target < 0 || target >= apps.size()) && launcher.handPages() > 1) {
-                page = Math.floorMod(page + step, launcher.handPages());
-                target = step > 0 ? 0 : apps().size() - 1;
+            int views = PhoneLauncherGrid.view(launcher.handLastGroup(), columns) + 1;
+            if ((target < 0 || target >= apps.size()) && views > 1) {
+                int next = Math.floorMod(PhoneLauncherGrid.view(group, columns) + step, views);
+                group = next * (columns / 2);
+                apps = apps();
+                target = step > 0 ? 0 : apps.size() - 1;
             }
-            selection = Math.floorMod(target, Math.max(1, apps().size()));
+            selection = Math.floorMod(target, Math.max(1, apps.size()));
         } else {
-            var current = apps.get(focus);
-            int row = current.position() / 4, column = current.position() % 4;
+            int current = apps.get(focus).slot();
+            int row = PhoneLauncherGrid.row(current), column = PhoneLauncherGrid.column(current, columns);
             int nearest = 100;
             for (int i = 0; i < apps.size(); i++) {
-                int pos = apps.get(i).position();
-                int rows = (pos / 4 - row) * Integer.signum(step);
+                int slot = apps.get(i).slot();
+                int rows = (PhoneLauncherGrid.row(slot) - row) * Integer.signum(step);
                 if (rows <= 0) continue;
-                int distance = rows * 4 + Math.abs(pos % 4 - column);
+                int distance = rows * columns + Math.abs(PhoneLauncherGrid.column(slot, columns) - column);
                 if (distance < nearest) {
                     selection = i;
                     nearest = distance;
                 }
             }
+        }
+        if (!apps.isEmpty()) {
+            int slot = apps.get(Math.min(selection, apps.size() - 1)).slot();
+            if (!PhoneHomeLayout.dock(slot)) group = PhoneLauncherGrid.group(slot);
         }
     }
 

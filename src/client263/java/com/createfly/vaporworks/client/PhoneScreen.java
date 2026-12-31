@@ -138,7 +138,7 @@ public final class PhoneScreen extends Screen {
         scrollList(rows,y+(manages?66:0),64);
     }
     private long biometricAt,openedAt=System.currentTimeMillis(),appAt,closingAt,pageAt;
-    private int previousHome;
+    private int previousHome = -1;
     private float pageFrom;
     private boolean lockGesture;
     private double lockDownX,lockDownY;
@@ -185,6 +185,7 @@ public final class PhoneScreen extends Screen {
 
     void openFromHand(String target, PhoneHandMode.HeldPhone phone) {
         fromHand = true;
+        homeGroup = PhoneHandMode.group();
         heldPhone = phone;
         handApp = target;
         if (theme.pinHash.isEmpty() || PhoneHandMode.unlocked(theme.pinHash)) {
@@ -265,12 +266,25 @@ public final class PhoneScreen extends Screen {
         center(g,LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM",Locale.forLanguageTag("ru"))),top+141,0xffe3edff);
         if(!lockHint.isEmpty()){var lines=font.split(PhoneTheme.label(lockHint),w);int y=top+263;for(var line:lines){PhoneTypography.draw(g,font,line,x,y,0xffffc5d0);y+=12;}}
     }
-    private void renderHomePage(GuiGraphicsExtractor g,int page,float offset,String hiddenIcon){
-        g.pose().pushMatrix();g.pose().translate(offset,0);
-        for(String id:homeApps()){Integer slot=theme.appSlots.get(id);if(slot==null||PhoneHomeLayout.dock(slot)||slot/20!=page||id.equals(draggedHome)||id.equals(hiddenIcon))continue;
-            int cell=(pw-30)/4,position=slot%20,xx=left+(pw-4*cell)/2+(position%4)*cell,yy=top+PhoneStyle.gridY(theme.device,ph)+(position/4)*PhoneStyle.rowStep(theme.device);
-            PhoneButton.drawApp(g,font,appTitle(id),appIcon(id),appColor(id),xx,yy,cell,59,false);
-        }g.pose().popMatrix();
+    private void renderHomePage(GuiGraphicsExtractor g, PhoneLauncherGrid grid, int view, float offset, String hiddenIcon) {
+        g.pose().pushMatrix();
+        g.pose().translate(offset, 0);
+        for (String id : homeApps()) {
+            Integer slot = theme.appSlots.get(id);
+            if (slot == null || PhoneHomeLayout.dock(slot) || !grid.visible(slot, view)
+                    || id.equals(draggedHome) || id.equals(hiddenIcon)) continue;
+            drawLauncherIcon(g, grid, id, slot);
+        }
+        g.pose().popMatrix();
+    }
+
+    private void drawLauncherIcon(GuiGraphicsExtractor g, PhoneLauncherGrid grid, String id, int slot) {
+        if (PhoneHomeLayout.dock(slot)) {
+            PhoneButton.appTile(g, appIcon(id), appColor(id), grid.tileX(slot), grid.cellY(slot), grid.tileSize(slot), false);
+        } else {
+            PhoneButton.drawApp(g, font, appTitle(id), appIcon(id), appColor(id),
+                    grid.cellX(slot), grid.cellY(slot), grid.cell(), grid.buttonHeight(), false);
+        }
     }
 
     private PhoneGame game;
@@ -306,7 +320,7 @@ public final class PhoneScreen extends Screen {
         else{InputConstants.releaseMouse(window,window.getScreenWidth()/2.0,window.getScreenHeight()/2.0);minecraft.mouseHandler.setIgnoreFirstMove();}
     }
     private int gameDialogState=-1;
-    private int homePage,installTicks;
+    private int homeGroup,installTicks;
     private String pressedHome="",draggedHome="";
     private double homeDownX,homeDownY,homePointerX,homePointerY;
     private long homeDownAt,homeEdgeAt,homeWheelAt;
@@ -318,6 +332,25 @@ public final class PhoneScreen extends Screen {
     private String appIcon(String id){return id.equals("camera")?"photo":id.startsWith("game_")?id.substring(5):id;}
     private static final List<String> CORE_IDS=List.of("phone","max","gallery","contacts","shop","market","discs","casino","telegram","vpn","settings","clock","ideas");
     private static final List<String> DOWNLOADS=List.of("solitaire","durak","four",BoardGameRelay.TIC_TAC_TOE,BoardGameRelay.BATTLESHIP,BoardGameRelay.CHESS,BoardGameRelay.COLOR_CARDS,PocketPet.APP,"music","discs","casino","telegram","vpn","game_blockblast","game_tetris","game_snake","game_mines","game_2048","game_sudoku","game_dino","game_bird","game_bubbles","game_courier","doom","browser","neftgames","youtube","tiktok","twitch","kick");
+    private enum MarketCategory {
+        ALL("Все"), GAMES("Игры"), MEDIA("Медиа"), SERVICES("Сервисы");
+
+        final String label;
+        MarketCategory(String label) { this.label = label; }
+
+        boolean includes(String id) { return this == ALL || this == categoryOf(id); }
+
+        private static MarketCategory categoryOf(String id) {
+            return switch (id) {
+                case "solitaire", "durak", "four", BoardGameRelay.TIC_TAC_TOE, BoardGameRelay.BATTLESHIP,
+                        BoardGameRelay.CHESS, BoardGameRelay.COLOR_CARDS, PocketPet.APP, "casino", "doom", "neftgames" -> GAMES;
+                case "music", "discs", "youtube", "tiktok", "twitch", "kick" -> MEDIA;
+                default -> id.startsWith("game_") ? GAMES : SERVICES;
+            };
+        }
+    }
+
+    private MarketCategory marketCategory = MarketCategory.ALL;
     private final Map<String,PhoneScrollList.Position> listPositions=new HashMap<>();
     private net.minecraft.client.gui.components.AbstractWidget scrollPanel;
 
@@ -595,52 +628,185 @@ public final class PhoneScreen extends Screen {
         if(id.startsWith("game_")){launchGame(Arrays.asList(PhoneGame.IDS).indexOf(id.substring(5)));return;}
         if(id.equals("navigator")){if(railwayApp==null)railwayApp=PhoneNavigationApp.create(this);go(id);if(railwayApp!=null)railwayApp.open();else navQuery();rebuildWidgets();}else go(id);
     }
-    private int widgetStep(){return PhoneStyle.rowStep(theme.device);}
-    private int widgetWidth(){return 2*((pw-30)/4)-8;}
-    private int widgetHeight(){return 2*widgetStep()-6;}
-    private int widgetLeft(){int cell=(pw-30)/4;return left+(pw-4*cell)/2+4;}
-    private int widgetTop(){return top+PhoneStyle.gridY(theme.device,ph);}
-    private int widgetRows(){return 3;}
-    private int snapWidgetX(double x){return widgetLeft()+(x-widgetLeft()>=((pw-30)/4)?2*((pw-30)/4):0);}
-    private int snapWidgetY(double y){return widgetTop()+Math.clamp((int)Math.round((y-widgetTop())/widgetStep()),0,widgetRows()-1)*widgetStep();}
-    private int widgetX(PhoneTheme.HomeWidget v){return widgetLeft()+Math.round(v.x)*2*((pw-30)/4);}
-    private int widgetY(PhoneTheme.HomeWidget v){return widgetTop()+Math.round(v.y*(widgetRows()-1))*widgetStep();}
-    private PhoneTheme.HomeWidget homeWidget(String id){if(!id.startsWith("@"))return null;for(var v:theme.homeWidgets)if(id.equals("@"+v.id))return v;return null;}
-    private int launcherPages(){int count=PhoneHomeLayout.pages(theme.appSlots);for(var v:theme.homeWidgets)count=Math.max(count,v.page+1);return Math.min(12,Math.max(1,count));}
-    private String widgetAt(double x,double y){for(int i=theme.homeWidgets.size()-1;i>=0;i--){var v=theme.homeWidgets.get(i);if(v.page==homePage&&x>=widgetX(v)&&x<widgetX(v)+widgetWidth()&&y>=widgetY(v)&&y<widgetY(v)+widgetHeight())return "@"+v.id;}return "";}
-    private boolean widgetFits(PhoneTheme.HomeWidget v,int page,int x,int y){
-        if(x<widgetLeft()||x+widgetWidth()>left+pw-12||y<widgetTop()||y+widgetHeight()>widgetTop()+4*widgetStep())return false;
-        for(var other:theme.homeWidgets)if(other!=v&&other.page==page&&overlap(x,y,widgetWidth(),widgetHeight(),widgetX(other),widgetY(other),widgetWidth(),widgetHeight()))return false;
+    private PhoneLauncherGrid launcherGrid() {
+        boolean unfolded = handsetUnfolded || !handDisplay && foldable == PhoneFold.DUO && pw == foldable.openWidth;
+        int columns = laptop ? 4 : PhoneLauncherGrid.columns(theme.device, unfolded);
+        return new PhoneLauncherGrid(theme.device, left, top, pw, ph, columns);
+    }
+
+    private record WidgetPosition(int group, int row) {
+        static WidgetPosition of(PhoneTheme.HomeWidget widget) {
+            return new WidgetPosition(widget.page * 2 + Math.round(widget.x), Math.round(widget.y * 2));
+        }
+
+        boolean covers(int slot) {
+            return !PhoneHomeLayout.dock(slot) && PhoneLauncherGrid.group(slot) == group
+                    && PhoneLauncherGrid.row(slot) >= row && PhoneLauncherGrid.row(slot) < row + 2;
+        }
+
+        void place(PhoneTheme.HomeWidget widget) {
+            widget.page = group / 2;
+            widget.x = group % 2;
+            widget.y = row / 2f;
+        }
+    }
+
+    private PhoneTheme.HomeWidget homeWidget(String id) {
+        if (!id.startsWith("@")) return null;
+        for (var widget : theme.homeWidgets) if (id.equals("@" + widget.id)) return widget;
+        return null;
+    }
+
+    private int launcherLastGroup() {
+        int last = 0;
+        for (int slot : theme.appSlots.values()) {
+            if (!PhoneHomeLayout.dock(slot)) last = Math.max(last, PhoneLauncherGrid.group(slot));
+        }
+        for (var widget : theme.homeWidgets) last = Math.max(last, WidgetPosition.of(widget).group());
+        return Math.min(PhoneLauncherGrid.MAX_GROUPS - 1, last);
+    }
+
+    private int launcherPages() { return launcherLastGroup() / 2 + 1; }
+
+    private String widgetAt(double x, double y) {
+        var grid = launcherGrid();
+        int view = grid.view(homeGroup);
+        for (int i = theme.homeWidgets.size() - 1; i >= 0; i--) {
+            var widget = theme.homeWidgets.get(i);
+            var position = WidgetPosition.of(widget);
+            int wx = grid.widgetX(position.group()), wy = grid.widgetY(position.row());
+            if (grid.view(position.group()) == view
+                    && x >= wx && x < wx + grid.widgetWidth() && y >= wy && y < wy + grid.widgetHeight()) {
+                return "@" + widget.id;
+            }
+        }
+        return "";
+    }
+
+    private static boolean widgetFits(PhoneTheme.HomeWidget moving, WidgetPosition target,
+                                      List<PhoneTheme.HomeWidget> widgets) {
+        for (var widget : widgets) {
+            if (widget == moving) continue;
+            var position = WidgetPosition.of(widget);
+            if (position.group() == target.group() && Math.abs(position.row() - target.row()) < 2) return false;
+        }
         return true;
     }
-    private static boolean overlap(int x,int y,int w,int h,int a,int b,int c,int d){return x<a+c&&x+w>a&&y<b+d&&y+h>b;}
-    private void placeWidget(PhoneTheme.HomeWidget v,int page,int x,int y){v.page=page;v.x=(snapWidgetX(x)-widgetLeft())/(2f*((pw-30)/4));v.y=(snapWidgetY(y)-widgetTop())/(float)Math.max(1,(widgetRows()-1)*widgetStep());}
-    private void migrateWidgetGrid(){if(theme.widgetGridRevision>=2)return;var placed=new ArrayList<PhoneTheme.HomeWidget>();for(var v:theme.homeWidgets){int x=widgetX(v),y=widgetY(v);boolean fit=true;for(var other:placed)if(v.page==other.page&&overlap(x,y,widgetWidth(),widgetHeight(),widgetX(other),widgetY(other),widgetWidth(),widgetHeight()))fit=false;
-        if(!fit){boolean found=false;for(int page=0;page<12&&!found;page++)for(int row=0;row<widgetRows()&&!found;row++)for(int col=0;col<2&&!found;col++){int ax=widgetLeft()+col*2*((pw-30)/4),ay=widgetTop()+row*widgetStep();boolean free=true;for(var other:placed)if(other.page==page&&overlap(ax,ay,widgetWidth(),widgetHeight(),widgetX(other),widgetY(other),widgetWidth(),widgetHeight()))free=false;if(free){placeWidget(v,page,ax,ay);found=true;}}}else placeWidget(v,v.page,x,y);placed.add(v);}theme.widgetGridRevision=2;theme.save();}
-    private void addHomeWidget(String kind){
-        if(theme.homeWidgets.size()>=16){status="Не больше 16 виджетов";statusUntil=System.currentTimeMillis()+3000;return;}
-        var v=new PhoneTheme.HomeWidget(kind,0,0,0);
-        for(int page=0;page<12;page++)for(int y=widgetTop();y+widgetHeight()<=widgetTop()+4*widgetStep();y+=widgetStep())for(int x=widgetLeft();x+widgetWidth()<=left+pw-12;x+=2*((pw-30)/4))if(widgetFits(v,page,x,y)){
-            placeWidget(v,page,x,y);theme.homeWidgets.add(v);theme.homePages=launcherPages();homePage=page;theme.save();go("home");return;}
-        status="Нет свободного места";statusUntil=System.currentTimeMillis()+3000;
+
+    private static WidgetPosition firstFreeWidgetPosition(PhoneTheme.HomeWidget moving,
+                                                         List<PhoneTheme.HomeWidget> widgets, int reservedSlot) {
+        for (int page = 0; page < PhoneLauncherGrid.MAX_GROUPS / 2; page++) {
+            for (int row = 0; row < 3; row++) {
+                for (int column = 0; column < 2; column++) {
+                    var position = new WidgetPosition(page * 2 + column, row);
+                    if ((reservedSlot < 0 || !position.covers(reservedSlot)) && widgetFits(moving, position, widgets)) {
+                        return position;
+                    }
+                }
+            }
+        }
+        return null;
     }
-    private boolean widgetBlocksSlot(int slot){if(PhoneHomeLayout.dock(slot))return false;int cell=(pw-30)/4,pos=slot%20,ax=left+(pw-4*cell)/2+(pos%4)*cell,ay=top+PhoneStyle.gridY(theme.device,ph)+(pos/4)*PhoneStyle.rowStep(theme.device);for(var v:theme.homeWidgets)if(v.page==slot/20&&overlap(ax,ay,cell,PhoneStyle.rowStep(theme.device),widgetX(v),widgetY(v),widgetWidth(),widgetHeight()))return true;return false;}
-    private void makeRoomForApp(int slot){
-        int cell=(pw-30)/4,pos=slot%20,ax=left+(pw-4*cell)/2+(pos%4)*cell,ay=top+PhoneStyle.gridY(theme.device,ph)+(pos/4)*widgetStep();
-        for(var v:theme.homeWidgets)if(v.page==slot/20&&overlap(ax,ay,cell,widgetStep(),widgetX(v),widgetY(v),widgetWidth(),widgetHeight())){
-            boolean moved=false;
-            for(int page=0;page<12&&!moved;page++)for(int row=0;row<widgetRows()&&!moved;row++)for(int col=0;col<2&&!moved;col++){
-                int wx=widgetLeft()+col*2*cell,wy=widgetTop()+row*widgetStep();
-                if(page==slot/20&&overlap(ax,ay,cell,widgetStep(),wx,wy,widgetWidth(),widgetHeight()))continue;
-                if(widgetFits(v,page,wx,wy)){placeWidget(v,page,wx,wy);moved=true;}
+
+    private void migrateWidgetGrid() {
+        if (theme.widgetGridRevision >= 2) return;
+        var placed = new ArrayList<PhoneTheme.HomeWidget>();
+        for (var widget : theme.homeWidgets) {
+            var position = WidgetPosition.of(widget);
+            if (!widgetFits(widget, position, placed)) position = firstFreeWidgetPosition(widget, placed, -1);
+            if (position != null) position.place(widget);
+            placed.add(widget);
+        }
+        theme.widgetGridRevision = 2;
+        theme.save();
+    }
+
+    private void addHomeWidget(String kind) {
+        if (theme.homeWidgets.size() >= 16) {
+            status("Не больше 16 виджетов");
+            return;
+        }
+        var widget = new PhoneTheme.HomeWidget(kind, 0, 0, 0);
+        var position = firstFreeWidgetPosition(widget, theme.homeWidgets, -1);
+        if (position == null) {
+            status("Нет свободного места");
+            return;
+        }
+        position.place(widget);
+        theme.homeWidgets.add(widget);
+        theme.homePages = launcherPages();
+        homeGroup = position.group();
+        theme.save();
+        go("home");
+    }
+
+    private boolean widgetBlocksSlot(int slot) {
+        for (var widget : theme.homeWidgets) if (WidgetPosition.of(widget).covers(slot)) return true;
+        return false;
+    }
+
+    private void makeRoomForApp(int slot) {
+        for (var widget : theme.homeWidgets) {
+            if (!WidgetPosition.of(widget).covers(slot)) continue;
+            var position = firstFreeWidgetPosition(widget, theme.homeWidgets, slot);
+            if (position != null) position.place(widget);
+        }
+    }
+
+    private void avoidWidgetIcons() {
+        for (var entry : theme.appSlots.entrySet()) {
+            if (!widgetBlocksSlot(entry.getValue())) continue;
+            for (int slot = 0; slot < PhoneLauncherGrid.MAX_GROUPS / 2 * 20; slot++) {
+                if (slot % 20 >= 16 || theme.appSlots.containsValue(slot) || widgetBlocksSlot(slot)) continue;
+                entry.setValue(slot);
+                break;
             }
         }
     }
-    private void avoidWidgetIcons(){for(var entry:theme.appSlots.entrySet())if(widgetBlocksSlot(entry.getValue())){for(int slot=0;slot<240;slot++)if(slot%20<16&&!theme.appSlots.containsValue(slot)&&!widgetBlocksSlot(slot)){entry.setValue(slot);break;}}}
-    private void renderWidgetPage(GuiGraphicsExtractor g,int page,float shift){g.pose().pushMatrix();g.pose().translate(shift,0);for(var v:theme.homeWidgets)if(v.page==page&&!draggedHome.equals("@"+v.id))PhoneStyle.widget(g,font,theme,v.kind,widgetX(v),widgetY(v),widgetWidth(),widgetHeight());g.pose().popMatrix();}
-    private int homeCell(double x,double y){int cell=(pw-30)/4,inset=(pw-4*cell)/2;int col=(int)((x-left-inset)/cell);if(x<left+inset||x>=left+inset+4*cell||col<0||col>3)return -1;int dock=top+PhoneStyle.dockY(theme.device,ph);if(y>=dock-4&&y<dock+44)return 16+col;int grid=top+PhoneStyle.gridY(theme.device,ph),step=PhoneStyle.rowStep(theme.device);int row=(int)Math.floor((y-grid)/step);return y>=grid&&row>=0&&row<4?homePage*20+row*4+col:-1;}
 
-    private void turnHome(int delta){int target=Math.clamp(homePage+delta,0,draggedHome.isEmpty()?theme.homePages-1:Math.min(11,theme.homePages));if(target==homePage){pageFrom=pageShift();pageAt=System.currentTimeMillis();previousHome=-1;return;}previousHome=homePage;pageFrom=(target>homePage?pw:-pw)+pageShift();pageAt=System.currentTimeMillis();homePage=target;theme.homePages=Math.max(theme.homePages,homePage+1);theme.save();homeEdgeAt=System.currentTimeMillis();rebuildWidgets();}
+    private void renderWidgetPage(GuiGraphicsExtractor g, PhoneLauncherGrid grid, int view, float shift) {
+        g.pose().pushMatrix();
+        g.pose().translate(shift, 0);
+        for (var widget : theme.homeWidgets) {
+            var position = WidgetPosition.of(widget);
+            if (grid.view(position.group()) != view || draggedHome.equals("@" + widget.id)) continue;
+            PhoneStyle.widget(g, font, theme, widget.kind, grid.widgetX(position.group()),
+                    grid.widgetY(position.row()), grid.widgetWidth(), grid.widgetHeight());
+        }
+        g.pose().popMatrix();
+    }
+
+    private int homeCell(double x, double y) {
+        var grid = launcherGrid();
+        return grid.slotAt(grid.view(homeGroup), x, y);
+    }
+
+    private WidgetPosition widgetDrop(PhoneLauncherGrid grid, double x, double y) {
+        return new WidgetPosition(grid.widgetGroupAt(grid.view(homeGroup), x), grid.widgetRowAt(y));
+    }
+
+    private int neighborHome(PhoneLauncherGrid grid, float shift) {
+        return homeGesture ? grid.view(homeGroup) + (shift < 0 ? 1 : -1) : previousHome;
+    }
+
+    private void turnHome(int delta) {
+        var grid = launcherGrid();
+        int view = grid.view(homeGroup), lastView = grid.view(launcherLastGroup());
+        if (!draggedHome.isEmpty()) lastView = Math.min(lastView + 1, grid.view(PhoneLauncherGrid.MAX_GROUPS - 1));
+        int target = Math.clamp(view + delta, 0, lastView);
+        float shift = pageShift();
+        pageAt = System.currentTimeMillis();
+        if (target == view) {
+            pageFrom = shift;
+            previousHome = -1;
+            return;
+        }
+        previousHome = view;
+        pageFrom = (target > view ? pw : -pw) + shift;
+        homeGroup = grid.firstGroup(target);
+        homeEdgeAt = pageAt;
+        rebuildWidgets();
+    }
 
     private String installing="";
     private boolean controlHint;
@@ -700,13 +866,11 @@ public final class PhoneScreen extends Screen {
     }
     List<PhoneHandMode.App> handLauncher() {
         theme.device = mi9t() ? PhoneClient.miFirmware().style : PhoneClient.device();
-        pw = 236;
-        ph = 440;
         configureHomeLayout();
         return homeApps().stream().map(id -> new PhoneHandMode.App(id, theme.appSlots.get(id))).toList();
     }
 
-    int handPages() { return theme.homePages; }
+    int handLastGroup() { return launcherLastGroup(); }
     String handPin() { return theme.pinHash; }
 
     void extractHandLauncher(GuiGraphicsExtractor g, int width, int height) {
@@ -721,55 +885,88 @@ public final class PhoneScreen extends Screen {
             lockRender(g);
             return;
         }
+        var grid = new PhoneLauncherGrid(theme.device, 0, 0, width, height, PhoneHandMode.columns());
+        int view = grid.view(PhoneHandMode.group());
         PhoneStyle.homeChrome(g,font,theme,0,0,pw,ph);
-        renderWidgetPage(g,PhoneHandMode.page(),0);
+        renderWidgetPage(g, grid, view, 0);
         var apps = PhoneHandMode.apps();
-        int cell = (pw-30)/4, inset = (pw-4*cell)/2;
-        for(int i=0;i<apps.size();i++){
-            var entry=apps.get(i);
-            String id=entry.id();
-            int pos=entry.position(),x=inset+pos%4*cell;
-            boolean dock=PhoneHomeLayout.dock(pos);
-            int y=dock?PhoneStyle.dockY(theme.device,ph):widgetTop()+pos/4*widgetStep();
-            int size=PhoneStyle.pixel(theme.device)?32:dock?38:40;
-            int iconX=x+(cell-size)/2;
-            if(dock)PhoneButton.appTile(g,appIcon(id),appColor(id),iconX,y,size,false);
-            else PhoneButton.drawApp(g,font,appTitle(id),appIcon(id),appColor(id),x,y,cell,59,false);
-            if(i==PhoneHandMode.focus())PhoneButton.focusRing(g,iconX-2,y-2,size+4,size+4,0xffd5e5ff);
+        int focus = PhoneHandMode.focus();
+        for (int i = 0; i < apps.size(); i++) {
+            var entry = apps.get(i);
+            int slot = entry.slot(), size = grid.tileSize(slot);
+            drawLauncherIcon(g, grid, entry.id(), slot);
+            if (i == focus) {
+                PhoneButton.focusRing(g, grid.tileX(slot) - 2, grid.cellY(slot) - 2, size + 4, size + 4, 0xffd5e5ff);
+            }
         }
-        int count=Math.min(7,theme.homePages), first=Math.clamp(PhoneHandMode.page()-3,0,theme.homePages-count);
-        for(int i=0;i<count;i++){
-            boolean current=first+i==PhoneHandMode.page();
-            PhoneButton.circle(g,pw/2-count*5+i*10,PhoneStyle.dotsY(theme.device,ph),current?5:4,current?0xffffffff:0x70ffffff);
-        }
+        drawHomeDots(g, grid, view);
     }
 
     private void configureHomeLayout() {
-        theme.ensureWidgets();migrateWidgetGrid();var apps=homeApps();if(theme.layoutRevision<3){theme.appSlots.clear();int[] slots=laptop?new int[]{16,17,18,19,12,13,14}:new int[]{16,17,18,19,12,14};for(int i=0;i<slots.length;i++)theme.appSlots.put(apps.get(i),slots[i]);theme.homePages=1;theme.layoutRevision=4;theme.save();}if(theme.layoutRevision<4){theme.appSlots.replaceAll((id,slot)->PhoneHomeLayout.migrateSlot(slot));theme.layoutRevision=4;theme.save();}var previous=new LinkedHashMap<>(theme.appSlots);boolean newFox=!theme.appSlots.containsKey(FoxMobileApp.ID);PhoneHomeLayout.ensure(theme.appSlots,apps);avoidWidgetIcons();if(newFox&&theme.appSlots.get(FoxMobileApp.ID)>=20){for(int slot=0;slot<16;slot++)if(!widgetBlocksSlot(slot)){PhoneHomeLayout.move(theme.appSlots,FoxMobileApp.ID,slot);break;}}if(draggedHome.isEmpty()){theme.homePages=launcherPages();homePage=Math.min(homePage,theme.homePages-1);}if(!previous.equals(theme.appSlots))theme.save();
+        theme.ensureWidgets();
+        migrateWidgetGrid();
+        var apps = homeApps();
+        if (theme.layoutRevision < 3) {
+            theme.appSlots.clear();
+            int[] slots = laptop ? new int[]{16, 17, 18, 19, 12, 13, 14}
+                    : melonPhone() ? new int[]{16, 17, 18, 19, 8, 9, 10, 11, 28, 29}
+                    : new int[]{16, 17, 18, 19, 12, 14};
+            for (int i = 0; i < slots.length; i++) theme.appSlots.put(apps.get(i), slots[i]);
+            theme.homePages = 1;
+            theme.layoutRevision = 4;
+            theme.save();
+        }
+        if (theme.layoutRevision < 4) {
+            theme.appSlots.replaceAll((id, slot) -> PhoneHomeLayout.migrateSlot(slot));
+            theme.layoutRevision = 4;
+            theme.save();
+        }
+        var previous = new LinkedHashMap<>(theme.appSlots);
+        boolean newFox = !theme.appSlots.containsKey(FoxMobileApp.ID);
+        PhoneHomeLayout.ensure(theme.appSlots, apps);
+        avoidWidgetIcons();
+        if (newFox && theme.appSlots.get(FoxMobileApp.ID) >= 20) {
+            for (int slot = 0; slot < 16; slot++) {
+                if (widgetBlocksSlot(slot)) continue;
+                PhoneHomeLayout.move(theme.appSlots, FoxMobileApp.ID, slot);
+                break;
+            }
+        }
+        if (draggedHome.isEmpty()) {
+            theme.homePages = launcherPages();
+            homeGroup = Math.min(homeGroup, launcherLastGroup());
+        }
+        if (!previous.equals(theme.appSlots)) theme.save();
     }
 
-    private void homeWidgets(){
+    private void homeWidgets() {
         if (homeMenu && handDisplay) {
             button("Добавить виджет",homeMenuX+4,homeMenuY+4,156,34,()->homeMenuAction(false)).hitOnly();
             button("Изменить обои",homeMenuX+4,homeMenuY+38,156,34,()->homeMenuAction(true)).hitOnly();
             return;
         }
         configureHomeLayout();
-        var apps = homeApps();
-        if(handDisplay){
-            int cell=(pw-30)/4, size=PhoneStyle.pixel(theme.device)?32:38;
-            for(String id:apps){
-                int slot=theme.appSlots.get(id);
-                if(PhoneHomeLayout.dock(slot)){
-                    int x=left+(pw-4*cell)/2+(slot-16)*cell+(cell-size)/2;
-                    button(appTitle(id),x,top+PhoneStyle.dockY(theme.device,ph),size,size,()->launchApp(id)).hitOnly();
+        var grid = launcherGrid();
+        int view = grid.view(homeGroup);
+        for (String id : homeApps()) {
+            int slot = theme.appSlots.get(id);
+            if (id.equals(draggedHome) || !grid.visible(slot, view)) continue;
+            Runnable launch = () -> launchHomeIcon(id, slot);
+            if (PhoneHomeLayout.dock(slot)) {
+                if (handDisplay) {
+                    int size = grid.tileSize(slot);
+                    button(appTitle(id), grid.tileX(slot), grid.cellY(slot), size, size, launch).hitOnly();
                 }
+            } else {
+                button(appTitle(id), grid.cellX(slot), grid.cellY(slot), grid.cell(), grid.buttonHeight(), launch)
+                        .icon(appIcon(id), appColor(id));
             }
         }
-        for(String id:apps){int slot=theme.appSlots.get(id);if(PhoneHomeLayout.dock(slot)||slot/20!=homePage||id.equals(draggedHome))continue;int position=slot%20;
-            icon(appTitle(id),appIcon(id),appColor(id),position%4,position/4,()->launchApp(id));
-        }
+    }
 
+    private void launchHomeIcon(String id, int slot) {
+        if (!PhoneHomeLayout.dock(slot)) homeGroup = PhoneLauncherGrid.group(slot);
+        launchApp(id);
     }
 
     private void homeMenuAction(boolean wallpaper) {
@@ -2466,8 +2663,9 @@ public final class PhoneScreen extends Screen {
         } else if (fromLauncher) {
             zoomIcon = launchingIcon;
             Integer slot = zoomIcon == null ? null : theme.appSlots.get(zoomIcon);
-            if (slot != null && fromHand && !PhoneHomeLayout.dock(slot)) homePage = slot / 20;
-            if (slot == null || !PhoneHomeLayout.dock(slot) && slot / 20 != homePage) zoomIcon = null;
+            if (slot != null && fromHand && !PhoneHomeLayout.dock(slot)) homeGroup = PhoneLauncherGrid.group(slot);
+            var grid = launcherGrid();
+            if (slot == null || !grid.visible(slot, grid.view(homeGroup))) zoomIcon = null;
         }
         widgetMenu = null;
         if (fromHand && next.equals("home") && !app.equals("home") && !lockVisible()
@@ -2497,10 +2695,6 @@ public final class PhoneScreen extends Screen {
     }
     private PhoneButton button(String s,int x,int y,int w,int h,Runnable action){return addRenderableWidget(new PhoneButton(s,x,y,w,h,action));}
     private PhoneButton row(String s,int y,Runnable action){return button(s,left+16,y,pw-32,36,action).row(theme.text(),theme.muted());}
-    private void icon(String title,String name,int color,int col,int row,Runnable action){
-        int cell=(pw-30)/4;
-        addRenderableWidget(new PhoneButton(title,left+(pw-4*cell)/2+col*cell,top+PhoneStyle.gridY(theme.device,ph)+row*PhoneStyle.rowStep(theme.device),cell,PhoneStyle.pixel(theme.device)?46:59,action).icon(name,color));
-    }
     private void applyPhoneStyle(){
         PhoneButton.iconContainerColor=theme.iconContainer();PhoneButton.iconInkColor=theme.iconInk();PhoneButton.device=mi9t()&&PhoneClient.miFirmware()==PhoneClient.MiFirmware.COLOR?"mi_color":theme.device;theme.ensureWidgets();PhoneButton.monochromeIcons=theme.monochrome();PhoneButton.accentColor=theme.accent();PhoneButton.accentTextColor=theme.accentText();PhoneButton.onAccentColor=theme.onAccent();PhoneButton.surfaceColor=theme.surface();
     }
@@ -2630,17 +2824,7 @@ public final class PhoneScreen extends Screen {
             case BoardGameRelay.TIC_TAC_TOE, BoardGameRelay.BATTLESHIP, BoardGameRelay.CHESS, BoardGameRelay.COLOR_CARDS, BoardGameRelay.COURIER_RACE, BoardGameRelay.PET_ROOM -> tableWidgets(x,y,w);
             case PocketPet.APP -> petWidgets(x,w);
             case "navigator","navstation","navroute" -> {if(app.equals("navigator")&&railwayApp!=null)railwayApp.widgets();else navigationWidgets();}
-            case "market" -> {
-                var rows=new ArrayList<PhoneScrollList.Row>();
-                for(String id:DOWNLOADS){
-                    if(!distributionApp(id))continue;
-                    String key=installKey(id);boolean installed=theme.installed.contains(key);
-                    rows.add(new PhoneScrollList.Row(appTitle(id),installed?"Установлено":"Приложение",appIcon(id),appColor(id),installing.equals(key)?"Загрузка…":installed?"Открыть":"Установить",installing.isEmpty(),()->{
-                        if(installed)launchApp(id);else{installing=key;installTicks=0;rebuildWidgets();}
-                    },installed?"Удалить":"",installed?()->{theme.installed.remove(key);theme.save();rebuildWidgets();}:null));
-                }
-                scrollList(rows,y+20,92);
-            }
+            case "market" -> marketWidgets(x, y, w);
             case "browser" -> {
                 button("",left+13,top+34,24,26,()->browser.back()).toolbar("chevron");
                 browserAddress=discField(left+42,top+41,pw-84,4000,browser.homePage()?"":browser.url(),"Поиск или адрес");
@@ -3255,8 +3439,49 @@ public final class PhoneScreen extends Screen {
         return key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER || key == InputConstants.KEY_SPACE;
     }
     private void callAudio(){request("callaudio","","",(PhoneClient.callMicrophoneMuted?1:0)|(PhoneClient.callSpeakerMuted?2:0));}
+
+    private void marketWidgets(int x, int y, int width) {
+        var categories = MarketCategory.values();
+        int gap = 4, padding = Math.min(width, 296) - gap * (categories.length - 1);
+        for (var category : categories) padding -= font.width(PhoneTheme.label(category.label));
+        padding /= categories.length;
+        for (var category : categories) {
+            int buttonWidth = font.width(PhoneTheme.label(category.label)) + padding;
+            var tab = button(category.label, x, y, buttonWidth, 24, () -> {
+                if (marketCategory == category) return;
+                marketCategory = category;
+                rebuildWidgets();
+            });
+            if (marketCategory != category) tab.secondary(theme.card(), theme.text());
+            x += buttonWidth + gap;
+        }
+
+        var rows = new ArrayList<PhoneScrollList.Row>();
+        for (String id : DOWNLOADS) {
+            if (!distributionApp(id) || !marketCategory.includes(id)) continue;
+            String key = installKey(id);
+            boolean installed = theme.installed.contains(key);
+            rows.add(new PhoneScrollList.Row(appTitle(id), installed ? "Установлено" : "Приложение", appIcon(id),
+                    appColor(id), installing.equals(key) ? "Загрузка…" : installed ? "Открыть" : "Установить",
+                    installing.isEmpty(), () -> {
+                        if (installed) launchApp(id);
+                        else {
+                            installing = key;
+                            installTicks = 0;
+                            rebuildWidgets();
+                        }
+                    }, installed ? "Удалить" : "", installed ? () -> {
+                        theme.installed.remove(key);
+                        theme.save();
+                        rebuildWidgets();
+                    } : null));
+        }
+        scrollList(rows, y + 32, 96);
+    }
+
     private void scrollList(List<PhoneScrollList.Row> rows,int y,int rowHeight){
-        scrollPanel=addRenderableWidget(new PhoneScrollList(left+16,y,pw-32,top+ph-28-y,theme,listPositions.computeIfAbsent(app,k->new PhoneScrollList.Position()),rows,rows.stream().anyMatch(r->!r.action().isEmpty())?Math.max(96,rowHeight):rowHeight));
+        String position = app.equals("market") ? app + "." + marketCategory.name() : app;
+        scrollPanel=addRenderableWidget(new PhoneScrollList(left+16,y,pw-32,top+ph-28-y,theme,listPositions.computeIfAbsent(position,k->new PhoneScrollList.Position()),rows,rows.stream().anyMatch(r->!r.action().isEmpty())?Math.max(96,rowHeight):rowHeight));
     }
     private List<PhoneData.Message> messages(){
         if(app.equals("spychat"))return List.copyOf(spyMessages);
@@ -3712,7 +3937,7 @@ public final class PhoneScreen extends Screen {
         if(!homeGesture&&pageAt>0&&now-pageAt>=300){pageFrom=0;previousHome=-1;}
         if(homeGesture&&draggedHome.isEmpty()&&!pressedHome.isEmpty()&&System.currentTimeMillis()-homeDownAt>=280&&Math.hypot(homePointerX-homeDownX,homePointerY-homeDownY)<10){draggedHome=pressedHome;rebuildWidgets();}
         if(app.equals("home")&&!draggedHome.isEmpty()&&homePointerY>=top+74&&System.currentTimeMillis()-homeEdgeAt>650){
-            if(homePointerX<left+18&&homePage>0)turnHome(-1);
+            if(homePointerX<left+18&&launcherGrid().view(homeGroup)>0)turnHome(-1);
             else if(homePointerX>left+pw-18)turnHome(1);
         }
         if(!installing.isEmpty()&&++installTicks>=40){theme.installed.add(installing);theme.save();installing="";if(app.equals("market")||app.equals("home"))rebuildWidgets();}
@@ -4001,12 +4226,9 @@ public final class PhoneScreen extends Screen {
     }
 
     private void renderAppZoom(GuiGraphicsExtractor g, float partial, boolean updateScroll, int slot, float openness) {
-        boolean dock = PhoneHomeLayout.dock(slot);
-        int cell = (pw - 30) / 4, position = slot % 20;
-        int iconSize = PhoneStyle.pixel(theme.device) ? 32 : dock ? 38 : 40;
-        int iconX = left + (pw - 4 * cell) / 2 + position % 4 * cell + (cell - iconSize) / 2;
-        int iconY = dock ? top + PhoneStyle.dockY(theme.device, ph) : widgetTop() + position / 4 * widgetStep();
-        float iconShift = !dock && appClosingAt == 0 ? pageShift() : 0;
+        var grid = launcherGrid();
+        int iconSize = grid.tileSize(slot), iconX = grid.tileX(slot), iconY = grid.cellY(slot);
+        float iconShift = !PhoneHomeLayout.dock(slot) && appClosingAt == 0 ? pageShift() : 0;
         int x = Math.round(net.minecraft.util.Mth.lerp(openness, iconX + iconShift, left));
         int y = Math.round(net.minecraft.util.Mth.lerp(openness, iconY, top));
         int w = Math.round(net.minecraft.util.Mth.lerp(openness, iconSize, pw));
@@ -4015,16 +4237,16 @@ public final class PhoneScreen extends Screen {
 
         g.enableScissor(left, top, left + pw, top + ph);
         wallpaper(g);
-        drawLauncherDecoration(g);
-        g.enableScissor(left + 4, widgetTop() - 4, left + pw - 4, top + PhoneStyle.dotsY(theme.device, ph) - 6);
+        drawLauncherDecoration(g, grid);
+        g.enableScissor(left + 4, grid.gridTop() - 4, left + pw - 4, grid.dotsY() - 6);
         float shift = pageShift();
-        renderHomePage(g, homePage, shift, zoomIcon);
-        int neighbor = homeGesture ? (shift < 0 ? homePage + 1 : homePage - 1) : previousHome;
-        if (Math.abs(shift) > .1f && neighbor >= 0 && neighbor < theme.homePages && neighbor != homePage) {
-            renderHomePage(g, neighbor, shift + (shift < 0 ? pw : -pw), null);
+        int view = grid.view(homeGroup), neighbor = neighborHome(grid, shift);
+        renderHomePage(g, grid, view, shift, zoomIcon);
+        if (Math.abs(shift) > .1f && neighbor >= 0 && neighbor <= grid.view(launcherLastGroup()) && neighbor != view) {
+            renderHomePage(g, grid, neighbor, shift + (shift < 0 ? pw : -pw), null);
         }
         g.disableScissor();
-        drawHomeDock(g, zoomIcon);
+        drawHomeDock(g, grid, zoomIcon);
         g.nextStratum();
         int panelFill = theme.bg();
         float panelOpacity = PhoneLock.ease(openness / .26);
@@ -4063,32 +4285,34 @@ public final class PhoneScreen extends Screen {
         drawNotice(g);
     }
 
-    private void drawLauncherDecoration(GuiGraphicsExtractor g) {
+    private void drawLauncherDecoration(GuiGraphicsExtractor g, PhoneLauncherGrid grid) {
         PhoneStyle.homeChrome(g, font, theme, left, top, pw, ph);
         float shift = pageShift();
-        int neighbor = homeGesture ? (shift < 0 ? homePage + 1 : homePage - 1) : previousHome;
-        g.enableScissor(left + 4, top + 32, left + pw - 4, top + PhoneStyle.dockY(theme.device, ph) - 24);
-        renderWidgetPage(g, homePage, shift);
-        if (Math.abs(shift) > .1f && neighbor >= 0 && neighbor < theme.homePages) {
-            renderWidgetPage(g, neighbor, shift + (shift < 0 ? pw : -pw));
+        int view = grid.view(homeGroup), neighbor = neighborHome(grid, shift);
+        g.enableScissor(left + 4, top + 32, left + pw - 4, grid.dockY() - 24);
+        renderWidgetPage(g, grid, view, shift);
+        if (Math.abs(shift) > .1f && neighbor >= 0 && neighbor <= grid.view(launcherLastGroup()) && neighbor != view) {
+            renderWidgetPage(g, grid, neighbor, shift + (shift < 0 ? pw : -pw));
         }
         g.disableScissor();
-        int pages = theme.homePages, visible = Math.min(7, pages);
-        int first = Math.max(0, Math.min(homePage - 3, pages - visible));
+        drawHomeDots(g, grid, view);
+    }
+
+    private void drawHomeDots(GuiGraphicsExtractor g, PhoneLauncherGrid grid, int view) {
+        int views = Math.max(view, grid.view(launcherLastGroup())) + 1, visible = Math.min(7, views);
+        int first = Math.clamp(view - 3, 0, views - visible);
         for (int i = 0; i < visible; i++) {
-            boolean current = first + i == homePage;
-            PhoneButton.circle(g, left + pw / 2 - visible * 5 + i * 10, top + PhoneStyle.dotsY(theme.device, ph),
+            boolean current = first + i == view;
+            PhoneButton.circle(g, grid.left() + (grid.width() - visible * 10) / 2 + i * 10, grid.dotsY(),
                     current ? 5 : 4, current ? 0xffffffff : 0x70ffffff);
         }
     }
 
-    private void drawHomeDock(GuiGraphicsExtractor g, String hiddenIcon) {
-        int cell = (pw - 30) / 4, size = PhoneStyle.pixel(theme.device) ? 32 : 38;
+    private void drawHomeDock(GuiGraphicsExtractor g, PhoneLauncherGrid grid, String hiddenIcon) {
         for (String id : homeApps()) {
             Integer slot = theme.appSlots.get(id);
             if (slot == null || !PhoneHomeLayout.dock(slot) || id.equals(draggedHome) || id.equals(hiddenIcon)) continue;
-            int x = left + (pw - 4 * cell) / 2 + (slot - 16) * cell + (cell - size) / 2;
-            PhoneButton.appTile(g, appIcon(id), appColor(id), x, top + PhoneStyle.dockY(theme.device, ph), size, false);
+            drawLauncherIcon(g, grid, id, slot);
         }
     }
 
@@ -4267,7 +4491,7 @@ public final class PhoneScreen extends Screen {
                 String check=musicImportStatus.isBlank()?(discName!=null&&discName.getValue().equals(discLyricsName)&&!discLyricsName.isBlank()?discLyricsCheck():""):musicImportStatus;
                 var lines=font.split(PhoneTheme.label(check),w);for(int n=0;n<Math.min(2,lines.size());n++)PhoneTypography.draw(g,font,lines.get(n),x,y+228+n*13,fg);
             }
-            case "home" -> drawLauncherDecoration(g);
+            case "home" -> drawLauncherDecoration(g, launcherGrid());
             case "security" -> {
                 PhoneButton.rounded(g,x,y,w,42,16,theme.card());
                 if(PhoneStyle.hasFaceId(theme.device)||!theme.pinHash.isEmpty())
@@ -4278,7 +4502,6 @@ public final class PhoneScreen extends Screen {
                 center(g,"Придумайте PIN из 4 цифр",top+102,fg);
                 for(int i=0;i<4;i++)PhoneButton.rounded(g,left+pw/2-28+i*17,top+151,7,7,4,i<pinDraft.length()?theme.accentText():theme.card());
             }
-            case "market" -> text(g,laptop?"Приложения для ноутбука":"Приложения для вашего телефона",x,y-3,muted);
             case "shop" -> {}
             case "loot" -> {text(g,"Модели доступны через наковальню",x,y+20,fg);}
             case "browser","neftgames","youtube","tiktok","twitch","kick" -> {
@@ -4419,21 +4642,37 @@ public final class PhoneScreen extends Screen {
             g.pose().pushMatrix();g.pose().translate(x+25,top+78);g.pose().scale(scale,scale);PhoneTypography.draw(g,font,label,0,0,0xffffc3c9);g.pose().popMatrix();
         }
         if(home){
-            float shift=pageShift();g.enableScissor(left+4,top+PhoneStyle.gridY(theme.device,ph)-4,left+pw-4,top+PhoneStyle.dotsY(theme.device,ph)-6);
-            if(Math.abs(shift)>.1f){
-                int neighbor=homeGesture?(shift<0?homePage+1:homePage-1):previousHome;
-                if(neighbor>=0&&neighbor<theme.homePages&&neighbor!=homePage)renderHomePage(g,neighbor,shift+(shift<0?pw:-pw),null);
+            var grid = launcherGrid();
+            float shift = pageShift();
+            g.enableScissor(left + 4, grid.gridTop() - 4, left + pw - 4, grid.dotsY() - 6);
+            if (Math.abs(shift) > .1f) {
+                int neighbor = neighborHome(grid, shift);
+                if (neighbor >= 0 && neighbor <= grid.view(launcherLastGroup()) && neighbor != grid.view(homeGroup)) {
+                    renderHomePage(g, grid, neighbor, shift + (shift < 0 ? pw : -pw), null);
+                }
             }
             g.pose().pushMatrix();g.pose().translate(shift,0);super.extractRenderState(g,(int)(localX(mx,my)),(int)(localY(mx,my)),partial);g.pose().popMatrix();g.disableScissor();
-            drawHomeDock(g, null);
+            drawHomeDock(g, grid, null);
         }else {if(webOpen()||app.equals("doom")){g.disableScissor();g.enableScissor(left+4,top+4,left+pw-4,top+ph-4);}super.extractRenderState(g,(int)(localX(mx,my)),(int)(localY(mx,my)),partial);}
         if(handDisplay && !homeMenu && getFocused() instanceof AbstractWidget widget
                 && widget.active && widget.visible && widget!=contactNavigation && !(widget instanceof PhoneScrollList) && !(widget instanceof PhoneGallery)) {
             PhoneButton.focusRing(g,widget.getX(),widget.getY(),widget.getWidth(),widget.getHeight(),0xffd5e5ff);
         }
-        if(app.equals("home")&&!draggedHome.isEmpty()){
-            int hx=(int)homePointerX,hy=(int)homePointerY;
-            var widget=homeWidget(draggedHome);if(widget!=null){int wx=snapWidgetX(hx-widgetWidth()/2),wy=snapWidgetY(hy-widgetHeight()/2);PhoneButton.rounded(g,wx,wy,widgetWidth(),widgetHeight(),12,widgetFits(widget,homePage,wx,wy)?0x6050ba89:0x60d75465);PhoneStyle.widget(g,font,theme,widget.kind,hx-widgetWidth()/2,hy-widgetHeight()/2,widgetWidth(),widgetHeight());}else PhoneButton.appTile(g,appIcon(draggedHome),appColor(draggedHome),hx-23,hy-23,46,false);
+        if (app.equals("home") && !draggedHome.isEmpty()) {
+            int hx = (int) homePointerX, hy = (int) homePointerY;
+            var widget = homeWidget(draggedHome);
+            if (widget != null) {
+                var grid = launcherGrid();
+                var target = widgetDrop(grid, homePointerX, homePointerY);
+                int widgetWidth = grid.widgetWidth(), widgetHeight = grid.widgetHeight();
+                int color = widgetFits(widget, target, theme.homeWidgets) ? 0x6050ba89 : 0x60d75465;
+                PhoneButton.rounded(g, grid.widgetX(target.group()), grid.widgetY(target.row()),
+                        widgetWidth, widgetHeight, 12, color);
+                PhoneStyle.widget(g, font, theme, widget.kind, hx - widgetWidth / 2, hy - widgetHeight / 2,
+                        widgetWidth, widgetHeight);
+            } else {
+                PhoneButton.appTile(g, appIcon(draggedHome), appColor(draggedHome), hx - 23, hy - 23, 46, false);
+            }
         }
         if(home&&!draggedHome.isEmpty()&&removableHome()){
             boolean over=homeRemoveTarget(homePointerX,homePointerY);
@@ -4809,16 +5048,39 @@ public final class PhoneScreen extends Screen {
                 else {theme.installed.remove(installKey(draggedHome));theme.appSlots.remove(draggedHome);}
                 theme.save();
             }
-            else if(widget!=null){int wx=snapWidgetX(x-widgetWidth()/2),wy=snapWidgetY(y-widgetHeight()/2);if(widgetFits(widget,homePage,wx,wy)){placeWidget(widget,homePage,wx,wy);avoidWidgetIcons();theme.save();}}
-            else {int slot=homeCell(Math.clamp(x,left+15,left+pw-16),y);
-                if(slot>=0){
-                    if(!PhoneHomeLayout.dock(slot))makeRoomForApp(slot);
-                    if(!widgetBlocksSlot(slot)){PhoneHomeLayout.move(theme.appSlots,draggedHome,slot);avoidWidgetIcons();theme.save();}
-                }}
-            theme.homePages=launcherPages();homePage=Math.min(homePage,theme.homePages-1);
+            else if (widget != null) {
+                var target = widgetDrop(launcherGrid(), x, y);
+                if (widgetFits(widget, target, theme.homeWidgets)) {
+                    target.place(widget);
+                    homeGroup = target.group();
+                    avoidWidgetIcons();
+                    theme.save();
+                }
+            } else {
+                int slot = homeCell(x, y);
+                if (slot >= 0) {
+                    if (!PhoneHomeLayout.dock(slot)) makeRoomForApp(slot);
+                    if (!widgetBlocksSlot(slot)) {
+                        PhoneHomeLayout.move(theme.appSlots, draggedHome, slot);
+                        if (!PhoneHomeLayout.dock(slot)) homeGroup = PhoneLauncherGrid.group(slot);
+                        avoidWidgetIcons();
+                        theme.save();
+                    }
+                }
+            }
+            theme.homePages=launcherPages();homeGroup=Math.min(homeGroup,launcherLastGroup());
             draggedHome="";pageFrom=0;rebuildWidgets();
         }else if(Math.abs(x-homeDownX)>40&&Math.abs(x-homeDownX)>Math.abs(y-homeDownY))turnHome(x<homeDownX?1:-1);
-        else if(Math.hypot(x-homeDownX,y-homeDownY)<10&&!pressed.isEmpty()){pageFrom=0;if(pressed.startsWith("@"))go("widgets");else launchApp(pressed);}
+        else if (Math.hypot(x - homeDownX, y - homeDownY) < 10 && !pressed.isEmpty()) {
+            pageFrom = 0;
+            var widget = homeWidget(pressed);
+            if (widget != null) {
+                homeGroup = WidgetPosition.of(widget).group();
+                go("widgets");
+            } else if (theme.appSlots.containsKey(pressed)) {
+                launchHomeIcon(pressed, theme.appSlots.get(pressed));
+            }
+        }
     }
     @Override public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent e,double dx,double dy){
         if (!comms.phase().equals("idle")) arcadeInput.cancel();

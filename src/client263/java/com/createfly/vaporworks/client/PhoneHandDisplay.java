@@ -87,7 +87,7 @@ public final class PhoneHandDisplay {
         if (width <= 0 || height <= 0) return;
         if (!app && !snapshot) {
             long now = System.nanoTime();
-            int page = PhoneHandMode.page(), focus = PhoneHandMode.focus();
+            int page = PhoneLauncherGrid.view(PhoneHandMode.group(), PhoneHandMode.columns()), focus = PhoneHandMode.focus();
             boolean locked = PhoneHandMode.locked();
             if (frameOwner == phone && target != null && target.width == width && target.height == height
                     && page == launcherPage && focus == launcherFocus && locked == launcherLocked

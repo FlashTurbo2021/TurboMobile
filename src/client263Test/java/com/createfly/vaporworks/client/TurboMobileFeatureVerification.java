@@ -108,6 +108,7 @@ final class TurboMobileFeatureVerification {
 
     private enum Step {
         START, LAUNCHER_GRID, LAUNCHER_CLOSE_GRID, LAUNCHER_DOCK, LAUNCHER_CLOSE_DOCK,
+        MARKET_FILTERS, MARKET_INSTALLED, FOLD_SPREAD, FOLD_APP, FOLD_COLLAPSED,
         SEA_SETUP, CHESS_ART, SOLITAIRE_WIN,
         ARCADE_COURIER, ARCADE_JUMP, ARCADE_SLIDE, COURIER_VAN, COURIER_ROOF, ARCADE_ORBIT, ARCADE_AIM, ARCADE_BLAST, ARCADE_BIRD, ARCADE_PET,
         MARKUP_START, MARKUP, SHARED_PHOTO, CAMERA, CAMERA_PHOTO, CAMERA_VIDEO, CAMERA_FILE, GALLERY_VIDEO,
@@ -118,7 +119,7 @@ final class TurboMobileFeatureVerification {
         TOSS, RAISED_TOSS_READY, RAISED_TOSS, TOSS_MISS, SPIN, TRICK_DROP, SPIN_HELD, SPIN_RELEASE,
         FLIP_OPEN, FLIP_CLOSED, FLIP_REOPEN, PROP_INSPECT, PROP_RELEASE, PROP_TOSS, PROP_MISS, PROP_DROP,
         F5_MI, F5_PRO, PRO_EDITOR, MODEL_CATALOG, GRIP_FRONT, GRIP_REAR, LOWERED_FOLD_OPEN, LOWERED_FOLD_CLOSED, OFFHAND_FOLD,
-        HANDSET_GALLERY, NOTHING_GLASS_TURN, MELON_EDGE, MELON_HELD, MELON_MENU, MELON_F5, F5_RETURN,
+        HANDSET_GALLERY, NOTHING_GLASS_TURN, MELON_EDGE, MELON_HELD, MELON_MENU, MELON_MARKET, MELON_F5, F5_RETURN,
         FLASHLIGHT_OFF, FLASHLIGHT_ON, FLASHLIGHT_FLOOR_OFF, FLASHLIGHT_FLOOR_ON, FLASHLIGHT_COMPARE, FLASHLIGHT_F5,
         NOTHING_DAY, NOTHING_NIGHT, NOTHING_NIGHT_CHECK, GLYPH_DARK, GLYPH_DROP, GLYPH_PICKUP, GLYPH_COMPARE,
         ANVIL_PREVIEWS, ANVIL_CREATIVE, ANVIL_RECEIVED
@@ -130,6 +131,8 @@ final class TurboMobileFeatureVerification {
 
     String result() {
         return "FlashTurbo2021 metadata, filmed grid and dock icon transitions in both directions, "
+                + "market category partition and filtered install, two interactive Fold pages and retained slots on collapse, "
+                + "six Melon launcher columns, "
                 + "manual Battleship setup and first shot, textured chess board and legal move, Klondike victory and undo, "
                 + "solo and friend courier controls, courier tap, lane swipes, jump, slide and a roof landing, "
                 + "offline orb arena, orbit, aim and release, chain bursts, solo Floppy Bird and solo Tamagotchi, "
@@ -234,6 +237,76 @@ final class TurboMobileFeatureVerification {
                 method("go", String.class).invoke(phone, "home");
                 require(field("appClosingAt").getLong(phone) > 0 && field("closeFrom").getFloat(phone) < 1,
                         "closing mid-opening reverses from the current extent");
+                open(phone, "market");
+                next(Step.MARKET_FILTERS);
+            }
+            case MARKET_FILTERS -> {
+                var all = marketRows();
+                clickControl("Игры");
+                var games = marketRows();
+                clickControl("Медиа");
+                var media = marketRows();
+                clickControl("Сервисы");
+                var services = marketRows();
+                var filtered = new java.util.HashSet<>(games);
+                require(filtered.addAll(media) && filtered.addAll(services)
+                                && filtered.size() == games.size() + media.size() + services.size()
+                                && filtered.equals(Set.copyOf(all)), "three disjoint categories cover the entire available catalog");
+                require(games.contains("solitaire") && media.contains("music") && services.contains("telegram"),
+                        "representative apps appear under the right category");
+                clickControl("Все");
+                require(marketRows().equals(all), "All restores the complete catalog and its order");
+                clickControl("Игры");
+                var list = (PhoneScrollList) field("scrollPanel").get(phone);
+                var install = phonePointer(list.getX() + list.getWidth() - 50, list.getY() + 66);
+                require(phone.mouseClicked(install, false) && phone.mouseReleased(install)
+                                && field("installing").get(phone).equals("solitaire"),
+                        "the first filtered game can be installed from its row");
+                next(Step.MARKET_INSTALLED);
+            }
+            case MARKET_INSTALLED -> {
+                if (ticks < 42) return false;
+                var theme = (PhoneTheme) field("theme").get(phone);
+                require(theme.installed.contains("solitaire") && marketRows().contains("solitaire")
+                                && !marketRows().contains("music"), "install completed in the chosen category");
+                PhoneHomeLayout.move(theme.appSlots, "clock", 24);
+                PhoneHomeLayout.move(theme.appSlots, "ideas", 30);
+                theme.save();
+                open(phone, "home");
+                require(launcherGrid(phone).columns() == 4 && !visibleHomeIcon(phone, "Часы"),
+                        "the closed Duo shows its first four-column page");
+                toggleLauncherFold();
+                next(Step.FOLD_SPREAD);
+            }
+            case FOLD_SPREAD -> {
+                if (ticks < 12) return false;
+                var grid = launcherGrid(phone);
+                require(grid.columns() == 8 && visibleHomeIcon(phone, "Камера") && visibleHomeIcon(phone, "Часы"),
+                        "the first and second pages are both interactive after unfolding, without paging");
+                var theme = (PhoneTheme) field("theme").get(phone);
+                require(grid.cellX(theme.appSlots.get("clock")) > grid.left() + grid.width() / 2
+                                && theme.appSlots.get("clock") == 24 && theme.appSlots.get("ideas") == 30,
+                        "the second page appears to the right and its original app slots are preserved");
+                verifyLauncherProjection();
+                capture = "turbomobile-fold-launcher.png";
+                next(Step.FOLD_APP);
+            }
+            case FOLD_APP -> {
+                if (ticks == 1) {
+                    clickHomeIcon("clock");
+                    require(app().equals("clock") && field("zoomIcon").get(phone).equals("clock"),
+                            "clicking the right page opens its app from the matching tile");
+                }
+                if (ticks < 9) return false;
+                open(phone, "home");
+                toggleLauncherFold();
+                next(Step.FOLD_COLLAPSED);
+            }
+            case FOLD_COLLAPSED -> {
+                if (ticks < 12) return false;
+                require(launcherGrid(phone).columns() == 4 && visibleHomeIcon(phone, "Часы")
+                                && !visibleHomeIcon(phone, "Камера"), "collapse retains the page used in the open spread");
+                field("homeGroup").setInt(phone, 0);
                 open(phone, "battleship");
                 next(Step.SEA_SETUP);
             }
@@ -646,6 +719,9 @@ final class TurboMobileFeatureVerification {
                 }
                 if (ticks < 22) return false;
                 require(foldLift > .045f && Math.abs(motion.hingeSpeed()) < .01f, "folding pulls the cords, then the hinge settles");
+                var ids = PhoneHandMode.apps().stream().map(PhoneHandMode.App::id).toList();
+                require(PhoneHandMode.columns() == 8 && ids.contains("camera") && ids.contains("clock"),
+                        "the raised Duo projects the same two launcher pages");
                 clickHandModeBinding("hingeBind");
                 next(Step.ITEM_SWING);
             }
@@ -1200,9 +1276,22 @@ final class TurboMobileFeatureVerification {
                     open(menu, "home");
                     float aspect = field("pw").getInt(menu) / (float) field("ph").getInt(menu);
                     require(aspect > .90f && aspect < .97f, "the melon launcher matches the square handset");
+                    var grid = launcherGrid(menu);
+                    var theme = (PhoneTheme) field("theme").get(menu);
+                    long occupied = theme.appSlots.values().stream()
+                            .filter(slot -> grid.visible(slot, 0) && PhoneLauncherGrid.row(slot) == 2)
+                            .map(slot -> PhoneLauncherGrid.column(slot, grid.columns())).distinct().count();
+                    require(grid.columns() == 6 && occupied == 6 && PhoneHandMode.columns() == 6,
+                            "six active shortcut columns fit the square screen and the held model");
                 }
                 if (ticks < 12) return false;
                 capture = "turbomobile-melon-menu.png";
+                next(Step.MELON_MARKET);
+            }
+            case MELON_MARKET -> {
+                if (ticks == 1) open((PhoneScreen) client.gui.screen(), "market");
+                if (ticks < 3) return false;
+                capture = "turbomobile-market-categories.png";
                 next(Step.MELON_F5);
             }
             case MELON_F5 -> {
@@ -1615,14 +1704,52 @@ final class TurboMobileFeatureVerification {
     private void clickHomeIcon(String id) throws Exception {
         var theme = (PhoneTheme) field("theme").get(phone);
         int slot = theme.appSlots.get(id);
-        int left = field("left").getInt(phone), top = field("top").getInt(phone);
-        int pw = field("pw").getInt(phone), ph = field("ph").getInt(phone);
-        int cell = (pw - 30) / 4;
-        int x = left + (pw - 4 * cell) / 2 + slot % 4 * cell + cell / 2;
-        int y = PhoneHomeLayout.dock(slot) ? top + PhoneStyle.dockY(theme.device, ph)
-                : top + PhoneStyle.gridY(theme.device, ph) + slot % 20 / 4 * PhoneStyle.rowStep(theme.device);
-        var at = phonePointer(x, y + 14);
+        var grid = launcherGrid(phone);
+        var at = phonePointer(grid.tileX(slot) + grid.tileSize(slot) / 2.0, grid.cellY(slot) + 14);
         require(phone.mouseClicked(at, false) && phone.mouseReleased(at), "touch launcher icon " + id);
+    }
+
+    private static PhoneLauncherGrid launcherGrid(PhoneScreen screen) throws Exception {
+        return (PhoneLauncherGrid) method("launcherGrid").invoke(screen);
+    }
+
+    private static boolean visibleHomeIcon(PhoneScreen screen, String label) {
+        return screen.children().stream().filter(PhoneButton.class::isInstance).map(PhoneButton.class::cast)
+                .anyMatch(button -> button.getMessage().getString().equals(label));
+    }
+
+    private void toggleLauncherFold() throws Exception {
+        int x = (int) method("hingeButtonX").invoke(phone) + 15;
+        int y = (int) method("hingeButtonY").invoke(phone) + 15;
+        var pointer = new MouseButtonEvent(x, y, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
+        require(phone.mouseClicked(pointer, false) && phone.mouseReleased(pointer), "touch the fold control");
+    }
+
+    private List<String> marketRows() throws Exception {
+        var rows = PhoneScrollList.class.getDeclaredField("rows");
+        rows.setAccessible(true);
+        return ((List<?>) rows.get(field("scrollPanel").get(phone))).stream()
+                .map(PhoneScrollList.Row.class::cast).map(PhoneScrollList.Row::icon).toList();
+    }
+
+    private static void verifyLauncherProjection() {
+        var grids = List.of(
+                new PhoneLauncherGrid("handset_008", 20, 30, PhoneFold.DUO.closedWidth, 440, 4),
+                new PhoneLauncherGrid("handset_010", 20, 30, PhoneFold.FOLD.openWidth, 440,
+                        PhoneLauncherGrid.columns("handset_010", true)),
+                new PhoneLauncherGrid(PhoneHandset.MELON, 20, 30, 406, 440, 6));
+        for (var grid : grids) {
+            for (int slot = 0; slot < 240; slot++) {
+                if (slot >= 20 && slot % 20 >= 16) continue;
+                int group = PhoneLauncherGrid.group(slot), view = grid.view(group);
+                require(grid.slotAt(view, grid.tileX(slot) + grid.tileSize(slot) / 2.0, grid.cellY(slot) + 14) == slot,
+                        "every projected app tile maps back to its saved slot on " + grid.device());
+                if (!PhoneHomeLayout.dock(slot)) {
+                    require(grid.widgetGroupAt(view, grid.widgetX(group) + grid.widgetWidth() / 2.0) == group,
+                            "widget dragging uses the same group as rendering on " + grid.device());
+                }
+            }
+        }
     }
 
     private void clickControl(String label) throws Exception {
