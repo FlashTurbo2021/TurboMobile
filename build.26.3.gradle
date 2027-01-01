@@ -1,13 +1,13 @@
 plugins {
     id 'net.fabricmc.fabric-loom'
 }
-group = 'com.createfly.vaporworks'
+group = 'flashturbo.turbomobile'
 def minecraftTarget = providers.gradleProperty('minecraftTarget').get()
 def deepFreeze = minecraftTarget in ['26.4', '26.4.1']
 def platform = deepFreeze ? 'platform264' : 'platform263'
 def fabricApi = ['26.3': '0.165.0', '26.4': '0.169.4', '26.4.1': '0.170.1'][minecraftTarget] + "+${minecraftTarget}"
 def fabricLoader = deepFreeze ? '0.20.1' : loader_version
-version = deepFreeze ? '2.2.81-client+mc26.4' : '2.2.80-client+mc26.3'
+version = deepFreeze ? '2.2.82-client+mc26.4' : '2.2.82-client+mc26.3'
 base { archivesName = 'vaporworks' }
 def curseforgeRelease = providers.gradleProperty('curseforgeRelease').isPresent()
 layout.buildDirectory = layout.projectDirectory.dir("build/${curseforgeRelease ? 'curseforge' : 'client'}-${minecraftTarget}")
@@ -22,13 +22,13 @@ def voicechatLocal = voicechatOverride == null ? file('/mnt/tb/PrismDir/instance
 def voicechatVersion = ['26.3': 'OLnMVWXy', '26.4': 'jIagR3Ed', '26.4.1': 'yAnufIxa'][minecraftTarget]
 def voicechatDependency = "maven.modrinth:simple-voice-chat:${voicechatVersion}".toString()
 def voicechatCompile = (voicechatOverride != null || !deepFreeze) && voicechatLocal.isFile() ? files(voicechatLocal) : voicechatDependency
-def foxMobileBundle = providers.gradleProperty('foxMobileJar').map { file(it) }
+def foxMobileSource = providers.gradleProperty('foxMobileJar').map { file(it) }
 def publicRelease = curseforgeRelease || providers.gradleProperty('publicRelease').isPresent()
-if (curseforgeRelease && foxMobileBundle.isPresent()) {
+if (curseforgeRelease && foxMobileSource.isPresent()) {
     throw new GradleException('The CurseForge distribution cannot bundle Fox Mobile')
 }
-if (foxMobileBundle.isPresent() && !foxMobileBundle.get().isFile()) {
-    throw new GradleException('The Fox Mobile bundle supplied via -PfoxMobileJar does not exist')
+if (foxMobileSource.isPresent() && !foxMobileSource.get().isFile()) {
+    throw new GradleException('The original Fox Mobile JAR supplied via -PfoxMobileJar does not exist')
 }
 sourceSets {
     main { java.setSrcDirs([]); resources.setSrcDirs([]) }
@@ -37,6 +37,7 @@ sourceSets {
         resources.setSrcDirs(['src/client263/resources', 'src/clientOnly/resources', 'src/main/resources', 'src/client/resources'])
         if (deepFreeze) resources.srcDir 'src/platform264/resources'
         resources.exclude 'assets.zip', 'fabric.mod.json', 'vaporworks.client.mixins.json', 'data/**', 'doom/**'
+        if (!foxMobileSource.isPresent()) resources.exclude 'turbomobile-fox-26.4.mixins.json'
         if (publicRelease) {
             resources.exclude 'assets/vaporworks/models/item/furniture_*.json', 'assets/vaporworks/items/furniture_*.json'
         }
@@ -52,7 +53,7 @@ if (curseforgeRelease) {
     sourceSets.client.java.srcDir 'src/curseforge263/java'
     sourceSets.client.java.exclude { entry ->
         ['PhoneBrowser.java', 'PhoneDoom.java'].any { name ->
-            entry.file == file("src/client263/java/com/createfly/vaporworks/client/${name}")
+            entry.file == file("src/client263/java/flashturbo/turbomobile/client/${name}")
         }
     }
     sourceSets.client.resources.srcDir 'src/curseforge263/resources'
@@ -62,7 +63,7 @@ if (curseforgeRelease) {
 tasks.named('processClientResources') {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     exclude 'fabric.mod.json'
-    inputs.property('bundleFoxMobile', foxMobileBundle.isPresent())
+    inputs.property('bundleFoxMobile', foxMobileSource.isPresent())
     inputs.property('minecraftTarget', minecraftTarget)
     inputs.property('fabricLoader', fabricLoader)
     inputs.property('modVersion', project.version)
@@ -73,23 +74,39 @@ tasks.named('processClientResources') {
             expand version: project.version, fabricLoader: fabricLoader,
                     minecraftRange: deepFreeze ? '>=26.4 <=26.4.1' : '>=26.3 <26.4'
         }
-        if (deepFreeze || foxMobileBundle.isPresent()) {
+        if (deepFreeze || foxMobileSource.isPresent()) {
             def metadataFile = new File(destinationDir, 'fabric.mod.json')
             def metadata = new groovy.json.JsonSlurper().parse(metadataFile)
             if (deepFreeze) {
                 metadata.mixins.add('turbomobile-26.4.mixins.json')
                 metadata.accessWidener = 'turbomobile-26.4.classtweaker'
             }
-            if (foxMobileBundle.isPresent()) {
-                metadata.jars = [[file: 'META-INF/jars/svc-fox-mobile-1.3.25-vaporworks.jar']]
+            if (foxMobileSource.isPresent()) {
+                metadata.jars = [[file: 'META-INF/jars/svc-fox-mobile.jar']]
+                if (deepFreeze) metadata.mixins.add('turbomobile-fox-26.4.mixins.json')
             }
             metadataFile.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(metadata))
         }
     }
 }
-if (foxMobileBundle.isPresent()) {
+if (foxMobileSource.isPresent()) {
+    sourceSets.create('foxMobilePort') { java.setSrcDirs(['tools/fox-mobile']) }
+    dependencies {
+        foxMobilePortImplementation 'org.ow2.asm:asm-commons:9.10.1'
+        foxMobilePortImplementation 'com.google.code.gson:gson:2.14.0'
+    }
+    def embeddedFox = layout.buildDirectory.file('fox-mobile/svc-fox-mobile.jar')
+    def prepareFox = tasks.register('prepareFoxMobile', JavaExec) {
+        classpath = sourceSets.foxMobilePort.runtimeClasspath
+        mainClass = 'FoxMobilePort'
+        inputs.file(foxMobileSource)
+        inputs.property('minecraftTarget', minecraftTarget)
+        outputs.file(embeddedFox)
+        args foxMobileSource.get().absolutePath, embeddedFox.get().asFile.absolutePath, minecraftTarget
+    }
     tasks.named('jar') {
-        from(foxMobileBundle) { into 'META-INF/jars'; rename { 'svc-fox-mobile-1.3.25-vaporworks.jar' } }
+        dependsOn prepareFox
+        from(embeddedFox) { into 'META-INF/jars' }
         from('third_party/fox_mobile/LICENSE') { into 'META-INF/licenses/fox-mobile' }
         from('third_party/fox_mobile/NOTICE.md') { into 'META-INF/licenses/fox-mobile' }
     }
@@ -107,7 +124,7 @@ tasks.named('sourcesJar') { duplicatesStrategy = DuplicatesStrategy.EXCLUDE }
 tasks.register('checkClientOnly', JavaExec) {
     dependsOn clientOnlyTestClasses
     classpath = sourceSets.clientOnlyTest.runtimeClasspath
-    mainClass = 'com.createfly.vaporworks.clientonly.ClientOnlyTest'
+    mainClass = 'flashturbo.turbomobile.clientonly.ClientOnlyTest'
 }
 tasks.named('check') { dependsOn 'checkClientOnly' }
 
@@ -123,8 +140,8 @@ tasks.register('prepareClientOnlyGameCheck', Copy) {
     inputs.property('phoneGameCheck', providers.gradleProperty('phoneGameCheck').isPresent())
     inputs.property('phoneMenuCheck', providers.gradleProperty('phoneMenuCheck').isPresent())
     doLast {
-        file(layout.buildDirectory.file('verification-mod/verification.mixins.json')).text = '''{"required":true,"package":"com.createfly.vaporworks.verification.mixin","compatibilityLevel":"JAVA_25","client":["GameCaptureMixin"],"injectors":{"defaultRequire":1}}'''
-        file(layout.buildDirectory.file('verification-mod/fabric.mod.json')).text = '''{"schemaVersion":1,"id":"vaporworks_client_verification","version":"1","environment":"client","entrypoints":{"client":["com.createfly.vaporworks.clientonly.GameVerification"]},"mixins":["verification.mixins.json"]}'''.replace('com.createfly.vaporworks.clientonly.GameVerification', providers.gradleProperty('phoneMenuCheck').isPresent() ? 'com.createfly.vaporworks.client.PhoneMenuVerification' : providers.gradleProperty('laptopGameCheck').isPresent() ? 'com.createfly.vaporworks.clientonly.LaptopVerification' : providers.gradleProperty('browserGameCheck').isPresent() ? 'com.createfly.vaporworks.clientonly.BrowserVerification' : providers.gradleProperty('musicGameCheck').isPresent() ? 'com.createfly.vaporworks.clientonly.MusicVerification' : providers.gradleProperty('callGameCheck').isPresent() ? 'com.createfly.vaporworks.clientonly.CallVerification' : providers.gradleProperty('phoneGameCheck').isPresent() ? 'com.createfly.vaporworks.clientonly.PhoneVerification' : 'com.createfly.vaporworks.clientonly.GameVerification')
+        file(layout.buildDirectory.file('verification-mod/verification.mixins.json')).text = '''{"required":true,"package":"flashturbo.turbomobile.verification.mixin","compatibilityLevel":"JAVA_25","client":["GameCaptureMixin"],"injectors":{"defaultRequire":1}}'''
+        file(layout.buildDirectory.file('verification-mod/fabric.mod.json')).text = '''{"schemaVersion":1,"id":"vaporworks_client_verification","version":"1","environment":"client","entrypoints":{"client":["flashturbo.turbomobile.clientonly.GameVerification"]},"mixins":["verification.mixins.json"]}'''.replace('flashturbo.turbomobile.clientonly.GameVerification', providers.gradleProperty('phoneMenuCheck').isPresent() ? 'flashturbo.turbomobile.client.PhoneMenuVerification' : providers.gradleProperty('laptopGameCheck').isPresent() ? 'flashturbo.turbomobile.clientonly.LaptopVerification' : providers.gradleProperty('browserGameCheck').isPresent() ? 'flashturbo.turbomobile.clientonly.BrowserVerification' : providers.gradleProperty('musicGameCheck').isPresent() ? 'flashturbo.turbomobile.clientonly.MusicVerification' : providers.gradleProperty('callGameCheck').isPresent() ? 'flashturbo.turbomobile.clientonly.CallVerification' : providers.gradleProperty('phoneGameCheck').isPresent() ? 'flashturbo.turbomobile.clientonly.PhoneVerification' : 'flashturbo.turbomobile.clientonly.GameVerification')
     }
 }
 if (providers.gradleProperty('clientOnlyGameCheck').isPresent()) {
@@ -156,7 +173,7 @@ if (providers.gradleProperty('clientOnlyGameCheck').isPresent()) {
 }
 tasks.register('verifyProduction', net.fabricmc.loom.task.prod.ClientProductionRunTask) {
     doNotTrackState('Runs a game with live browser profile sockets and process-managed state')
-    dependsOn 'jar', 'verificationJar'
+    dependsOn 'verificationJar'
     if (providers.gradleProperty('verificationVaporworksJar').isPresent()) mods.setFrom(files(providers.gradleProperty('verificationVaporworksJar').get()))
     else mods.from(tasks.named('jar').flatMap { it.archiveFile })
     mods.from(tasks.named('verificationJar').flatMap { it.archiveFile })
@@ -175,6 +192,9 @@ tasks.register('verifyProduction', net.fabricmc.loom.task.prod.ClientProductionR
     if (providers.gradleProperty('swapchainRegression').isPresent()) jvmArgs.add('-Dvaporworks.verify.swapchain=true')
     if (providers.gradleProperty('verificationResourcePack').isPresent()) jvmArgs.add('-Dvaporworks.verify.resourcePack=' + providers.gradleProperty('verificationResourcePack').get())
     if (providers.gradleProperty('foxBundleGameCheck').isPresent()) jvmArgs.add('-Dvaporworks.verify.foxBundle=true')
+    if (providers.gradleProperty('verificationFoxVersion').isPresent()) {
+        jvmArgs.add('-Dvaporworks.verify.foxVersion=' + providers.gradleProperty('verificationFoxVersion').get())
+    }
     doLast {
         def outcome = runDir.get().file('verification.txt').asFile
         if (!outcome.exists() || !outcome.text.startsWith('PASS:')) throw new GradleException('Client verification failed: ' + (outcome.exists() ? outcome.text : 'no result file'))
@@ -244,13 +264,13 @@ tasks.named('processClientResources') {
 
 }
 
-tasks.register('checkOriginalPhoneGames', JavaExec) { dependsOn clientOnlyTestClasses; classpath=sourceSets.clientOnlyTest.runtimeClasspath; mainClass='com.createfly.vaporworks.PhoneGameTest' }
-tasks.register('checkOriginalPhoneCards', JavaExec) { dependsOn clientOnlyTestClasses; classpath=sourceSets.clientOnlyTest.runtimeClasspath; mainClass='com.createfly.vaporworks.PhoneCardGameTest' }
+tasks.register('checkOriginalPhoneGames', JavaExec) { dependsOn clientOnlyTestClasses; classpath=sourceSets.clientOnlyTest.runtimeClasspath; mainClass='flashturbo.turbomobile.PhoneGameTest' }
+tasks.register('checkOriginalPhoneCards', JavaExec) { dependsOn clientOnlyTestClasses; classpath=sourceSets.clientOnlyTest.runtimeClasspath; mainClass='flashturbo.turbomobile.PhoneCardGameTest' }
 tasks.named('check') { dependsOn 'checkOriginalPhoneGames','checkOriginalPhoneCards' }
 
 // Embedded Broken Bad state machine: dose, withdrawal, recovery by abstinence.
 tasks.register('compileBrokenBadStateTest', JavaCompile) {
-    source files('src/client263/java/com/createfly/vaporworks/effects/VisualState.java', 'tests/brokenbad/VisualStateTest.java')
+    source files('src/client263/java/flashturbo/turbomobile/effects/VisualState.java', 'tests/brokenbad/VisualStateTest.java')
     classpath = files()
     destinationDirectory = layout.buildDirectory.dir('classes/brokenBadStateTest')
 }
@@ -263,14 +283,14 @@ tasks.named('check') { dependsOn 'brokenBadStateTest' }
 
 // Pure local-data import checks; no game or commercial data required.
 tasks.register('compileWadImportTest', JavaCompile) {
-    source files('src/client263/java/com/createfly/vaporworks/client/WadFiles.java', 'tests/wad/com/createfly/vaporworks/client/WadFilesTest.java')
+    source files('src/client263/java/flashturbo/turbomobile/client/WadFiles.java', 'tests/wad/flashturbo/turbomobile/client/WadFilesTest.java')
     classpath = files()
     destinationDirectory = layout.buildDirectory.dir('classes/wadImportTest')
 }
 tasks.register('checkWadImport', JavaExec) {
     dependsOn 'compileWadImportTest'
     classpath = files(layout.buildDirectory.dir('classes/wadImportTest'))
-    mainClass = 'com.createfly.vaporworks.client.WadFilesTest'
+    mainClass = 'flashturbo.turbomobile.client.WadFilesTest'
 }
 tasks.named('check') { dependsOn 'checkWadImport' }
 
@@ -278,7 +298,7 @@ if (curseforgeRelease) {
     tasks.register('checkCurseForgeDistribution', JavaExec) {
         dependsOn clientOnlyTestClasses
         classpath = sourceSets.clientOnlyTest.runtimeClasspath
-        mainClass = 'com.createfly.vaporworks.clientonly.CurseForgeDistributionTest'
+        mainClass = 'flashturbo.turbomobile.clientonly.CurseForgeDistributionTest'
     }
     tasks.named('check') { dependsOn 'checkCurseForgeDistribution' }
 }

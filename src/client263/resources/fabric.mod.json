@@ -12,11 +12,11 @@
   "environment": "client",
   "entrypoints": {
     "client": [
-      "com.createfly.vaporworks.clientonly.ClientMod",
-      "com.createfly.vaporworks.effects.VisualEffectsClient"
+      "flashturbo.turbomobile.clientonly.ClientMod",
+      "flashturbo.turbomobile.effects.VisualEffectsClient"
     ],
     "voicechat": [
-      "com.createfly.vaporworks.clientonly.VoiceBridge"
+      "flashturbo.turbomobile.clientonly.VoiceBridge"
     ]
   },
   "mixins": [

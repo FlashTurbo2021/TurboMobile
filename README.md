@@ -1,12 +1,12 @@
 # TurboMobile
 
-[English](README.en.md) · [Скачать TurboMobile](https://nefthelp.ru/#downloads) · [Релизы на GitHub](https://github.com/FlashTurbo2021/TurboMobile/releases)
+[English](README.en.md) · [Скачать TurboMobile](https://nefthelp.ru/#downloads) · [Релизы на GitHub](https://github.com/FlashTurbo2021/TurboMobile/releases) · [Исходники ZIP](https://github.com/FlashTurbo2021/TurboMobile/archive/refs/heads/main.zip)
 
 Клиентский мод FlashTurbo2021 для Minecraft Java Edition на Fabric. Добавляет телефоны с MAX, звонками, камерой и галереей, а также ноутбуки, бумбоксы и 3D-модели предметов.
 
 ## Установка
 
-1. Скачайте JAR с [сайта TurboMobile](https://nefthelp.ru/#downloads). Версия 2.2.81 подходит для Minecraft 26.4 и 26.4.1. Для 26.3 доступна версия 2.2.80. Для 1.21.11 используйте сборку из исходников.
+1. Скачайте JAR для своей версии Minecraft. В выпуске 2.2.82 есть отдельные файлы для 26.3 и для 26.4/26.4.1. Для 1.21.11 используйте сборку из исходников. [Сайт TurboMobile](https://nefthelp.ru/#downloads)
 2. Установите Fabric Loader и Fabric API под свою версию Minecraft. Для 26.4 и 26.4.1 нужен Fabric Loader 0.20.1 или новее. Положите JAR мода в папку `mods` клиента.
 3. Для голосовых звонков установите Simple Voice Chat. Для мультиплеера потребуется сервер с поддержкой Simple Voice Chat.
 
@@ -19,9 +19,19 @@
 
 Для запуска Gradle используйте JDK 25. Готовые JAR находятся в `build/client-<версия Minecraft>/libs`.
 
+## Исходники
+
+Код для 26.x использует пакет `flashturbo.turbomobile`. Логика телефона лежит в [src/client263](src/client263/java/flashturbo/turbomobile), а общий код в [src/phoneShared](src/phoneShared/java/flashturbo/turbomobile). Папки [src/platform263](src/platform263) и [src/platform264](src/platform264) содержат адаптеры для разных версий Minecraft. [src/client12111](src/client12111) — исходники отдельной сборки для 1.21.11.
+
+Во вкладке **Code** открывается текущая ветка `main`. Для исходников конкретного выпуска в **Releases** выберите **Source code (zip)**.
+
+## Дополнения
+
 Авторский ресурспак содержит модели, текстуры и иконки FlashTurbo2021. Выберите ZIP для своей версии на [сайте TurboMobile](https://nefthelp.ru/#downloads) и включите его в меню наборов ресурсов. В авторском JAR оформление уже встроено.
 
-Встроенный Fox Mobile доступен в выпуске для 26.3. Для голосовых звонков MAX установите Simple Voice Chat 2.6.28 под свою версию Minecraft. [26.4](https://modrinth.com/mod/simple-voice-chat/version/jIagR3Ed) · [26.4.1](https://modrinth.com/mod/simple-voice-chat/version/yAnufIxa).
+Обычная и авторская сборки TurboMobile 2.2.82 включают Fox Mobile 1.7.9 от YukiiNoTenshi для 26.3, 26.4 и 26.4.1. Установите Simple Voice Chat под свою версию Minecraft и откройте Fox Mobile с домашнего экрана телефона. Если раньше устанавливали Fox Mobile отдельно, уберите тот JAR из папки `mods`. Версия встроенного приложения видна в меню «Система звонков». [26.3](https://modrinth.com/mod/simple-voice-chat/version/OLnMVWXy) · [26.4](https://modrinth.com/mod/simple-voice-chat/version/jIagR3Ed) · [26.4.1](https://modrinth.com/mod/simple-voice-chat/version/yAnufIxa)
+
+Для сборки со встроенным Fox Mobile добавьте `-PfoxMobileJar=/путь/к/оригинальному-fox-mobile-1.7.9.jar`. Gradle подготовит предоставленный JAR под выбранный `minecraftTarget`. [Условия распространения Fox Mobile](third_party/fox_mobile/LICENSE)
 
 На 26.3, 26.4 и 26.4.1 нажмите ПКМ с телефоном в любой руке, чтобы поднять его. Стрелки выбирают приложение, повторный ПКМ или Enter открывает его. Shift+ПКМ сразу открывает полный интерфейс. Также работают F6 для поднятия телефона, F7 для смены вида в приложении и F8 для складывания или раскрытия совместимых моделей. Клавиши можно переназначить в настройках Minecraft.
 

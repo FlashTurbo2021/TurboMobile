@@ -1,4 +1,4 @@
-import com.createfly.vaporworks.effects.VisualState;
+import flashturbo.turbomobile.effects.VisualState;
 public class VisualStateTest {
     private static void check(boolean condition, String message) { if (!condition) throw new AssertionError(message); }
     public static void main(String[] args) {

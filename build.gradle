@@ -13,10 +13,25 @@ repositories { mavenCentral(); maven { url = 'https://maven.fabricmc.net/' }; ma
 def voicechatCompile = providers.gradleProperty('voicechatJar').isPresent()
     ? files(providers.gradleProperty('voicechatJar').get())
     : 'maven.modrinth:simple-voice-chat:CN53keBo'
+// The 1.21.11 client still compiles shared sources in its reference namespace.
+def legacyPhoneSources = layout.buildDirectory.dir('generated/legacyPhoneSources')
+def prepareLegacyPhoneSources = tasks.register('prepareLegacyPhoneSources', Sync) {
+    into legacyPhoneSources
+    from('src/phoneShared/java') { into 'main' }
+    from('tests') {
+        include 'brokenbad/VisualStateTest.java', 'wad/flashturbo/turbomobile/client/WadFilesTest.java'
+        into 'test'
+    }
+    includeEmptyDirs = false
+    eachFile { path = path.replace('flashturbo/turbomobile', 'com/createfly/vaporworks') }
+    filteringCharset = 'UTF-8'
+    filter { line -> line.replace('flashturbo.turbomobile', 'com.createfly.vaporworks') }
+}
 sourceSets {
     main { java.setSrcDirs([]); resources.setSrcDirs([]) }
     client {
-        java.setSrcDirs(['src/client12111/java', 'src/phoneShared/java'])
+        java.setSrcDirs(['src/client12111/java'])
+        java.srcDir(prepareLegacyPhoneSources.map { new File(it.destinationDir, 'main') })
         resources.setSrcDirs(['src/client12111/resources', 'src/clientOnly/resources', 'src/main/resources', 'src/client/resources'])
         resources.exclude 'assets.zip', 'fabric.mod.json', 'vaporworks.client.mixins.json', 'data/**', 'doom/**'
     }
@@ -193,7 +208,9 @@ tasks.named('check') { dependsOn 'checkOriginalPhoneGames','checkOriginalPhoneCa
 
 // Embedded Broken Bad state machine: dose, withdrawal, recovery by abstinence.
 tasks.register('compileBrokenBadStateTest', JavaCompile) {
-    source files('src/client12111/java/com/createfly/vaporworks/effects/VisualState.java', 'tests/brokenbad/VisualStateTest.java')
+    dependsOn prepareLegacyPhoneSources
+    source files('src/client12111/java/com/createfly/vaporworks/effects/VisualState.java',
+            legacyPhoneSources.map { it.file('test/brokenbad/VisualStateTest.java') })
     classpath = files()
     destinationDirectory = layout.buildDirectory.dir('classes/brokenBadStateTest')
 }
@@ -206,7 +223,9 @@ tasks.named('check') { dependsOn 'brokenBadStateTest' }
 
 // Pure local-data import checks; no game or commercial data required.
 tasks.register('compileWadImportTest', JavaCompile) {
-    source files('src/client12111/java/com/createfly/vaporworks/client/WadFiles.java', 'tests/wad/com/createfly/vaporworks/client/WadFilesTest.java')
+    dependsOn prepareLegacyPhoneSources
+    source files('src/client12111/java/com/createfly/vaporworks/client/WadFiles.java',
+            legacyPhoneSources.map { it.file('test/wad/com/createfly/vaporworks/client/WadFilesTest.java') })
     classpath = files()
     destinationDirectory = layout.buildDirectory.dir('classes/wadImportTest')
 }

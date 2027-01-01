@@ -1,0 +1,2 @@
+package flashturbo.turbomobile;
+public final class PhoneAlerts {public static final String[] MODES={"Звук","Вибрация","Без звука"}, RINGTONES={"Орбита","Кристалл","Волна"},NOTIFICATIONS={"Капля","Искра","Импульс"};}

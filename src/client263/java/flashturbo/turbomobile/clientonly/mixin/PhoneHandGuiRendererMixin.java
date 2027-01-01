@@ -1,0 +1,41 @@
+package flashturbo.turbomobile.clientonly.mixin;
+
+import flashturbo.turbomobile.client.PhoneHandDisplay;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import net.minecraft.client.gui.render.GuiRenderer;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.state.GameRenderState;
+import net.minecraft.client.renderer.state.WindowRenderState;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Group;
+import org.spongepowered.asm.mixin.injection.Redirect;
+
+@Mixin(GuiRenderer.class)
+abstract class PhoneHandGuiRendererMixin {
+    @Redirect(method = "draw", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GameRenderer;mainRenderTarget()Lcom/mojang/blaze3d/pipeline/RenderTarget;"))
+    private RenderTarget vaporworks$target(GameRenderer renderer) {
+        return PhoneHandDisplay.guiTarget(renderer.mainRenderTarget());
+    }
+
+    @Redirect(method = {"draw", "getGuiScaleInvalidatingItemAtlasIfChanged", "preparePictureInPicture"},
+            at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/state/GameRenderState;windowRenderState:Lnet/minecraft/client/renderer/state/WindowRenderState;"))
+    private WindowRenderState vaporworks$dimensions(GameRenderState state) {
+        return PhoneHandDisplay.guiWindow(state.windowRenderState);
+    }
+
+    @Group(name = "handsetScissor", min = 1, max = 1)
+    @Redirect(method = "enableScissor", require = 0,
+            at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/state/GameRenderState;windowRenderState:Lnet/minecraft/client/renderer/state/WindowRenderState;"))
+    private WindowRenderState vaporworks$scissor263(GameRenderState state) {
+        return PhoneHandDisplay.guiWindow(state.windowRenderState);
+    }
+
+    @Group(name = "handsetScissor", min = 1, max = 1)
+    @Redirect(method = "tryEnableScissor", require = 0,
+            at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/state/GameRenderState;windowRenderState:Lnet/minecraft/client/renderer/state/WindowRenderState;"))
+    private WindowRenderState vaporworks$scissor264(GameRenderState state) {
+        return PhoneHandDisplay.guiWindow(state.windowRenderState);
+    }
+}

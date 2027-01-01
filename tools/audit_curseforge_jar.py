@@ -18,6 +18,6 @@ for argument in sys.argv[1:]:
             or "verification" in name.lower() or name.endswith("Test.class")]
         assert not forbidden, f"Unexpected executable/runtime/test files: {forbidden}"
         for bridge in ("PhoneBrowser", "PhoneDoom"):
-            code = archive.read(f"com/createfly/vaporworks/client/{bridge}.class")
+            code = archive.read(f"flashturbo/turbomobile/client/{bridge}.class")
             assert b"ProcessBuilder" not in code and b"ServerSocket" not in code, bridge
         print(f"PASS {path.name}: Fabric 26.3, marker present, no extracted runtimes or test classes")

@@ -1,6 +1,6 @@
 {
   "required": true,
-  "package": "com.createfly.vaporworks.effects.mixin",
+  "package": "flashturbo.turbomobile.effects.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
     "ItemModelResolverMixin",

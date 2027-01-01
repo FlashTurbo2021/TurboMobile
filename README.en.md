@@ -1,12 +1,12 @@
 # TurboMobile
 
-[Русский](README.md) · [Download TurboMobile](https://nefthelp.ru/#downloads) · [GitHub releases](https://github.com/FlashTurbo2021/TurboMobile/releases)
+[Русский](README.md) · [Download TurboMobile](https://nefthelp.ru/#downloads) · [GitHub releases](https://github.com/FlashTurbo2021/TurboMobile/releases) · [Source ZIP](https://github.com/FlashTurbo2021/TurboMobile/archive/refs/heads/main.zip)
 
 A client-side mod by FlashTurbo2021 for Minecraft Java Edition on Fabric. It adds phones with MAX, calls, a camera and a gallery, as well as laptops, boomboxes and 3D item models.
 
 ## Installation
 
-1. Download a JAR from the [TurboMobile website](https://nefthelp.ru/#downloads). Release 2.2.81 supports Minecraft 26.4 and 26.4.1. Use 2.2.80 for Minecraft 26.3. Build from source for 1.21.11.
+1. Download the JAR for your Minecraft version. Release 2.2.82 provides separate files for 26.3 and 26.4/26.4.1. Build from source for 1.21.11. [TurboMobile website](https://nefthelp.ru/#downloads)
 2. Install Fabric Loader and Fabric API for your Minecraft version. Minecraft 26.4 and 26.4.1 require Fabric Loader 0.20.1 or later for this mod. Place the mod JAR in the client's `mods` folder.
 3. Install Simple Voice Chat for voice calls. Multiplayer voice calls require a server that supports Simple Voice Chat.
 
@@ -19,9 +19,19 @@ A client-side mod by FlashTurbo2021 for Minecraft Java Edition on Fabric. It add
 
 Run Gradle with JDK 25. The JARs are written to `build/client-<Minecraft version>/libs`.
 
+## Source layout
+
+The 26.x code uses the `flashturbo.turbomobile` package. The phone code lives in [src/client263](src/client263/java/flashturbo/turbomobile), with shared code in [src/phoneShared](src/phoneShared/java/flashturbo/turbomobile). [src/platform263](src/platform263) and [src/platform264](src/platform264) contain the Minecraft version adapters. [src/client12111](src/client12111) covers the separate 1.21.11 build.
+
+The **Code** tab opens the current `main` branch. For the source of a specific release, select **Source code (zip)** under **Releases**.
+
+## Add-ons
+
 The author resource pack contains the FlashTurbo2021 models, textures, and icons. Choose a ZIP for your game version on the [TurboMobile website](https://nefthelp.ru/#downloads) and enable it in the resource pack menu. The author JAR includes this artwork.
 
-The bundled Fox Mobile add-on is available in the 26.3 release. For MAX voice calls, install the Simple Voice Chat 2.6.28 build for your Minecraft version. [26.4](https://modrinth.com/mod/simple-voice-chat/version/jIagR3Ed) · [26.4.1](https://modrinth.com/mod/simple-voice-chat/version/yAnufIxa).
+The standard and author editions of TurboMobile 2.2.82 include Fox Mobile 1.7.9 by YukiiNoTenshi for 26.3, 26.4, and 26.4.1. Install Simple Voice Chat for your Minecraft version and open Fox Mobile from the phone's home screen. If you previously installed Fox Mobile separately, remove that JAR from `mods`. The call engine menu shows the bundled version. [26.3](https://modrinth.com/mod/simple-voice-chat/version/OLnMVWXy) · [26.4](https://modrinth.com/mod/simple-voice-chat/version/jIagR3Ed) · [26.4.1](https://modrinth.com/mod/simple-voice-chat/version/yAnufIxa)
+
+To build TurboMobile with Fox Mobile included, add `-PfoxMobileJar=/path/to/original-fox-mobile-1.7.9.jar`. Gradle prepares the supplied JAR for the selected `minecraftTarget`. [Fox Mobile distribution terms](third_party/fox_mobile/LICENSE)
 
 On 26.3, 26.4, and 26.4.1, right-click with a phone in either hand to raise it. Choose an app with the arrow keys and open it with another right-click or Enter. Shift+right-click opens the full interface directly. F6 also raises the phone. F7 switches views from inside an app, and F8 folds or unfolds compatible models. You can rebind these keys in Minecraft's controls settings.
 

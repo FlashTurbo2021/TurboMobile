@@ -4,10 +4,10 @@ import sys,zipfile,json,re,io
 
 # These classes recognize items from a separately installed KSEPSP resource pack.
 kseps_compatibility = {
- 'com/createfly/vaporworks/clientonly/ClientSmoke.class',
- 'com/createfly/vaporworks/clientonly/KsepsMonitors.class',
- 'com/createfly/vaporworks/clientonly/FramedDeviceModels.class',
- 'com/createfly/vaporworks/client/PhoneScreen.class',
+ f'{package}/{name}'
+ for package in ('flashturbo/turbomobile', 'com/createfly/vaporworks')
+ for name in ('clientonly/ClientSmoke.class', 'clientonly/KsepsMonitors.class',
+              'clientonly/FramedDeviceModels.class', 'client/PhoneScreen.class')
 }
 
 

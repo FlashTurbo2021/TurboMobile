@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "package": "flashturbo.turbomobile.platform.fox.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "plugin": "flashturbo.turbomobile.clientonly.fox.FoxMixinPlugin",
+  "client": ["SkinTextureDownloaderMixin", "TextureResourcesMixin"],
+  "injectors": {"defaultRequire": 1}
+}
