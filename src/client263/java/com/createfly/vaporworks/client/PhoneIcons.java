@@ -1,7 +1,8 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
+
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
 /** Smooth glyph textures exported from the editable SVG sources under model_sources/phone. */
@@ -18,7 +19,7 @@ final class PhoneIcons {
             var client=net.minecraft.client.Minecraft.getInstance();
             try(var in=client.getResourceManager().open(source)){
                 var id=Identifier.fromNamespaceAndPath("vaporworks","phone_glyph/"+key);
-                client.getTextureManager().register(id,new PhoneSmoothTexture("Phone glyph "+key,com.mojang.blaze3d.platform.NativeImage.read(in)));
+                new PhoneSmoothTexture("Phone glyph "+key,com.mojang.blaze3d.platform.NativeImage.read(in)).register(id);
                 return id;
             }catch(java.io.IOException error){return source;}
         });
@@ -27,12 +28,12 @@ final class PhoneIcons {
         draw(g,icon,x,y,32,color);
     }
     static void draw(GuiGraphicsExtractor g,String icon,int x,int y,int size,int color){
-        g.blit(RenderPipelines.GUI_TEXTURED,texture(icon),x-size/2,y-size/2,0,0,size,size,256,256,256,256,icon.equals("max")?0xffffffff:color);
+        g.blit(GuiCompat.TEXTURED,texture(icon),x-size/2,y-size/2,0,0,size,size,256,256,256,256,icon.equals("max")?0xffffffff:color);
     }
     static void chessPiece(GuiGraphicsExtractor g, int piece, int x, int y, int size) {
         int tile = 128;
         int u = (Math.abs(piece) - 1) * tile, v = piece < 0 ? tile : 0;
-        g.blit(RenderPipelines.GUI_TEXTURED, texture("chess/pieces"), x - size / 2, y - size / 2,
+        g.blit(GuiCompat.TEXTURED, texture("chess/pieces"), x - size / 2, y - size / 2,
                 u, v, size, size, tile, tile, tile * 6, tile * 2, 0xffffffff);
     }
     private static final Identifier BATTERY=Identifier.fromNamespaceAndPath("vaporworks","phone_battery_smooth");
@@ -54,11 +55,11 @@ final class PhoneIcons {
                 int tint=xx<=Math.max(3,29*percent/100.0)?(percent<=15?0xffff7487:color):0xff566279;
                 image.setPixel(px,py,alpha<<24|(tint&0xffffff));
             }
-            if(batteryTexture==null){batteryTexture=new PhoneSmoothTexture("Smooth battery",image);net.minecraft.client.Minecraft.getInstance().getTextureManager().register(BATTERY,batteryTexture);}
+            if(batteryTexture==null){batteryTexture=new PhoneSmoothTexture("Smooth battery",image);batteryTexture.register(BATTERY);}
             else{batteryTexture.setPixels(image);batteryTexture.upload();}
             batteryPercent=percent;batteryColor=color;
         }
-        g.blit(RenderPipelines.GUI_TEXTURED,BATTERY,x,y,0,0,32,14,512,224,512,224,-1);
+        g.blit(GuiCompat.TEXTURED,BATTERY,x,y,0,0,32,14,512,224,512,224,-1);
         var font=net.minecraft.client.Minecraft.getInstance().font;var label=PhoneTheme.label(""+percent);
         g.pose().pushMatrix();g.pose().translate(x+14.5f,y+2);g.pose().scale(.75f,.75f);
         int ink=percent>55&&(((color>>16)&255)*299+((color>>8)&255)*587+(color&255)*114)>150000?0xff17233a:0xffffffff;

@@ -4,12 +4,12 @@ import com.createfly.vaporworks.PhoneData;
 import com.createfly.vaporworks.clientonly.ClientMod;
 import com.createfly.vaporworks.clientonly.ClientSmoke;
 import com.createfly.vaporworks.clientonly.RelayClient;
+import com.createfly.vaporworks.platform.GuiCompat;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
@@ -211,7 +211,7 @@ public final class PhoneTricks {
                     KeyMapping.Category.MULTIPLAYER)));
         }
         ClientTickEvents.END_CLIENT_TICK.register(PhoneTricks::tick);
-        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
+        GuiCompat.attachHudBefore(VanillaHudElements.CHAT,
                 Identifier.fromNamespaceAndPath("vaporworks", "handset_trick"), PhoneTricks::hud);
     }
 

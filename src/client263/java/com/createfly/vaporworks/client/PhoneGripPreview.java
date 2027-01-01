@@ -1,15 +1,16 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
+
 import com.createfly.vaporworks.clientonly.PhoneAccessoryRender;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 
 /** Inspects a temporary handset through the normal first-person grip renderer. */
-public final class PhoneGripPreview extends Screen {
+public final class PhoneGripPreview extends GuiCompat.ScreenBase {
     private final PhoneAccessoryEditor editor;
     private final PhoneHandset handset;
     private final String label;

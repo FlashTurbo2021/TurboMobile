@@ -1,10 +1,10 @@
 package com.createfly.vaporworks.client;
-import net.minecraft.client.gui.components.EditBox;
+import com.createfly.vaporworks.platform.GuiCompat;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import com.createfly.vaporworks.clientonly.mixin.PhoneEditBoxAccessor;
 /** Keeps vanilla editing and clipboard, using phone font metrics for drawing, scrolling and pointer selection. */
-final class PhoneEditBox extends EditBox {
+final class PhoneEditBox extends GuiCompat.TextField {
     private int visibleStart;
     private final Font phoneFont;private final int color,muted;
     private net.minecraft.network.chat.Component hint=PhoneTheme.label("Сообщение…");

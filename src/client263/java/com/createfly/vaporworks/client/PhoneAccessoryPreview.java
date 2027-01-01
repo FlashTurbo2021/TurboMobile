@@ -1,9 +1,10 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
+
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import org.joml.Matrix3f;
 import org.joml.Quaternionf;
@@ -300,7 +301,7 @@ final class PhoneAccessoryPreview {
             dirty = false;
         }
         int w = target.shell.width, h = target.shell.height;
-        graphics.blit(RenderPipelines.GUI_TEXTURED, target.id, x, y, 0, 0, width, height, w, h, w, h);
+        graphics.blit(GuiCompat.TEXTURED, target.id, x, y, 0, 0, width, height, w, h, w, h);
     }
 
     private void redraw(RenderBuffers target, List<PhoneAccessories.Placement> placements, long now) {
@@ -404,9 +405,9 @@ final class PhoneAccessoryPreview {
                 icon.copyTo(image, item.ordinal() % ATLAS_COLUMNS * THUMB, item.ordinal() / ATLAS_COLUMNS * THUMB);
             }
             thumbnails = new PhoneSmoothTexture("Phone accessory thumbnails", image);
-            Minecraft.getInstance().getTextureManager().register(THUMBNAILS, thumbnails);
+            thumbnails.register(THUMBNAILS);
         }
-        graphics.blit(RenderPipelines.GUI_TEXTURED, THUMBNAILS, x, y, design.ordinal() % ATLAS_COLUMNS * THUMB,
+        graphics.blit(GuiCompat.TEXTURED, THUMBNAILS, x, y, design.ordinal() % ATLAS_COLUMNS * THUMB,
                 design.ordinal() / ATLAS_COLUMNS * THUMB, size, size, THUMB, THUMB, THUMB * ATLAS_COLUMNS, THUMB * rows);
     }
 
@@ -475,13 +476,13 @@ final class PhoneAccessoryPreview {
         PhoneSmoothTexture texture() {
             if (texture == null) {
                 texture = new PhoneSmoothTexture("Phone accessory editor", new NativeImage(shell.width, shell.height, false));
-                Minecraft.getInstance().getTextureManager().register(id, texture);
+                texture.register(id);
             }
             return texture;
         }
 
         void close() {
-            if (texture != null) Minecraft.getInstance().getTextureManager().release(id);
+            if (texture != null) PhoneSmoothTexture.release(id);
         }
     }
 

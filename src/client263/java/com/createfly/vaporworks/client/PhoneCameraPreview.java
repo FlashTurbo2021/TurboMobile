@@ -1,9 +1,10 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
+
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
 import java.awt.image.BufferedImage;
@@ -41,17 +42,17 @@ final class PhoneCameraPreview implements AutoCloseable {
             }
             if(create){
                 texture=new PhoneSmoothTexture("Local camera preview",image);
-                Minecraft.getInstance().getTextureManager().register(id,texture);
+                texture.register(id);
             }else texture.upload();
         }
         if(texture==null)return false;
         int edge=texture.getPixels().getWidth();
-        g.blit(RenderPipelines.GUI_TEXTURED,id,x,y,0,0,diameter,diameter,edge,edge,edge,edge);
+        g.blit(GuiCompat.TEXTURED,id,x,y,0,0,diameter,diameter,edge,edge,edge,edge);
         return true;
     }
 
     @Override public void close() {
-        if(texture!=null)Minecraft.getInstance().getTextureManager().release(id);
+        if(texture!=null)PhoneSmoothTexture.release(id);
         texture=null;
     }
 }

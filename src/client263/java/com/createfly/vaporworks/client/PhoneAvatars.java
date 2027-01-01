@@ -1,9 +1,10 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
+
 import com.createfly.vaporworks.clientonly.RelayClient;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import java.util.*;
 
@@ -33,8 +34,8 @@ final class PhoneAvatars {
             int inset=circleInset(from,radius),to=from+1;
             while(to<size&&circleInset(to,radius)==inset)to++;
             graphics.enableScissor(x+inset,y+from,x+size-inset,y+to);
-            graphics.blit(RenderPipelines.GUI_TEXTURED,skin,x,y,8,8,size,size,8,8,64,64,-1);
-            graphics.blit(RenderPipelines.GUI_TEXTURED,skin,x,y,40,8,size,size,8,8,64,64,-1);
+            graphics.blit(GuiCompat.TEXTURED,skin,x,y,8,8,size,size,8,8,64,64,-1);
+            graphics.blit(GuiCompat.TEXTURED,skin,x,y,40,8,size,size,8,8,64,64,-1);
             graphics.disableScissor();
             from=to;
         }

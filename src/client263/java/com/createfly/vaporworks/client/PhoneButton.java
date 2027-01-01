@@ -1,13 +1,14 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.InputWithModifiers;
 
 /** Custom One UI controls, with no vanilla button sprites. */
-final class PhoneButton extends AbstractButton {
+final class PhoneButton extends GuiCompat.Action {
     static String device="samsung";
     static boolean monochromeIcons;
     private static boolean usesRoundedHandset(String d){return d.startsWith("handset_004")||d.equals("handset_001");}
@@ -69,9 +70,9 @@ final class PhoneButton extends AbstractButton {
                 image.setPixel(px,py,alpha<<24|0xffffff);
             }
             id=net.minecraft.resources.Identifier.fromNamespaceAndPath("vaporworks","phone_shape/"+key);
-            Minecraft.getInstance().getTextureManager().register(id,new PhoneSmoothTexture("Phone rounded surface",image));SHAPES.put(key,id);
+            new PhoneSmoothTexture("Phone rounded surface",image).register(id);SHAPES.put(key,id);
         }
-        if(id!=null){g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,id,x,y,0,0,w,h,w*4,h*4,w*4,h*4,color);return;}
+        if(id!=null){g.blit(GuiCompat.TEXTURED,id,x,y,0,0,w,h,w*4,h*4,w*4,h*4,color);return;}
         roundedFallback(g,x,y,w,h,r,color);
     }
     private static void roundedFallback(GuiGraphicsExtractor g,int x,int y,int w,int h,int radius,int color){
@@ -80,7 +81,7 @@ final class PhoneButton extends AbstractButton {
         int[] dx={0,r,w-r,w},dy={0,r,h-r,h},uv={0,192,576,768};
         for(int j=0;j<3;j++)for(int i=0;i<3;i++){
             int dw=dx[i+1]-dx[i],dh=dy[j+1]-dy[j];if(dw<=0||dh<=0)continue;
-            g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,SURFACE,x+dx[i],y+dy[j],uv[i],uv[j],dw,dh,uv[i+1]-uv[i],uv[j+1]-uv[j],768,768,color);
+            g.blit(GuiCompat.TEXTURED,SURFACE,x+dx[i],y+dy[j],uv[i],uv[j],dw,dh,uv[i+1]-uv[i],uv[j+1]-uv[j],768,768,color);
         }
     }
     private static final net.minecraft.resources.Identifier CIRCLE=net.minecraft.resources.Identifier.fromNamespaceAndPath("vaporworks","phone_circle_smooth");
@@ -91,9 +92,9 @@ final class PhoneButton extends AbstractButton {
                 int alpha=(int)(Math.clamp(127.5-Math.hypot(px-127.5,py-127.5),0,1)*255);
                 image.setPixel(px,py,alpha<<24|0xffffff);
             }
-            Minecraft.getInstance().getTextureManager().register(CIRCLE,new PhoneSmoothTexture("Smooth circular controls",image));circleReady=true;
+            new PhoneSmoothTexture("Smooth circular controls",image).register(CIRCLE);circleReady=true;
         }
-        g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,CIRCLE,x,y,0,0,size,size,256,256,256,256,color);
+        g.blit(GuiCompat.TEXTURED,CIRCLE,x,y,0,0,size,size,256,256,256,256,color);
     }
     @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float tick){
         if(hitOnly)return;

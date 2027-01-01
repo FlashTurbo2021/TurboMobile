@@ -8,6 +8,7 @@ import net.minecraft.client.renderer.state.GameRenderState;
 import net.minecraft.client.renderer.state.WindowRenderState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Group;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(GuiRenderer.class)
@@ -18,9 +19,23 @@ abstract class PhoneHandGuiRendererMixin {
         return PhoneHandDisplay.guiTarget(renderer.mainRenderTarget());
     }
 
-    @Redirect(method = {"draw", "enableScissor", "getGuiScaleInvalidatingItemAtlasIfChanged", "preparePictureInPicture"},
+    @Redirect(method = {"draw", "getGuiScaleInvalidatingItemAtlasIfChanged", "preparePictureInPicture"},
             at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/state/GameRenderState;windowRenderState:Lnet/minecraft/client/renderer/state/WindowRenderState;"))
     private WindowRenderState vaporworks$dimensions(GameRenderState state) {
+        return PhoneHandDisplay.guiWindow(state.windowRenderState);
+    }
+
+    @Group(name = "handsetScissor", min = 1, max = 1)
+    @Redirect(method = "enableScissor", require = 0,
+            at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/state/GameRenderState;windowRenderState:Lnet/minecraft/client/renderer/state/WindowRenderState;"))
+    private WindowRenderState vaporworks$scissor263(GameRenderState state) {
+        return PhoneHandDisplay.guiWindow(state.windowRenderState);
+    }
+
+    @Group(name = "handsetScissor", min = 1, max = 1)
+    @Redirect(method = "tryEnableScissor", require = 0,
+            at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/state/GameRenderState;windowRenderState:Lnet/minecraft/client/renderer/state/WindowRenderState;"))
+    private WindowRenderState vaporworks$scissor264(GameRenderState state) {
         return PhoneHandDisplay.guiWindow(state.windowRenderState);
     }
 }

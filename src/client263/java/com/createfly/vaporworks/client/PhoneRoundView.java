@@ -1,10 +1,11 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
+
 import com.createfly.vaporworks.clientonly.RoundMessages;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import javax.imageio.ImageIO;
 import java.io.ByteArrayInputStream;
@@ -39,7 +40,7 @@ final class PhoneRoundView implements AutoCloseable {
                     }
                 }
                 texture=Identifier.fromNamespaceAndPath("vaporworks","phone_round/"+UUID.randomUUID());
-                Minecraft.getInstance().getTextureManager().register(texture,new PhoneSmoothTexture("MAX video message",image));
+                new PhoneSmoothTexture("MAX video message",image).register(texture);
             }finally{reader.dispose();}
         }catch(IOException ignored){}
     }
@@ -48,13 +49,13 @@ final class PhoneRoundView implements AutoCloseable {
         if(texture==null)return;
         int frame=(int)Math.clamp(elapsed/RoundMessages.INTERVAL_MS,0,RoundMessages.COUNT-1);
         int total=edge*RoundMessages.GRID;
-        g.blit(RenderPipelines.GUI_TEXTURED,texture,x,y,frame%RoundMessages.GRID*edge,
+        g.blit(GuiCompat.TEXTURED,texture,x,y,frame%RoundMessages.GRID*edge,
                 frame/RoundMessages.GRID*edge,diameter,diameter,edge,edge,total,total,-1);
     }
 
     @Override public void close(){
         if(texture==null)return;
-        Minecraft.getInstance().getTextureManager().release(texture);
+        PhoneSmoothTexture.release(texture);
         texture=null;
     }
 }

@@ -1,9 +1,10 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
+
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
 
@@ -126,7 +127,7 @@ final class PhoneVideoView {
         if(first){
             texture=new PhoneSmoothTexture("Phone video",image);
             id=Identifier.fromNamespaceAndPath("vaporworks","phone_video/"+UUID.randomUUID());
-            client.getTextureManager().register(id,texture);
+            texture.register(id);
         }else texture.upload();
         shown=index;
         decoding=false;
@@ -145,7 +146,7 @@ final class PhoneVideoView {
             float scale=Math.min(w/(float)width,(h-20)/(float)height);
             int dw=Math.max(1,Math.round(width*scale)),dh=Math.max(1,Math.round(height*scale));
             int dx=x+(w-dw)/2,dy=y+(h-20-dh)/2;
-            graphics.blit(RenderPipelines.GUI_TEXTURED,id,dx,dy,0,0,dw,dh,width,height,width,height,-1);
+            graphics.blit(GuiCompat.TEXTURED,id,dx,dy,0,0,dw,dh,width,height,width,height,-1);
         }
         PhoneButton.rounded(graphics,x,y+h-18,w,3,1,theme.card());
         if(at>0)PhoneButton.rounded(graphics,x,y+h-18,(int)(w*at/video.duration()),3,1,theme.accent());
@@ -165,7 +166,7 @@ final class PhoneVideoView {
 
     void close(){
         generation++;
-        if(id!=null)client.getTextureManager().release(id);
+        if(id!=null)PhoneSmoothTexture.release(id);
         id=null;texture=null;image=null;video=null;
         decoding=false;shown=-1;position=started=0;status="";
     }

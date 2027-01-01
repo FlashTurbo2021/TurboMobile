@@ -1,5 +1,7 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.RenderCompat;
+
 import com.createfly.vaporworks.clientonly.ClientMod;
 import com.mojang.blaze3d.ProjectionType;
 import com.mojang.blaze3d.pipeline.RenderTarget;
@@ -682,12 +684,10 @@ final class CallWorldCamera {
             var features = mc.gameRenderer.featureRenderDispatcher();
             var encoder = RenderSystem.getDevice().createCommandEncoder();
             try (var frame = features.prepareFrame(nodes);
-                 var pass = encoder.createRenderPass(() -> "Phone call view",
-                         target.getColorTextureView(), java.util.Optional.of(sky),
-                         target.getDepthTextureView(), java.util.OptionalDouble.of(0))) {
+                 var pass = RenderCompat.openPhoneScene(encoder, target, sky)) {
                 RenderSystem.bindDefaultUniforms(pass);
                 net.minecraft.client.renderer.feature.FeatureRenderDispatcher.renderAllFeatures(pass, frame);
-                if (wet) weather.render(precipitation, pass);
+                if (wet) RenderCompat.renderWeather(weather, precipitation, pass);
             }
         } finally {
             modelView.popMatrix();

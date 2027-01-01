@@ -1,0 +1,3 @@
+accessWidener v2 official
+# The shared landline controls also run on versions with a public visibility field.
+accessible field net/minecraft/client/gui/components/AbstractWidget visible Z

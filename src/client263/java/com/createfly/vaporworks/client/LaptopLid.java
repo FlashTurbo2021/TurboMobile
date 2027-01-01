@@ -1,12 +1,10 @@
 package com.createfly.vaporworks.client;
+import com.createfly.vaporworks.platform.GuiCompat;
 import com.createfly.vaporworks.clientonly.mixin.PhoneGuiAccessor;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import org.joml.Matrix3x2f;
 import org.joml.Vector2f;
@@ -25,8 +23,7 @@ final class LaptopLid {
  }
  private static void panel(GuiGraphicsExtractor g,int x,int hinge,double angle,double view,double length,double finalDepth,float x1,float d1,float x2,float d2,int color,Identifier image,boolean opening){
   var pose=new Matrix3x2f(g.pose());var state=((PhoneGuiAccessor)g).vaporworks$state();
-  var texture=image==null?null:Minecraft.getInstance().getTextureManager().getTexture(image);
-  TextureSetup setup=texture==null?TextureSetup.noTexture():TextureSetup.singleTexture(texture.getTextureView(),texture.getSampler());
+  TextureSetup setup=GuiCompat.texture(image);
   // Subdivide the panel to keep texture interpolation correct under perspective.
   for(int strip=0;strip<24;strip++){
    float a=d1+(d2-d1)*strip/24,b=d1+(d2-d1)*(strip+1)/24;
@@ -39,8 +36,7 @@ final class LaptopLid {
     minX=Math.min(minX,point.x);maxX=Math.max(maxX,point.x);minY=Math.min(minY,point.y);maxY=Math.max(maxY,point.y);
    }
    var bounds=new ScreenRectangle((int)Math.floor(minX),(int)Math.floor(minY),Math.max(1,(int)Math.ceil(maxX-minX)),Math.max(1,(int)Math.ceil(maxY-minY)));
-   state.addGuiElement(new GuiElementRenderState(){
-    public com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline(){return image==null?RenderPipelines.GUI:RenderPipelines.GUI_TEXTURED;}
+   state.addGuiElement(new GuiCompat.PanelElement(image!=null){
     public TextureSetup textureSetup(){return setup;}
     public ScreenRectangle scissorArea(){return null;}
     public ScreenRectangle bounds(){return bounds;}
@@ -65,8 +61,7 @@ final class LaptopLid {
    for(float xx:new float[]{box.left(),box.right()})for(float yy:new float[]{box.top(),box.bottom()}){var p=project.apply(xx,yy);minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);minY=Math.min(minY,p.y);maxY=Math.max(maxY,p.y);}
    var bounds=new ScreenRectangle((int)Math.floor(minX),(int)Math.floor(minY),Math.max(1,(int)Math.ceil(maxX-minX)),Math.max(1,(int)Math.ceil(maxY-minY)));
    target.nextStratum();
-   output.addGuiElement(new GuiElementRenderState(){
-    public com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline(){return element.pipeline();}
+   output.addGuiElement(new GuiCompat.PanelElement(element){
     public TextureSetup textureSetup(){return element.textureSetup();}
     public ScreenRectangle scissorArea(){return null;}
     public ScreenRectangle bounds(){return bounds;}

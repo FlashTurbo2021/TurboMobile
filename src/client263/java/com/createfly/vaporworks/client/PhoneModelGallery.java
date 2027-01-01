@@ -1,12 +1,11 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
+
 import com.createfly.vaporworks.clientonly.Catalog;
 import com.createfly.vaporworks.clientonly.ClientMod;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
@@ -15,7 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 
 /** One selection screen for every handset, using both faces of its baked model. */
-final class PhoneModelGallery extends Screen {
+final class PhoneModelGallery extends GuiCompat.ScreenBase {
     private static final Identifier ATLAS = Identifier.fromNamespaceAndPath("vaporworks", "handset_gallery");
     private static final int COLUMNS = 4;
     private static final int THUMB = 128;
@@ -109,7 +108,7 @@ final class PhoneModelGallery extends Screen {
                 ClientMod.LOG.warn("Cannot preview gallery handset {}", handset.model(), error);
             }
         }
-        minecraft.getTextureManager().register(ATLAS, new PhoneSmoothTexture("Handset gallery", image));
+        new PhoneSmoothTexture("Handset gallery", image).register(ATLAS);
         atlasReady = true;
     }
 
@@ -126,7 +125,7 @@ final class PhoneModelGallery extends Screen {
 
     @Override
     public void removed() {
-        if (atlasReady) minecraft.getTextureManager().release(ATLAS);
+        if (atlasReady) PhoneSmoothTexture.release(ATLAS);
         atlasReady = false;
     }
 
@@ -136,7 +135,7 @@ final class PhoneModelGallery extends Screen {
     @Override
     public boolean isPauseScreen() { return false; }
 
-    private final class Card extends Button {
+    private final class Card extends GuiCompat.PushButton {
         private final int index;
 
         Card(int index, int x, int y, int width, int height) {
@@ -157,9 +156,9 @@ final class PhoneModelGallery extends Screen {
                 int top = y + (h - 13 - size) / 2;
                 int u = index % COLUMNS * THUMB * 2, v = index / COLUMNS * THUMB;
                 int atlasHeight = Math.ceilDiv(entries.size(), COLUMNS) * THUMB;
-                g.blit(RenderPipelines.GUI_TEXTURED, ATLAS, at, top, u, v,
+                g.blit(GuiCompat.TEXTURED, ATLAS, at, top, u, v,
                         size, size, THUMB, THUMB, ATLAS_WIDTH, atlasHeight);
-                g.blit(RenderPipelines.GUI_TEXTURED, ATLAS, at + size, top, u + THUMB, v,
+                g.blit(GuiCompat.TEXTURED, ATLAS, at + size, top, u + THUMB, v,
                         size, size, THUMB, THUMB, ATLAS_WIDTH, atlasHeight);
             }
             PhoneTypography.centered(g, font, getMessage().getString(), x + w / 2, y + h - 12, 8, w - 8, 0xfff0f3f8);

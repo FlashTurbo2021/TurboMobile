@@ -1,10 +1,11 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
+
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
@@ -73,7 +74,7 @@ final class PhoneTypography {
     }
     private static Line rasterize(String text,int factor,long now)throws java.io.IOException{
         var image=rasterImage(text,factor);int sw=image.getWidth(),sh=image.getHeight();
-        Identifier id=Identifier.fromNamespaceAndPath("vaporworks","phone_type/"+(serial++));Minecraft.getInstance().getTextureManager().register(id,new PhoneSmoothTexture("Phone text",image));
+        Identifier id=Identifier.fromNamespaceAndPath("vaporworks","phone_type/"+(serial++));new PhoneSmoothTexture("Phone text",image).register(id);
         return new Line(id,sw,sh,now);
     }
     private static void draw(GuiGraphicsExtractor g,Font font,String text,int width,int x,int y,int color){
@@ -81,10 +82,10 @@ final class PhoneTypography {
         if(!unavailable)try{
             initialize();long now=System.currentTimeMillis();double transformScale=Math.hypot(g.pose().m00(),g.pose().m01());int factor=transformScale>2?16:transformScale>1.3?8:4;String key=factor+":"+text;Line line=CACHE.get(key);
             if(line==null){
-                if(CACHE.size()>=1024){var iterator=CACHE.entrySet().iterator();if(iterator.hasNext()){var old=iterator.next();if(now-old.getValue().touched()>2000){Minecraft.getInstance().getTextureManager().release(old.getValue().texture());iterator.remove();}}}
+                if(CACHE.size()>=1024){var iterator=CACHE.entrySet().iterator();if(iterator.hasNext()){var old=iterator.next();if(now-old.getValue().touched()>2000){PhoneSmoothTexture.release(old.getValue().texture());iterator.remove();}}}
                 if(CACHE.size()<4096){line=rasterize(text,factor,now);CACHE.put(key,line);}
             }else CACHE.put(key,new Line(line.texture(),line.width(),line.height(),now));
-            if(line!=null){g.blit(RenderPipelines.GUI_TEXTURED,line.texture(),x,y,0,0,width,13,line.width(),line.height(),line.width(),line.height(),color);return;}
+            if(line!=null){g.blit(GuiCompat.TEXTURED,line.texture(),x,y,0,0,width,13,line.width(),line.height(),line.width(),line.height(),color);return;}
         }catch(Throwable e){unavailable=true;org.slf4j.LoggerFactory.getLogger("vaporworks").warn("Smooth phone typography unavailable",e);}
         g.text(font,PhoneTheme.label(text),x,y,color,false);
     }
@@ -96,7 +97,7 @@ final class PhoneTypography {
             if(line==null){line=rasterize(text,8,System.currentTimeMillis());CACHE.put(key,line);}
             float scale=Math.min(1f/8f,maxWidth/(float)line.width());
             g.pose().pushMatrix();g.pose().translate(center-line.width()*scale/2f,y);g.pose().scale(scale,scale);
-            g.blit(RenderPipelines.GUI_TEXTURED,line.texture(),0,0,0,0,line.width(),line.height(),line.width(),line.height(),line.width(),line.height(),color);g.pose().popMatrix();
+            g.blit(GuiCompat.TEXTURED,line.texture(),0,0,0,0,line.width(),line.height(),line.width(),line.height(),line.width(),line.height(),color);g.pose().popMatrix();
         }catch(java.io.IOException ignored){}
     }
     /** Center the visible glyph bounds and preserve the typeface proportions. */
@@ -158,7 +159,7 @@ final class PhoneTypography {
                 for (int x = 0; x < crop.getWidth(); x++) crop.setPixel(x, y, source.getPixel(x0 + x, y0 + y));
             }
             var id = Identifier.fromNamespaceAndPath("vaporworks", "phone_type/" + serial++);
-            Minecraft.getInstance().getTextureManager().register(id, new PhoneSmoothTexture("Centered phone text", crop));
+            new PhoneSmoothTexture("Centered phone text", crop).register(id);
             line = new Line(id, crop.getWidth(), crop.getHeight(), System.currentTimeMillis());
             CACHE.put(key, line);
             return line;
@@ -169,7 +170,7 @@ final class PhoneTypography {
         g.pose().pushMatrix();
         g.pose().translate(x, y);
         g.pose().scale(scale, scale);
-        g.blit(RenderPipelines.GUI_TEXTURED, line.texture(), 0, 0, 0, 0, line.width(), line.height(), line.width(), line.height(), line.width(), line.height(), color);
+        g.blit(GuiCompat.TEXTURED, line.texture(), 0, 0, 0, 0, line.width(), line.height(), line.width(), line.height(), line.width(), line.height(), color);
         g.pose().popMatrix();
     }
 
@@ -181,6 +182,6 @@ final class PhoneTypography {
             drawInk(g,line,center-(centered?line.width()*scale/2f:0),y,scale,color);
         }catch(java.io.IOException error){draw(g,font,PhoneTheme.label(text),center-(centered?font.width(PhoneTheme.label(text))/2:0),y,color);}
     }
-    static void clear(){for(var line:CACHE.values())Minecraft.getInstance().getTextureManager().release(line.texture());CACHE.clear();}
+    static void clear(){for(var line:CACHE.values())PhoneSmoothTexture.release(line.texture());CACHE.clear();}
     private PhoneTypography(){}
 }

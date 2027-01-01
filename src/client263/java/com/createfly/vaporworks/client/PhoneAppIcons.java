@@ -1,7 +1,7 @@
 package com.createfly.vaporworks.client;
+import com.createfly.vaporworks.platform.GuiCompat;
 import java.util.Set;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 /** Complete, filtered icon tiles shared by launcher, drag preview and marketplace. */
 final class PhoneAppIcons {
@@ -50,7 +50,7 @@ final class PhoneAppIcons {
         if(icon.equals(FoxMobileApp.ID)){
             Identifier tile=FoxMobileApp.tile();
             if(tile!=null)
-                g.blit(RenderPipelines.GUI_TEXTURED,tile,x,y,0,0,size,size,1,1,1,1,tint);
+                g.blit(GuiCompat.TEXTURED,tile,x,y,0,0,size,size,1,1,1,1,tint);
             else{
                 PhoneButton.rounded(g,x,y,size,size,size/3,color);
                 PhoneIcons.draw(g,"phone",x+size/2,y+size/2,size*2/3,tint);
@@ -83,7 +83,7 @@ final class PhoneAppIcons {
             };
             PhoneIcons.draw(g, glyph, x + size / 2, y + size / 2, size * 3 / 4, ink);
         } else if (APPS.contains(icon)) {
-            g.blit(RenderPipelines.GUI_TEXTURED, Identifier.fromNamespaceAndPath("vaporworks",
+            g.blit(GuiCompat.TEXTURED, Identifier.fromNamespaceAndPath("vaporworks",
                     "textures/gui/phone/packs/" + pack + "/" + icon + ".png"), x, y, 0, 0, size, size, 256, 256, 256, 256, tint);
         } else {
             if (pack.equals("pixel")) PhoneButton.circle(g, x, y, size, color);
@@ -93,7 +93,7 @@ final class PhoneAppIcons {
         if (hover && PhoneButton.monochromeIcons) {
             PhoneButton.rounded(g, x, y, size, size, size * 18 / 64, highlight);
         } else if (hover && APPS.contains(icon)) {
-            g.blit(RenderPipelines.GUI_TEXTURED, Identifier.fromNamespaceAndPath("vaporworks",
+            g.blit(GuiCompat.TEXTURED, Identifier.fromNamespaceAndPath("vaporworks",
                     "textures/gui/phone/packs/" + pack + "/hover_" + icon + ".png"),
                     x, y, 0, 0, size, size, 256, 256, 256, 256, highlight);
         }

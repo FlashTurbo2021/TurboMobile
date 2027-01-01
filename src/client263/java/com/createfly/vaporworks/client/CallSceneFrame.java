@@ -13,6 +13,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.util.ByIdMap;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.Pose;
@@ -50,6 +51,8 @@ record CallSceneFrame(CallScene.Lens lens, Vector4f sky, List<Cell> blocks,
     private static final int MAX_PUFFS = 72;
     private static final int MAX_WEATHER = 160;
     private static final int MAX_ENCODED = 22_000;
+    private static final java.util.function.IntFunction<Pose> POSES_BY_ID =
+            ByIdMap.continuous(Pose::id, Pose.values(), ByIdMap.OutOfBoundsStrategy.ZERO);
 
     record Cell(BlockPos pos, int model, int light, int[] tints) {}
     record Puff(Vec3 pos, float size, int color, int light) {}
@@ -368,7 +371,7 @@ record CallSceneFrame(CallScene.Lens lens, Vector4f sky, List<Cell> blocks,
                 int type=in.readUnsignedShort();
                 Vec3 pos=readVec(in);
                 float yaw=limit(in.readFloat(),360), pitch=limit(in.readFloat(),360), bodyYaw=limit(in.readFloat(),360);
-                Pose pose=Pose.BY_ID.apply(in.readUnsignedByte());
+                Pose pose=POSES_BY_ID.apply(in.readUnsignedByte());
                 int light = legacy ? -1 : in.readInt();
                 String emote=in.readUTF();
                 if(emote.length()>64)throw new IOException("Phone scene emote");

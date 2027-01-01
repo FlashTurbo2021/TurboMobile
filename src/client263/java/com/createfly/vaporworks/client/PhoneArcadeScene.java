@@ -1,9 +1,10 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
+
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import org.joml.Matrix3f;
 import org.joml.Quaternionfc;
@@ -202,12 +203,12 @@ final class PhoneArcadeScene {
     void draw(GuiGraphicsExtractor graphics, PhoneArcadeInput.Bounds bounds) {
         if (texture == null) {
             texture = new PhoneSmoothTexture("Phone arcade scene", new NativeImage(WIDTH, HEIGHT, false));
-            Minecraft.getInstance().getTextureManager().register(id, texture);
+            texture.register(id);
         }
         var image = texture.getPixels();
         for (int y = 0; y < HEIGHT; y++) for (int x = 0; x < WIDTH; x++) image.setPixel(x,y,pixels[y * WIDTH + x]);
         texture.upload();
-        graphics.blit(RenderPipelines.GUI_TEXTURED, id, bounds.x(), bounds.y(), 0, 0,
+        graphics.blit(GuiCompat.TEXTURED, id, bounds.x(), bounds.y(), 0, 0,
                 bounds.width(), bounds.height(), WIDTH, HEIGHT, WIDTH, HEIGHT, -1);
     }
 }

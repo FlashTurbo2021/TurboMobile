@@ -1,5 +1,10 @@
 package com.createfly.vaporworks.client;
 
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundSource;
+
 import com.createfly.vaporworks.*;
 import com.createfly.vaporworks.clientonly.*;
 import com.google.gson.*;
@@ -191,7 +196,7 @@ public final class PhoneClient {
         return user.has("seen")&&System.currentTimeMillis()/1000-user.get("seen").getAsLong()<15;
     }
     private static long nextRing;
-    private static net.minecraft.client.resources.sounds.SimpleSoundInstance ringing;
+    private static SimpleSoundInstance ringing;
     public static void tickCalls(Minecraft mc){
         if (PhoneClock.INSTANCE.tick() && mc.player != null) {
             mc.gui.hud.setOverlayMessage(net.minecraft.network.chat.Component.literal("Таймер завершён"), false);
@@ -208,8 +213,7 @@ public final class PhoneClient {
             nextRing=System.currentTimeMillis()+4000;
             if(ringing!=null)mc.getSoundManager().stop(ringing);
             if(l.customRingtone!=null&&!l.customRingtone.isBlank())try{nextRing=System.currentTimeMillis()+RingtoneAudio.custom(l.customRingtone,true);return;}catch(Exception e){ClientMod.LOG.warn("Cannot play custom ringtone",e);}
-            var sound=net.minecraft.sounds.SoundEvent.createVariableRangeEvent(net.minecraft.resources.Identifier.fromNamespaceAndPath("vaporworks","phone_ring_"+Math.floorMod(l.ringtone,3)));
-            ringing=net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(sound,1,2);
+            ringing = uiSound("phone_ring_" + Math.floorMod(l.ringtone, 3), 2);
             mc.getSoundManager().play(ringing);
             RingtoneAudio.start(l.ringtone);
         }
@@ -219,7 +223,14 @@ public final class PhoneClient {
         if(ringing!=null){mc.getSoundManager().stop(ringing);ringing=null;}
         if(nextRing>0)RingtoneAudio.stop();nextRing=0;
     }
-    private static void preview(boolean ring,int variant){var sound=net.minecraft.sounds.SoundEvent.createVariableRangeEvent(net.minecraft.resources.Identifier.fromNamespaceAndPath("vaporworks",(ring?"phone_ring_":"phone_notify_")+Math.floorMod(variant,3)));Minecraft.getInstance().getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(sound,1));}
+    private static void preview(boolean ring, int variant) {
+        Minecraft.getInstance().getSoundManager().play(uiSound((ring ? "phone_ring_" : "phone_notify_")
+                + Math.floorMod(variant, 3), .25f));
+    }
+    private static SimpleSoundInstance uiSound(String name, float volume) {
+        return new SimpleSoundInstance(Identifier.fromNamespaceAndPath("vaporworks", name), SoundSource.UI,
+                volume, 1, SoundInstance.createUnseededRandom(), false, 0, SoundInstance.Attenuation.NONE, 0, 0, 0, true);
+    }
     static void audioExtension(Path file)throws java.io.IOException{String name=file.getFileName().toString().toLowerCase(Locale.ROOT);if(!name.endsWith(".mp3")&&!name.endsWith(".wav"))throw new java.io.IOException("Поддерживаются MP3 и WAV");}
     static void action(PhoneScreen screen,String action,String target,String text,int value){
         var mc=Minecraft.getInstance();Ledger l=ledger();String actor=mc.player==null?"":mc.player.getUUID().toString();

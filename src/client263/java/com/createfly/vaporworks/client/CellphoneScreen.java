@@ -1,11 +1,13 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
+
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.world.entity.decoration.ItemFrame;
 
 /** Call controls for the KSEPSP handheld phone. */
-final class CellphoneScreen extends LandlineControls {
+final class CellphoneScreen extends GuiCompat.Landline {
     CellphoneScreen(ItemFrame frame) {
         super(Kind.CELLPHONE, frame, new LandlineNumberBook());
     }

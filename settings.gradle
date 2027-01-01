@@ -1,4 +1,8 @@
 pluginManagement {
+    plugins {
+        def target = providers.gradleProperty('minecraftTarget').orNull
+        id 'net.fabricmc.fabric-loom' version (target in ['26.4', '26.4.1'] ? '1.19.7' : '1.17.21')
+    }
     repositories {
         maven { url = 'https://maven.fabricmc.net/' }
         mavenCentral()
@@ -7,6 +11,6 @@ pluginManagement {
 }
 rootProject.name = 'vaporworks'
 
-if (providers.gradleProperty("minecraftTarget").orNull == "26.3") {
+if (providers.gradleProperty('minecraftTarget').orNull in ['26.3', '26.4', '26.4.1']) {
     rootProject.buildFileName = "build.26.3.gradle"
 }

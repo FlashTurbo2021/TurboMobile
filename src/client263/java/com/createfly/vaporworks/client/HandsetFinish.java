@@ -148,7 +148,7 @@ public enum HandsetFinish {
                 for (int y = 0; y < SIZE; y++) {
                     for (int x = 0; x < SIZE; x++) image.setPixel(x, y, alpha[y * SIZE + x] << 24 | 0xffffff);
                 }
-                Minecraft.getInstance().getTextureManager().register(texture, new PhoneSmoothTexture("Handset reflection", image));
+                new PhoneSmoothTexture("Handset reflection", image).register(texture);
                 registered = true;
             }
             return texture;

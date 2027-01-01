@@ -269,7 +269,7 @@ public final class GameVerification implements ClientModInitializer {
         try{
             index.setInt(null,32649);
             // Vanilla calls this same path before rendering a frame during world/server transitions.
-            for(int i=0;i<30;i++)mc.getTextureManager().tick();
+            for(int i=0;i<30;i++)mc.getAtlasManager().forEach((id, atlas) -> atlas.cycleAnimationFrames());
             check(VulkanTextureUploads.deferredUploads>deferred,"Texture animations defer invalid swapchain index 32649");
         }finally{index.setInt(null,previous);}
         long recovered=VulkanTextureUploads.recoveredFrames;

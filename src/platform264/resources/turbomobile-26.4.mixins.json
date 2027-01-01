@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "com.createfly.vaporworks.platform.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["GuiMouseAccessor"],
+  "injectors": {"defaultRequire": 1}
+}

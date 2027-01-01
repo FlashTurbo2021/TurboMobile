@@ -80,7 +80,8 @@ public abstract class AnvilMixin extends AbstractContainerScreen<AnvilMenu> {
         vaporworks$page=vaporworks$index/vaporworks$cells.size();
         vaporworks$refresh();
     }
-    @Inject(method="keyPressed",at=@At("HEAD"),cancellable=true)
+    // Since 26.4 the container sends key events directly to the focused text field.
+    @Inject(method="keyPressed",at=@At("HEAD"),cancellable=true,require=0)
     private void vaporworks$searchKey(KeyEvent event,CallbackInfoReturnable<Boolean> ci){
         if(vaporworks$search!=null&&vaporworks$search.isFocused()&&!event.isEscape())
             ci.setReturnValue(vaporworks$search.keyPressed(event)||super.keyPressed(event));

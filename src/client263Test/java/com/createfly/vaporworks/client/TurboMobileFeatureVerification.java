@@ -1,5 +1,6 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
 import com.createfly.vaporworks.clientonly.ClientMod;
 import com.createfly.vaporworks.PhoneCourier;
 import com.createfly.vaporworks.PhoneGame;
@@ -26,7 +27,6 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.screens.inventory.AnvilScreen;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.tutorial.TutorialSteps;
@@ -116,7 +116,8 @@ final class TurboMobileFeatureVerification {
         MARKUP_START, MARKUP, SHARED_PHOTO, CAMERA, CAMERA_PHOTO, CAMERA_VIDEO, CAMERA_FILE, GALLERY_VIDEO,
         ACCESSORY_GHOST, ACCESSORY_OVERLAP, ACCESSORIES,
         ACCESSORIES_OPEN, TRACK_READY, WALK, SPRINT, STILL, JUMP, LAND, HANDSET, LOWERED_WALK,
-        ITEM_LAUNCHER, ITEM_FOLD, ITEM_EDITOR, ITEM_SWING, ITEM_PAGE, ITEM_APP, ITEM_SWITCH, ITEM_WALK_GAME, ITEM_WALK_CAMERA,
+        ITEM_LAUNCHER, ITEM_FOLD, ITEM_EDITOR, ITEM_SWING, ITEM_PAGE_FORWARD, ITEM_PAGE_REVERSE,
+        ITEM_APP, ITEM_SWITCH, ITEM_WALK_GAME, ITEM_WALK_CAMERA,
         ITEM_OFFHAND, ITEM_RELEASE, WALL,
         PREVIEW, MOUNTED, WALL_SHUTTER, WALL_CAPTURE, WALL_ARM, WALL_VIDEO, WALL_STOP, WALL_FILE, WALL_REMOVED,
         TOSS, RAISED_TOSS_READY, RAISED_TOSS, TOSS_MISS, SPIN, TRICK_DROP, SPIN_HELD, SPIN_RELEASE,
@@ -548,7 +549,7 @@ final class TurboMobileFeatureVerification {
                 if (ticks < 2) return false;
                 phone.handDisplay(true);
                 open(phone, "home");
-                phone.keyPressed(new KeyEvent(InputConstants.KEY_S, 's', InputConstants.MOD_CONTROL | InputConstants.MOD_SHIFT));
+                phone.keyPressed(GuiCompat.keyEvent(InputConstants.KEY_S, 's', InputConstants.MOD_CONTROL | InputConstants.MOD_SHIFT));
                 next(Step.MARKUP);
             }
             case MARKUP -> {
@@ -593,7 +594,7 @@ final class TurboMobileFeatureVerification {
             }
             case CAMERA_VIDEO -> {
                 if (ticks < 25) return false;
-                require(phone.keyPressed(new KeyEvent(InputConstants.KEY_SPACE, ' ', 0)), "space activates the handheld shutter");
+                require(phone.keyPressed(GuiCompat.keyEvent(InputConstants.KEY_SPACE, ' ', 0)), "space activates the handheld shutter");
                 require(!phone.worldPhoto().recording(), "space stopped handheld recording");
                 next(Step.CAMERA_FILE);
             }
@@ -834,17 +835,19 @@ final class TurboMobileFeatureVerification {
                                 && focusedHandApp().id().equals("clock") && PhoneHandMode.launcher().handPageAnimating(),
                         "Right advances to Clock with animation (focused " + focusedHandApp()
                                 + ", group " + PhoneHandMode.group() + ", animation " + PhoneHandMode.launcher().handPageAnimating() + ")");
-                next(Step.ITEM_PAGE);
+                next(Step.ITEM_PAGE_FORWARD);
             }
-            case ITEM_PAGE -> {
-                if (ticks == 10) {
-                    require(!PhoneHandMode.launcher().handPageAnimating(), "the forward slide settles on the next page");
-                    pressHandKey(client, InputConstants.KEY_LEFT);
-                    require(focusedHandApp().id().equals("camera") && PhoneHandMode.launcher().handPageAnimating(),
-                            "Left slides back to Camera on the previous page");
-                }
-                if (ticks < 20) return false;
-                require(!PhoneHandMode.launcher().handPageAnimating(), "the reverse slide settles on the previous page");
+            case ITEM_PAGE_FORWARD -> {
+                if (PhoneHandMode.launcher().handPageAnimating()) return false;
+                require(focusedHandApp().id().equals("clock"), "the forward slide settles on the next page");
+                pressHandKey(client, InputConstants.KEY_LEFT);
+                require(focusedHandApp().id().equals("camera") && PhoneHandMode.launcher().handPageAnimating(),
+                        "Left slides back to Camera on the previous page");
+                next(Step.ITEM_PAGE_REVERSE);
+            }
+            case ITEM_PAGE_REVERSE -> {
+                if (PhoneHandMode.launcher().handPageAnimating()) return false;
+                require(focusedHandApp().id().equals("camera"), "the reverse slide settles on the previous page");
                 film = null;
                 pressHandKey(client, InputConstants.KEY_RIGHT);
                 KeyMapping.click(client.options.keyUse.getDefaultKey());
@@ -855,7 +858,7 @@ final class TurboMobileFeatureVerification {
                 if (ticks == 5) {
                     require(client.gui.screen() == null && client.mouseHandler.isMouseGrabbed(),
                             "a second right click leaves the cursor grabbed and does not launch an app");
-                    PhoneHandMode.key(InputConstants.PRESS, new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                    PhoneHandMode.key(InputConstants.PRESS, GuiCompat.keyEvent(InputConstants.KEY_RETURN, 0, 0));
                     return false;
                 }
                 if (ticks < 15 || PhoneHandDisplay.frame() == null) return false;
@@ -969,9 +972,11 @@ final class TurboMobileFeatureVerification {
                     handKey(client, InputConstants.KEY_RIGHT, InputConstants.PRESS);
                     float yaw = client.player.getYRot();
                     var mouse = client.mouseHandler;
-                    var window = client.getWindow().handle();
-                    mouse.onMove(window, mouse.xpos(), mouse.ypos(), 22, -9);
-                    mouse.onMove(window, mouse.xpos(), mouse.ypos(), 22, -9);
+                    var window = client.getWindow();
+                    double x = mouse.getScaledXPos(window) * window.getScreenWidth() / window.getGuiScaledWidth();
+                    double y = mouse.getScaledYPos(window) * window.getScreenHeight() / window.getGuiScaledHeight();
+                    mouse.onMove(window.handle(), x, y, 22, -9);
+                    mouse.onMove(window.handle(), x, y, 22, -9);
                     mouse.handleAccumulatedMovement();
                     require(client.player.getYRot() != yaw, "mouse turns the Minecraft camera inside the held app");
                 }
@@ -1127,7 +1132,7 @@ final class TurboMobileFeatureVerification {
                     verifyVerticalToss(motion);
                     capture = "turbomobile-trick-toss.png";
                     client.keyboardHandler.keyPress(client.getWindow().handle(), InputConstants.REPEAT,
-                            new KeyEvent(InputConstants.KEY_F9, InputConstants.KEY_F9, 0));
+                            GuiCompat.keyEvent(InputConstants.KEY_F9, InputConstants.KEY_F9, 0));
                 }
                 if (elapsed == target - 1) clickTrick(PhoneTricks.Trick.TOSS);
                 if (elapsed == contact + 2) {
@@ -1486,7 +1491,7 @@ final class TurboMobileFeatureVerification {
                         .findFirst().orElseThrow();
                 selectHandTile(PhoneHandMode.apps().stream().filter(entry -> entry.slot() == 16).findFirst().orElseThrow());
                 for (int attempts = 0; attempts < 24 && !PhoneHandMode.apps().get(PhoneHandMode.focus()).equals(target); attempts++) {
-                    PhoneHandMode.key(InputConstants.PRESS, new KeyEvent(InputConstants.KEY_RIGHT, 0, 0));
+                    PhoneHandMode.key(InputConstants.PRESS, GuiCompat.keyEvent(InputConstants.KEY_RIGHT, 0, 0));
                 }
                 require(PhoneHandMode.apps().get(PhoneHandMode.focus()).equals(target),
                         "the arrow keys reach a recent tile");
@@ -1496,7 +1501,7 @@ final class TurboMobileFeatureVerification {
             case MELON_RECENT -> {
                 var target = PhoneHandMode.apps().get(PhoneHandMode.focus());
                 if (ticks == 1) {
-                    PhoneHandMode.key(InputConstants.PRESS, new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                    PhoneHandMode.key(InputConstants.PRESS, GuiCompat.keyEvent(InputConstants.KEY_RETURN, 0, 0));
                     return false;
                 }
                 if (ticks < 10) return false;
@@ -1506,7 +1511,7 @@ final class TurboMobileFeatureVerification {
                         "Enter launches the chosen tile at its position on the held screen");
                 var held = (PhoneScreen) client.gui.screen();
                 String recent = (String) field("app").get(held);
-                held.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0));
+                held.keyPressed(GuiCompat.keyEvent(InputConstants.KEY_ESCAPE, 0, 0));
                 require(client.gui.screen() == null && PhoneHandMode.usingHeldPhone()
                                 && PhoneHandMode.apps().get(PhoneHandMode.focus()).equals(
                                         new PhoneHandMode.App(recent, PhoneLauncherGrid.recentSlot(0))),
@@ -1978,12 +1983,13 @@ final class TurboMobileFeatureVerification {
     private boolean removeFixtureDrop(Minecraft client, ItemStack stack) {
         var area = client.player.getBoundingBox().inflate(5);
         var dropped = stack.copy();
+        // Vanilla can merge drops from consecutive attempts before the client receives them.
         if (client.level.getEntitiesOfClass(ItemEntity.class, area,
-                item -> ItemStack.matches(item.getItem(), dropped)).isEmpty()) return false;
+                item -> ItemStack.isSameItemSameComponents(item.getItem(), dropped)).isEmpty()) return false;
         var server = client.getSingleplayerServer();
         var dimension = client.level.dimension();
         server.execute(() -> server.getLevel(dimension).getEntitiesOfClass(ItemEntity.class, area,
-                item -> ItemStack.matches(item.getItem(), dropped)).forEach(ItemEntity::discard));
+                item -> ItemStack.isSameItemSameComponents(item.getItem(), dropped)).forEach(ItemEntity::discard));
         return true;
     }
 
@@ -2701,7 +2707,7 @@ final class TurboMobileFeatureVerification {
             case InputConstants.KEY_TAB -> '\t';
             default -> org.lwjgl.sdl.SDLKeycode.SDLK_SCANCODE_MASK | key;
         };
-        var input = new KeyEvent(key, shortcut, modifiers);
+        var input = GuiCompat.keyEvent(key, shortcut, modifiers);
         client.keyboardHandler.keyPress(client.getWindow().handle(), action, input);
     }
 
@@ -2790,7 +2796,7 @@ final class TurboMobileFeatureVerification {
         for (var child : editor.children()) {
             if (child instanceof AbstractWidget button && button.active && button.getMessage().getString().equals(label)) {
                 editor.setFocused(button);
-                require(editor.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, InputConstants.KEY_RETURN, 0)), "activated " + label);
+                require(editor.keyPressed(GuiCompat.keyEvent(InputConstants.KEY_RETURN, InputConstants.KEY_RETURN, 0)), "activated " + label);
                 return;
             }
         }

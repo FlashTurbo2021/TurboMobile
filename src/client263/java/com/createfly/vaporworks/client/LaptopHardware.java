@@ -1,5 +1,7 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
+
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.*;
@@ -39,7 +41,7 @@ final class LaptopHardware {
         g.pose().popMatrix();
 
     }
-    void cursor(GuiGraphicsExtractor g,int left,int top){if(!padMoved)return;var id=net.minecraft.resources.Identifier.fromNamespaceAndPath("vaporworks","textures/gui/desktop/pointer.png");g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,id,left+(int)cursorX,top+(int)cursorY,0,0,12,18,1,1,1,1);}
+    void cursor(GuiGraphicsExtractor g,int left,int top){if(!padMoved)return;var id=net.minecraft.resources.Identifier.fromNamespaceAndPath("vaporworks","textures/gui/desktop/pointer.png");g.blit(GuiCompat.TEXTURED,id,left+(int)cursorX,top+(int)cursorY,0,0,12,18,1,1,1,1);}
     void physical(int code,boolean down){code=PlatformKeys.legacy(code);if(down)pressed.put(code,Long.MAX_VALUE);else pressed.put(code,System.currentTimeMillis()+85);}
     void typed(int codepoint){String en="qwertyuiop[]asdfghjkl;'zxcvbnm,./",ru="йцукенгшщзхъфывапролджэячсмитьбю.";int c=Character.toLowerCase(codepoint);int i=ru.indexOf(c);if(i>=0)c=en.charAt(i);if(c>='a'&&c<='z')pressed.put(65+c-'a',System.currentTimeMillis()+130);}
     boolean click(double x,double y,int button){
@@ -54,7 +56,7 @@ final class LaptopHardware {
     boolean scroll(double x,double y,double horizontal,double vertical){y=deckY(y);if(x<originX+247||x>originX+513||y<originY+294||y>originY+437)return false;padMoved=true;screen.hardwareScroll(cursorX,cursorY,horizontal,vertical);return true;}
     void tick(){if(repeat!=null&&System.currentTimeMillis()>=repeatAt){if(repeat.code!=280&&repeat.code!=340&&repeat.code!=344&&repeat.code!=341&&repeat.code!=342&&repeat.code!=-1)press(repeat);repeatAt=System.currentTimeMillis()+65;}}
     private void press(Key key){pressed.put(key.code,System.currentTimeMillis()+140);if(key.code==-1){russian=!russian;return;}if(key.code==280){caps=!caps;return;}if(key.code==340||key.code==344){shift=!shift;return;}if(key.code==341){control=!control;return;}if(key.code==342){alt=!alt;return;}
-        int mods=(shift?InputConstants.MOD_SHIFT:0)|(control?InputConstants.MOD_CONTROL:0)|(alt?InputConstants.MOD_ALT:0);var event=new KeyEvent(PlatformKeys.scan(key.code),org.lwjgl.sdl.SDLKeyboard.SDL_GetKeyFromScancode(PlatformKeys.scan(key.code),(short)mods,true),mods);screen.keyPressed(event);
+        int mods=(shift?InputConstants.MOD_SHIFT:0)|(control?InputConstants.MOD_CONTROL:0)|(alt?InputConstants.MOD_ALT:0);var event=GuiCompat.keyEvent(PlatformKeys.scan(key.code),org.lwjgl.sdl.SDLKeyboard.SDL_GetKeyFromScancode(PlatformKeys.scan(key.code),(short)mods,true),mods);screen.keyPressed(event);
         if(!control&&!alt&&(key.en.length()==1||key.code==32)){String value=key.code==32?" ":russian?key.ru:key.en;if(shift^caps)value=value.toUpperCase(Locale.ROOT);if(shift&&key.code>=48&&key.code<=57)value="!@#$%^&*()".substring(key.code==48?9:key.code-49,(key.code==48?9:key.code-49)+1);for(int cp:value.codePoints().toArray())screen.charTyped(new CharacterEvent(cp));}screen.keyReleased(event);
     }
 }

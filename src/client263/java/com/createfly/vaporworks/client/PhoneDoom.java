@@ -1,10 +1,11 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
+
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import java.io.*;
 import java.net.*;
@@ -111,11 +112,11 @@ final class PhoneDoom implements AutoCloseable {
         if(frame!=null){
             NativeImage image=new NativeImage(320,200,false);
             for(int yy=0;yy<200;yy++)for(int xx=0;xx<320;xx++)image.setPixel(xx,yy,frame[yy*320+xx]);
-            if(texture==null){texture=new PhoneSmoothTexture("Doom framebuffer",image);Minecraft.getInstance().getTextureManager().register(TEXTURE,texture);}
+            if(texture==null){texture=new PhoneSmoothTexture("Doom framebuffer",image);texture.register(TEXTURE);}
             else{texture.setPixels(image);texture.upload();}
         }
         g.fill(x,y,x+width,y+width*3/4,0xff000000);
-        if(texture!=null)g.blit(RenderPipelines.GUI_TEXTURED,TEXTURE,x,y,0,0,width,width*3/4,320,200,320,200,-1);
+        if(texture!=null)g.blit(GuiCompat.TEXTURED,TEXTURE,x,y,0,0,width,width*3/4,320,200,320,200,-1);
         if(!status.isEmpty())PhoneTypography.draw(g,Minecraft.getInstance().font,PhoneTheme.label(status),x+6,y+width*3/8-6,0xffeeeeee);
     }
     String status(){return status;}
@@ -126,5 +127,5 @@ final class PhoneDoom implements AutoCloseable {
         controls=null;
         if(process!=null){process.destroy();Process ending=process;Thread.ofVirtual().start(()->{try{if(!ending.waitFor(2,java.util.concurrent.TimeUnit.SECONDS))ending.destroyForcibly();}catch(InterruptedException ignored){Thread.currentThread().interrupt();}});process=null;}
     }
-    @Override public void close(){closed=true;stopProcess();held.clear();pending=null;if(texture!=null){Minecraft.getInstance().getTextureManager().release(TEXTURE);texture=null;}}
+    @Override public void close(){closed=true;stopProcess();held.clear();pending=null;if(texture!=null){PhoneSmoothTexture.release(TEXTURE);texture=null;}}
 }

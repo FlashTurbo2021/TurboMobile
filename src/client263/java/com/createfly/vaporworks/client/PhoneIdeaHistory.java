@@ -1,10 +1,11 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
+
 import com.createfly.vaporworks.clientonly.PhoneIdeas;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.AbstractScrollArea;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.util.FormattedCharSequence;
@@ -15,7 +16,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
-final class PhoneIdeaHistory extends AbstractScrollArea {
+final class PhoneIdeaHistory extends GuiCompat.ScrollArea {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM HH:mm");
     private record Entry(String label, List<FormattedCharSequence> lines, boolean admin) {
         int height() { return 31 + 13 * lines.size(); }

@@ -24,8 +24,8 @@
     "vaporworks.effects.mixins.json"
   ],
   "depends": {
-    "fabricloader": ">=0.19.5",
-    "minecraft": ">=26.3 <26.4",
+    "fabricloader": ">=${fabricLoader}",
+    "minecraft": "${minecraftRange}",
     "java": ">=25",
     "fabric-api": "*"
   },

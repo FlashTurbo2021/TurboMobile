@@ -1,5 +1,7 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
@@ -10,7 +12,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.item.ItemStack;
 
-public final class LandlineScreen extends LandlineControls {
+public final class LandlineScreen extends GuiCompat.Landline {
     public LandlineScreen(Kind kind, ItemFrame frame) {
         super(kind, frame, new LandlineNumberBook());
     }
@@ -163,7 +165,7 @@ public final class LandlineScreen extends LandlineControls {
         g.text(font, label, left + x, top + y, color, false);
     }
 
-    static final class Key extends AbstractButton {
+    static final class Key extends GuiCompat.Action {
         private final int color;
         private final Runnable action;
 

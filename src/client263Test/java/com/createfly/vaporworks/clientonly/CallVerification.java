@@ -213,7 +213,11 @@ public final class CallVerification implements ClientModInitializer {
             case "video" -> {
                 var player=value(PhoneScreen.class,mc.gui.screen(),"videoView");
                 int shown=(int)value(player.getClass(),player,"shown");
-                if(shown<0)return;
+                if(shown<0){
+                    String status=(String)value(player.getClass(),player,"status");
+                    if(!status.isEmpty()&&!status.equals("Открывается видео…"))throw new AssertionError(status);
+                    return;
+                }
                 if(!playingVideo){press(mc,"Воспроизвести / пауза");playingVideo=true;return;}
                 if(shown==0)return;
                 check(shown>0,"A real AVI sent through MAX loads and advances frames on the other client");
@@ -226,7 +230,7 @@ public final class CallVerification implements ClientModInitializer {
     }
     private void tick(Minecraft mc){if(done)return;ticks++;try{
         if(result==null){result=mc.gameDirectory.toPath().resolve("verification.txt");Files.deleteIfExists(result);Files.createDirectories(SHARED);started=System.currentTimeMillis();}
-        if(ticks==1){mc.options.pauseOnLostFocus=false;if(!caller)org.lwjgl.sdl.SDLVideo.SDL_HideWindow(mc.getWindow().handle());}
+        if(ticks==1)mc.options.pauseOnLostFocus=false;
         if(System.currentTimeMillis()-started>205000)throw new AssertionError("Timeout phase="+phase+" media="+mediaStep
                 +"/"+receivedMedia+" state="+PhoneClient.comms.state+" relay="+RelayClient.status);
         if(ticks%200==0)ClientMod.LOG.info("CALL CHECK phase={} state={} relay={}",phase,PhoneClient.comms.state.phase(),RelayClient.status);

@@ -1,9 +1,10 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
+
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import java.io.*;
 import java.net.*;
@@ -106,19 +107,19 @@ final class PhoneBrowser implements AutoCloseable {
             NativeImage image=changed?new NativeImage(pixels.width,pixels.height,false):texture.getPixels();
             // Protocol bytes are RGBA, matching NativeImage storage. One bulk copy
             // avoids a Java/native pixel write for every pixel on the render thread.
-            org.lwjgl.system.MemoryUtil.memByteBuffer(image.getPointer(),pixels.pixels.length).put(pixels.pixels);if(changed){texture=new PhoneSmoothTexture("Chromium framebuffer",image);Minecraft.getInstance().getTextureManager().register(TEXTURE,texture);}else texture.upload();textureWidth=pixels.width;textureHeight=pixels.height;
+            org.lwjgl.system.MemoryUtil.memByteBuffer(image.getPointer(),pixels.pixels.length).put(pixels.pixels);if(changed){texture=new PhoneSmoothTexture("Chromium framebuffer",image);texture.register(TEXTURE);}else texture.upload();textureWidth=pixels.width;textureHeight=pixels.height;
         }
         boolean branded=Set.of("youtube","tiktok","neftgames").contains(application);
         // Streaming sites may keep loading after their first usable frame.
         // A loading event must never cover that frame with the application logo.
         boolean slow=!pageFrame&&System.currentTimeMillis()-waitingSince>=20000;
         boolean splash=branded&&!pageFrame&&!failed&&!slow;
-        g.fill(x,y,x+w,y+h,branded?0xff000000:0xfff8f9fb);if(texture!=null&&pageFrame&&!splash&&textureWidth==viewWidth&&textureHeight==viewHeight)g.blit(RenderPipelines.GUI_TEXTURED,TEXTURE,x,y,0,0,w,h,textureWidth,textureHeight,textureWidth,textureHeight,-1);
+        g.fill(x,y,x+w,y+h,branded?0xff000000:0xfff8f9fb);if(texture!=null&&pageFrame&&!splash&&textureWidth==viewWidth&&textureHeight==viewHeight)g.blit(GuiCompat.TEXTURED,TEXTURE,x,y,0,0,w,h,textureWidth,textureHeight,textureWidth,textureHeight,-1);
         if(splash){PhoneIcons.draw(g,application+"_splash",x+w/2,y+h/2,64,-1);return;}
         if(loading&&!pageFrame&&status.isEmpty()){PhoneTypography.draw(g,Minecraft.getInstance().font,PhoneTheme.label("Загрузка…"),x+12,y+12,0xff172234);}
         if(slow&&!failed){g.fill(x,y,x+w,y+52,0xee172234);var font=Minecraft.getInstance().font;PhoneTypography.draw(g,font,PhoneTheme.label("Страница долго не отвечает"),x+6,y+8,0xffffffff);PhoneTypography.draw(g,font,PhoneTheme.label("Меню ⋯ → Обновить"),x+6,y+25,0xffc6d3e3);return;}
         if(!status.isEmpty()){g.fill(x,y,x+w,y+38,0xee172234);var font=Minecraft.getInstance().font;PhoneTypography.draw(g,font,PhoneTheme.label(font.plainSubstrByWidth(status,w-12)),x+6,y+8,0xffffffff);if(frames==0)PhoneTypography.draw(g,font,PhoneTheme.label("Первый запуск: загрузка Chromium"),x+6,y+23,0xffc6d3e3);}
     }
     private synchronized void stop(){try{if(socket!=null)socket.close();if(server!=null)server.close();}catch(IOException ignored){}controls=null;if(process!=null){Process p=process;process=null;p.destroy();Thread.ofVirtual().start(()->{try{if(!p.waitFor(3,java.util.concurrent.TimeUnit.SECONDS))p.destroyForcibly();}catch(InterruptedException e){Thread.currentThread().interrupt();}});}}
-    public void close(){closed=true;stop();pending=null;if(texture!=null){Minecraft.getInstance().getTextureManager().release(TEXTURE);texture=null;}}
+    public void close(){closed=true;stop();pending=null;if(texture!=null){PhoneSmoothTexture.release(TEXTURE);texture=null;}}
 }

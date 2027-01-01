@@ -1,16 +1,17 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
+
 import java.util.List;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.KeyEvent;
 
 /** Photos and recorded clips share the gallery and attachment picker. */
-final class PhoneGallery extends AbstractWidget {
+final class PhoneGallery extends GuiCompat.Widget {
     record Entry(String id,boolean video,Runnable press){}
     private final PhoneTheme theme;
     private final PhoneScrollList.Position position;

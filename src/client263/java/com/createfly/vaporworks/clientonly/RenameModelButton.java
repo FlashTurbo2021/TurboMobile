@@ -1,12 +1,13 @@
 package com.createfly.vaporworks.clientonly;
 
-import net.minecraft.client.gui.components.Button;
+import com.createfly.vaporworks.platform.GuiCompat;
+
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
 /** A real renamed-item preview, using the same resolver as inventory models. */
-public final class RenameModelButton extends Button {
+public final class RenameModelButton extends GuiCompat.PushButton {
     public ItemStack preview=ItemStack.EMPTY;
     public boolean selected;
     public RenameModelButton(int x,int y,OnPress action){super(x,y,24,24,Component.empty(),action,DEFAULT_NARRATION);}

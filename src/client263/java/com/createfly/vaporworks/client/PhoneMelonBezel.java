@@ -1,9 +1,10 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
+
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
 import java.io.IOException;
@@ -19,7 +20,7 @@ final class PhoneMelonBezel {
         int x = left - BORDER, y = top - BORDER;
         PhoneButton.rounded(graphics, x - 1, y - 1, w + 2, h + 2, RADIUS + 1, 0xff000000 | rim);
         if ((textureWidth == w && textureHeight == h) || prepare(w, h)) {
-            graphics.blit(RenderPipelines.GUI_TEXTURED, RIM, x, y, 0, 0, w, h,
+            graphics.blit(GuiCompat.TEXTURED, RIM, x, y, 0, 0, w, h,
                     w * SCALE, h * SCALE, w * SCALE, h * SCALE, 0xff000000 | paint);
         }
     }
@@ -41,7 +42,7 @@ final class PhoneMelonBezel {
                     image.setPixel(column, row, alpha << 24 | rind.getPixel(u, v) & 0x00ffffff);
                 }
             }
-            client.getTextureManager().register(RIM, new PhoneSmoothTexture("Melon phone rim", image));
+            new PhoneSmoothTexture("Melon phone rim", image).register(RIM);
             textureWidth = width;
             textureHeight = height;
             return true;

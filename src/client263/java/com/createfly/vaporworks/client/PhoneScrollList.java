@@ -1,5 +1,7 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
+
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -10,7 +12,7 @@ import net.minecraft.client.input.KeyEvent;
 import com.mojang.blaze3d.platform.InputConstants;
 
 /** One clipped, smoothly scrolling list. Header and gesture bar never move with its rows. */
-final class PhoneScrollList extends AbstractWidget {
+final class PhoneScrollList extends GuiCompat.Widget {
     static final class Position {double offset,target;}
     record Row(String title,String detail,String icon,int color,String action,boolean enabled,Runnable press,String secondary,Runnable remove){}
     private final PhoneTheme theme;
@@ -133,7 +135,7 @@ final class PhoneScrollList extends AbstractWidget {
         for(int i=0;i<headers.size();i++){
             var header=headers.get(i);
             if(header.getY()+header.getHeight()<=getY()||header.getY()>=getY()+getHeight())continue;
-            header.extractRenderState(g,mx,my,partial);
+            GuiCompat.extract(header,g,mx,my,partial);
             if(isFocused()&&selection==i)PhoneButton.focusRing(g,header.getX(),header.getY(),header.getWidth(),header.getHeight(),0xffd5e5ff);
         }
         for(int i=0;i<rows.size();i++){

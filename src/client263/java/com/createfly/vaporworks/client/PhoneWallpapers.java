@@ -1,10 +1,10 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
+
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import com.mojang.blaze3d.platform.NativeImage;
 import javax.imageio.ImageIO;
@@ -37,7 +37,7 @@ final class PhoneWallpapers {
             if (id != null) return id;
             try (var in = Files.newInputStream(DIRECTORY.resolve(theme.customWallpaper))) {
                 id = Identifier.fromNamespaceAndPath("vaporworks", "phone_wallpaper/" + key);
-                Minecraft.getInstance().getTextureManager().register(id, new PhoneSmoothTexture("Handset wallpaper", NativeImage.read(in)));
+                new PhoneSmoothTexture("Handset wallpaper", NativeImage.read(in)).register(id);
                 TEXTURES.put(key, id);
                 return id;
             } catch (IOException ignored) {
@@ -54,15 +54,15 @@ final class PhoneWallpapers {
             if(id==null)try{
                 var image=NativeImage.read(Files.readAllBytes(DIRECTORY.resolve(theme.customWallpaper)));
                 id=Identifier.fromNamespaceAndPath("vaporworks","phone_wallpaper/r"+PhoneStyle.screenRadius(theme.device)+"/"+theme.customWallpaper);
-                Minecraft.getInstance().getTextureManager().register(id,new PhoneSmoothTexture("Phone wallpaper",rounded(image,PhoneStyle.screenRadius(theme.device))));TEXTURES.put(theme.customWallpaper+":"+PhoneStyle.screenRadius(theme.device),id);
+                new PhoneSmoothTexture("Phone wallpaper",rounded(image,PhoneStyle.screenRadius(theme.device))).register(id);TEXTURES.put(theme.customWallpaper+":"+PhoneStyle.screenRadius(theme.device),id);
             }catch(Exception ignored){custom=false;}
         }
         if(!custom){String builtin=PhoneStyle.pixel(theme.device)&&theme.wallpaper==0?"wallpaper_pixel":"wallpaper"+Math.floorMod(theme.wallpaper,COUNT);String key="builtin_"+builtin+"_r"+PhoneStyle.screenRadius(theme.device);id=TEXTURES.get(key);if(id==null){
             Identifier source=Identifier.fromNamespaceAndPath("vaporworks","textures/gui/phone/"+builtin+".png");
-            try(var in=Minecraft.getInstance().getResourceManager().open(source)){var image=rounded(NativeImage.read(in),PhoneStyle.screenRadius(theme.device));id=Identifier.fromNamespaceAndPath("vaporworks","phone_wallpaper/"+key);Minecraft.getInstance().getTextureManager().register(id,new PhoneSmoothTexture("Rounded phone wallpaper",image));TEXTURES.put(key,id);}catch(Exception e){id=source;}
+            try(var in=Minecraft.getInstance().getResourceManager().open(source)){var image=rounded(NativeImage.read(in),PhoneStyle.screenRadius(theme.device));id=Identifier.fromNamespaceAndPath("vaporworks","phone_wallpaper/"+key);new PhoneSmoothTexture("Rounded phone wallpaper",image).register(id);TEXTURES.put(key,id);}catch(Exception e){id=source;}
         }}
         int sw=custom?472:944,sh=custom?880:1760;
-        g.blit(RenderPipelines.GUI_TEXTURED,id,x,y,0,0,w,h,sw,sh,sw,sh);
+        g.blit(GuiCompat.TEXTURED,id,x,y,0,0,w,h,sw,sh,sw,sh);
     }
     static void foldable(GuiGraphicsExtractor g,PhoneTheme theme,int x,int y,int width,int height,int radius){
         String custom=theme.customWallpaper;
@@ -82,16 +82,16 @@ final class PhoneWallpapers {
                 source.resizeSubRectTo((w-cropWidth)/2,(h-cropHeight)/2,cropWidth,cropHeight,image);
                 maskCorners(image,radius*2.0);
                 texture=Identifier.fromNamespaceAndPath("vaporworks","phone_wallpaper/"+key);
-                Minecraft.getInstance().getTextureManager().register(texture,new PhoneSmoothTexture("Foldable wallpaper",image));
+                new PhoneSmoothTexture("Foldable wallpaper",image).register(texture);
                 TEXTURES.put(key,texture);
             }catch(IOException failure){draw(g,theme,x,y,width,height);return;}
         }
-        g.blit(RenderPipelines.GUI_TEXTURED,texture,x,y,0,0,width,height,width*2,height*2,width*2,height*2);
+        g.blit(GuiCompat.TEXTURED,texture,x,y,0,0,width,height,width*2,height*2,width*2,height*2);
     }
     static void drawDesktop(GuiGraphicsExtractor g,PhoneTheme theme,int x,int y,int w,int h){
         if(theme.customWallpaper!=null&&filesSafe(theme.customWallpaper)){draw(g,theme,x,y,w,h);return;}
         var id=Identifier.fromNamespaceAndPath("vaporworks","textures/gui/desktop/aurora.png");
-        g.blit(RenderPipelines.GUI_TEXTURED,id,x,y,0,0,w,h,1,1,1,1);
+        g.blit(GuiCompat.TEXTURED,id,x,y,0,0,w,h,1,1,1,1);
     }
     private static final Map<String,Integer> FOREGROUNDS=new HashMap<>();
     static int foreground(PhoneTheme theme){

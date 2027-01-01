@@ -1,5 +1,6 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
 import com.createfly.vaporworks.PhoneGame;
 import com.createfly.vaporworks.PhoneComms;
 import com.createfly.vaporworks.PhoneData;
@@ -11,7 +12,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.GameType;
@@ -145,7 +145,7 @@ public final class PhoneMenuVerification implements ClientModInitializer {
         }
 
         open(phone, "home");
-        phone.keyPressed(new KeyEvent(InputConstants.KEY_F10, InputConstants.KEY_F10, InputConstants.MOD_SHIFT));
+        phone.keyPressed(GuiCompat.keyEvent(InputConstants.KEY_F10, InputConstants.KEY_F10, InputConstants.MOD_SHIFT));
         checkTabCycle(phone, "launcher context menu");
         phone.setFocused(null);
         key(phone, InputConstants.KEY_TAB);
@@ -181,7 +181,7 @@ public final class PhoneMenuVerification implements ClientModInitializer {
             require(index > last, "settings row order");
             rows.add(index);
             last = index;
-        } while (settings.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, InputConstants.KEY_DOWN, 0)));
+        } while (settings.keyPressed(GuiCompat.keyEvent(InputConstants.KEY_DOWN, InputConstants.KEY_DOWN, 0)));
         require(rows.size() > 5, "settings rows selectable");
         phone.rebuildPhone();
         require(phone.getFocused() instanceof PhoneScrollList current && current.keyboardFocus().index() == last,
@@ -254,7 +254,7 @@ public final class PhoneMenuVerification implements ClientModInitializer {
             var visited = new HashSet<>();
             phone.setFocused(null);
             for (int i = 0; i < expected.size(); i++) {
-                phone.keyPressed(new KeyEvent(InputConstants.KEY_TAB, '\t', modifiers));
+                phone.keyPressed(GuiCompat.keyEvent(InputConstants.KEY_TAB, '\t', modifiers));
                 require(visited.add(phone.getFocused()), menu + " repeats a control before visiting all");
             }
             require(visited.equals(expected), menu + " skipped controls");
@@ -267,14 +267,14 @@ public final class PhoneMenuVerification implements ClientModInitializer {
         if (!(field("scrollPanel").get(phone) instanceof PhoneScrollList list) || !list.hasSelectionTarget()) return;
         phone.setFocused(list);
         var visited = new ArrayList<Integer>();
-        while (list.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, InputConstants.KEY_DOWN, 0))) {
+        while (list.keyPressed(GuiCompat.keyEvent(InputConstants.KEY_DOWN, InputConstants.KEY_DOWN, 0))) {
             int index = list.keyboardFocus().index();
             require(visited.isEmpty() || index > visited.getLast(), menu + " list navigation stalled");
             visited.add(index);
         }
         require(!visited.isEmpty(), menu + " list has no reachable entries");
         for (int i = visited.size() - 2; i >= 0; i--) {
-            require(list.keyPressed(new KeyEvent(InputConstants.KEY_UP, InputConstants.KEY_UP, 0))
+            require(list.keyPressed(GuiCompat.keyEvent(InputConstants.KEY_UP, InputConstants.KEY_UP, 0))
                     && list.keyboardFocus().index() == visited.get(i), menu + " could not navigate back through the list");
         }
         listRows += visited.size();
@@ -297,7 +297,7 @@ public final class PhoneMenuVerification implements ClientModInitializer {
     }
 
     private static void key(PhoneScreen phone, int key) {
-        phone.keyPressed(new KeyEvent(key, key, 0));
+        phone.keyPressed(GuiCompat.keyEvent(key, key, 0));
     }
 
     private static void enter(PhoneScreen phone) {key(phone, InputConstants.KEY_RETURN);}

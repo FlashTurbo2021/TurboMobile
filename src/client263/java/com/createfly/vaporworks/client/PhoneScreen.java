@@ -1,4 +1,5 @@
 package com.createfly.vaporworks.client;
+import com.createfly.vaporworks.platform.GuiCompat;
 import java.nio.file.Path;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -10,9 +11,7 @@ import com.createfly.vaporworks.clientonly.*;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import java.time.*;
@@ -21,14 +20,14 @@ import java.util.*;
 import java.util.function.Consumer;
 import com.mojang.blaze3d.platform.InputConstants;
 
-public final class PhoneScreen extends Screen {
+public final class PhoneScreen extends GuiCompat.ScreenBase {
     private PhoneData.Snapshot data;
     private boolean locked=true,settingPin,chatTools;
     private String lockMode="lock",pinDraft="",lockHint="";
 
 
     private final String installedVersion=net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("vaporworks").orElseThrow().getMetadata().getVersion().getFriendlyString();
-    private final String updateTarget=installedVersion.contains("mc26.3")?"26.3":"1.21.11";
+    private final String updateTarget=net.minecraft.SharedConstants.getCurrentVersion().name();
     private final boolean authorEdition=installedVersion.contains("-author");
     private UpdateFeed.State updateView;
     private static String lastUpdateNotice="";
@@ -2561,7 +2560,7 @@ public final class PhoneScreen extends Screen {
     private void initializeRowFocus(AbstractWidget widget, int direction) {
         if (widget == contactNavigation) focusedContact = "";
         if (widget == contactNavigation || widget instanceof PhoneScrollList || widget instanceof PhoneGallery)
-            widget.keyPressed(new KeyEvent(direction, direction, 0));
+            widget.keyPressed(GuiCompat.keyEvent(direction, direction, 0));
     }
 
     private boolean menuKey(KeyEvent event) {
@@ -3594,7 +3593,7 @@ public final class PhoneScreen extends Screen {
     private record MenuRow(String id, int offset, int height, Runnable action) {}
 
     private void rowNavigation(String title, int y, java.util.function.Supplier<List<MenuRow>> entries, boolean chat) {
-        contactNavigation = addWidget(new AbstractWidget(
+        contactNavigation = addWidget(new GuiCompat.Widget(
                 left + 14, y, pw - 30, Math.max(0, viewportBottom() - y), PhoneTheme.label(title)) {
             @Override protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int x, int y, float partial) {}
             @Override protected void updateWidgetNarration(net.minecraft.client.gui.narration.NarrationElementOutput output) {
@@ -5111,7 +5110,7 @@ public final class PhoneScreen extends Screen {
     private void desktopImage(GuiGraphicsExtractor g,String image,int x,int y,int size){
         if(theme.dark)image=switch(image){case "search","power","wifi","battery","minimize","maximize","restore","close"->image+"-dark";default->image;};
         var id=net.minecraft.resources.Identifier.fromNamespaceAndPath("vaporworks","textures/gui/desktop/"+image+".png");
-        g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,id,x,y,0,0,size,size,1,1,1,1);
+        g.blit(GuiCompat.TEXTURED,id,x,y,0,0,size,size,1,1,1,1);
     }
     private void desktopIcon(GuiGraphicsExtractor g,String id,int x,int y,int size){
         String image=switch(id){case "browser"->"edge";case "market"->"store";case "gallery"->"photos";case "settings"->"settings";case "music"->"groove";case "discs"->"explorer";case "contacts"->"people";case "solitaire"->"soltaire";default->"";};
@@ -5231,10 +5230,10 @@ public final class PhoneScreen extends Screen {
         if(foldable!=null||mi9t()||melonPhone()||PhoneHandset.NOTHING.equals(theme.device))return;
         g.pose().pushMatrix();g.pose().translate(left+pw/2f,top+ph/2f);
         if(landscape)g.pose().rotate((float)Math.PI/2);
-        g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,net.minecraft.resources.Identifier.fromNamespaceAndPath("vaporworks","textures/gui/phone/shell_"+shellDevice()+".png"),-124,-226,0,0,248,452,1488,2712,1488,2712);
+        g.blit(GuiCompat.TEXTURED,net.minecraft.resources.Identifier.fromNamespaceAndPath("vaporworks","textures/gui/phone/shell_"+shellDevice()+".png"),-124,-226,0,0,248,452,1488,2712,1488,2712);
         Integer paint=PhoneClient.modelColor();
         if(paint!=null&&PhoneStyle.shellCoversDisplay(theme.device))
-            g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,net.minecraft.resources.Identifier.fromNamespaceAndPath("vaporworks","textures/gui/phone/trim_"+shellDevice()+".png"),-124,-226,0,0,248,452,1488,2712,1488,2712,0xff000000|paint);
+            g.blit(GuiCompat.TEXTURED,net.minecraft.resources.Identifier.fromNamespaceAndPath("vaporworks","textures/gui/phone/trim_"+shellDevice()+".png"),-124,-226,0,0,248,452,1488,2712,1488,2712,0xff000000|paint);
         g.pose().popMatrix();
     }
     private net.minecraft.client.input.MouseButtonEvent pointer(net.minecraft.client.input.MouseButtonEvent e){return new net.minecraft.client.input.MouseButtonEvent(localX(e.x(),e.y()),localY(e.x(),e.y()),e.buttonInfo());}

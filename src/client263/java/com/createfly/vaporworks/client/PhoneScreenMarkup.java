@@ -1,9 +1,10 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
+
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
 
@@ -28,7 +29,7 @@ final class PhoneScreenMarkup implements AutoCloseable {
         this.client = client;
         original = image;
         texture = new PhoneSmoothTexture("TurboMobile screen markup", copy(image));
-        client.getTextureManager().register(TEXTURE, texture);
+        texture.register(TEXTURE);
     }
 
     boolean saving() { return saving; }
@@ -62,7 +63,7 @@ final class PhoneScreenMarkup implements AutoCloseable {
     }
 
     void draw(GuiGraphicsExtractor graphics, Canvas canvas) {
-        graphics.blit(RenderPipelines.GUI_TEXTURED, TEXTURE, canvas.x(), canvas.y(), 0, 0,
+        graphics.blit(GuiCompat.TEXTURED, TEXTURE, canvas.x(), canvas.y(), 0, 0,
                 canvas.w(), canvas.h(), canvas.w(), canvas.h(), canvas.w(), canvas.h());
     }
 
@@ -119,7 +120,7 @@ final class PhoneScreenMarkup implements AutoCloseable {
     }
 
     @Override public void close() {
-        client.getTextureManager().release(TEXTURE);
+        PhoneSmoothTexture.release(TEXTURE);
         original.close();
     }
 }

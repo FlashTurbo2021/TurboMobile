@@ -1,18 +1,27 @@
 plugins {
-    id 'net.fabricmc.fabric-loom' version '1.17.21'
+    id 'net.fabricmc.fabric-loom'
 }
 group = 'com.createfly.vaporworks'
-version = '2.2.80-client+mc26.3'
+def minecraftTarget = providers.gradleProperty('minecraftTarget').get()
+def deepFreeze = minecraftTarget in ['26.4', '26.4.1']
+def platform = deepFreeze ? 'platform264' : 'platform263'
+def fabricApi = ['26.3': '0.165.0', '26.4': '0.169.4', '26.4.1': '0.170.1'][minecraftTarget] + "+${minecraftTarget}"
+def fabricLoader = deepFreeze ? '0.20.1' : loader_version
+version = deepFreeze ? '2.2.81-client+mc26.4' : '2.2.80-client+mc26.3'
 base { archivesName = 'vaporworks' }
 def curseforgeRelease = providers.gradleProperty('curseforgeRelease').isPresent()
-layout.buildDirectory = layout.projectDirectory.dir(curseforgeRelease ? 'build/curseforge-26.3' : 'build/client-26.3')
+layout.buildDirectory = layout.projectDirectory.dir("build/${curseforgeRelease ? 'curseforge' : 'client'}-${minecraftTarget}")
 loom {
     splitEnvironmentSourceSets()
     mods { vaporworks { sourceSet sourceSets.main; sourceSet sourceSets.client } }
+    if (deepFreeze) accessWidenerPath = file('src/platform264/resources/turbomobile-26.4.classtweaker')
 }
 repositories { mavenCentral(); maven { url = 'https://maven.fabricmc.net/' }; maven { url = 'https://api.modrinth.com/maven'; content { includeGroup 'maven.modrinth' } } }
-def voicechatLocal = providers.gradleProperty('voicechatJar').orElse('/mnt/tb/PrismDir/instances/vapetest/minecraft/mods/voicechat-fabric-2.6.24+26.3.jar').get()
-def voicechatCompile = file(voicechatLocal).isFile() ? files(voicechatLocal) : 'maven.modrinth:simple-voice-chat:OLnMVWXy'
+def voicechatOverride = providers.gradleProperty('voicechatJar').orNull
+def voicechatLocal = voicechatOverride == null ? file('/mnt/tb/PrismDir/instances/vapetest/minecraft/mods/voicechat-fabric-2.6.24+26.3.jar') : file(voicechatOverride)
+def voicechatVersion = ['26.3': 'OLnMVWXy', '26.4': 'jIagR3Ed', '26.4.1': 'yAnufIxa'][minecraftTarget]
+def voicechatDependency = "maven.modrinth:simple-voice-chat:${voicechatVersion}".toString()
+def voicechatCompile = (voicechatOverride != null || !deepFreeze) && voicechatLocal.isFile() ? files(voicechatLocal) : voicechatDependency
 def foxMobileBundle = providers.gradleProperty('foxMobileJar').map { file(it) }
 def publicRelease = curseforgeRelease || providers.gradleProperty('publicRelease').isPresent()
 if (curseforgeRelease && foxMobileBundle.isPresent()) {
@@ -24,8 +33,9 @@ if (foxMobileBundle.isPresent() && !foxMobileBundle.get().isFile()) {
 sourceSets {
     main { java.setSrcDirs([]); resources.setSrcDirs([]) }
     client {
-        java.setSrcDirs(['src/client263/java', 'src/phoneShared/java'])
+        java.setSrcDirs(['src/client263/java', 'src/phoneShared/java', "src/${platform}/java"])
         resources.setSrcDirs(['src/client263/resources', 'src/clientOnly/resources', 'src/main/resources', 'src/client/resources'])
+        if (deepFreeze) resources.srcDir 'src/platform264/resources'
         resources.exclude 'assets.zip', 'fabric.mod.json', 'vaporworks.client.mixins.json', 'data/**', 'doom/**'
         if (publicRelease) {
             resources.exclude 'assets/vaporworks/models/item/furniture_*.json', 'assets/vaporworks/items/furniture_*.json'
@@ -53,16 +63,26 @@ tasks.named('processClientResources') {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     exclude 'fabric.mod.json'
     inputs.property('bundleFoxMobile', foxMobileBundle.isPresent())
+    inputs.property('minecraftTarget', minecraftTarget)
+    inputs.property('fabricLoader', fabricLoader)
+    inputs.property('modVersion', project.version)
     doLast {
         copy {
             from 'src/client263/resources/fabric.mod.json'
             into destinationDir
-            expand version: project.version
+            expand version: project.version, fabricLoader: fabricLoader,
+                    minecraftRange: deepFreeze ? '>=26.4 <=26.4.1' : '>=26.3 <26.4'
         }
-        if (foxMobileBundle.isPresent()) {
+        if (deepFreeze || foxMobileBundle.isPresent()) {
             def metadataFile = new File(destinationDir, 'fabric.mod.json')
             def metadata = new groovy.json.JsonSlurper().parse(metadataFile)
-            metadata.jars = [[file: 'META-INF/jars/svc-fox-mobile-1.3.25-vaporworks.jar']]
+            if (deepFreeze) {
+                metadata.mixins.add('turbomobile-26.4.mixins.json')
+                metadata.accessWidener = 'turbomobile-26.4.classtweaker'
+            }
+            if (foxMobileBundle.isPresent()) {
+                metadata.jars = [[file: 'META-INF/jars/svc-fox-mobile-1.3.25-vaporworks.jar']]
+            }
             metadataFile.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(metadata))
         }
     }
@@ -75,9 +95,9 @@ if (foxMobileBundle.isPresent()) {
     }
 }
 dependencies {
-    minecraft "com.mojang:minecraft:26.3"
-    implementation "net.fabricmc:fabric-loader:${loader_version}"
-    implementation "net.fabricmc.fabric-api:fabric-api:0.165.0+26.3"
+    minecraft "com.mojang:minecraft:${minecraftTarget}"
+    implementation "net.fabricmc:fabric-loader:${fabricLoader}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabricApi}"
     clientCompileOnly voicechatCompile
     if (providers.gradleProperty('withVoicechat').isPresent()) clientRuntimeOnly voicechatCompile
 }
@@ -109,7 +129,7 @@ tasks.register('prepareClientOnlyGameCheck', Copy) {
 }
 if (providers.gradleProperty('clientOnlyGameCheck').isPresent()) {
     loom.runs.client {
-        runDir 'build/client-26.3/run-test'
+        runDir "build/client-${minecraftTarget}/run-test"
         vmArg '-Dfabric.addMods=' + layout.buildDirectory.file('verification/verification-dev.jar').get().asFile.absolutePath
         vmArg '-Dvaporworks.verify=true'
         programArg '--username'
@@ -140,10 +160,10 @@ tasks.register('verifyProduction', net.fabricmc.loom.task.prod.ClientProductionR
     if (providers.gradleProperty('verificationVaporworksJar').isPresent()) mods.setFrom(files(providers.gradleProperty('verificationVaporworksJar').get()))
     else mods.from(tasks.named('jar').flatMap { it.archiveFile })
     mods.from(tasks.named('verificationJar').flatMap { it.archiveFile })
-    mods.from(configurations.detachedConfiguration(dependencies.create('net.fabricmc.fabric-api:fabric-api:0.165.0+26.3')))
+    mods.from(configurations.detachedConfiguration(dependencies.create("net.fabricmc.fabric-api:fabric-api:${fabricApi}")))
     if (providers.gradleProperty('rendererJar').isPresent()) mods.from(files(providers.gradleProperty('rendererJar').get()))
     if (providers.gradleProperty('verificationMods').isPresent()) mods.from(fileTree(providers.gradleProperty('verificationMods').get()) { include '*.jar' })
-    if (providers.gradleProperty('withVoicechat').isPresent()) mods.from(file(voicechatLocal).isFile() ? files(voicechatLocal) : configurations.detachedConfiguration(dependencies.create(voicechatCompile)))
+    if (providers.gradleProperty('withVoicechat').isPresent()) mods.from(voicechatCompile instanceof String ? configurations.detachedConfiguration(dependencies.create(voicechatCompile)) : voicechatCompile)
     runDir = layout.buildDirectory.dir('run-' + providers.gradleProperty('renderer').orElse('vanilla').get())
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(providers.gradleProperty('verificationJava').orElse('25').get().toInteger()) }
     programArgs.addAll('--username',providers.gradleProperty('verificationName').orElse('VaporTest').get(),'--width','1280','--height','800')

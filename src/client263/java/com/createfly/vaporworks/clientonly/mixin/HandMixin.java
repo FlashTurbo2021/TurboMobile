@@ -1,5 +1,7 @@
 package com.createfly.vaporworks.clientonly.mixin;
 
+import com.createfly.vaporworks.platform.RenderCompat;
+
 import com.createfly.vaporworks.client.PhoneCallView;
 import com.createfly.vaporworks.client.PhoneGripPreview;
 import com.createfly.vaporworks.client.PhoneHandMode;
@@ -28,7 +30,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(FirstPersonHandsAndItemsRenderer.class)
 public abstract class HandMixin {
-    @Shadow
+    @Shadow(aliases = "submitPlayerHand")
     private void renderPlayerHand(PoseStack pose, SubmitNodeCollector collector, int light,
                                   HumanoidArm arm, PlayerRenderState player) {}
 
@@ -114,7 +116,10 @@ public abstract class HandMixin {
         if(hose)HookahHoses.captureMouthpiece(hand,side,pose);
         pose.pushPose();pose.translate(.0625f*side,-.0625f,-.125f);pose.rotate(new org.joml.Quaternionf(itemRotation).conjugate());pose.translate(0,-.13f,.03f);pose.rotate(Axis.ZP.rotationDegrees(side*(12+10*rise)));pose.rotate(Axis.XP.rotationDegrees(-12-8*rise));pose.scale(.82f,.82f,.82f);pose.translate(.4308f*side,-.6784f,0);
         var renderer=net.minecraft.client.Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(net.minecraft.client.Minecraft.getInstance().player);
-        if(renderer instanceof net.minecraft.client.renderer.entity.player.AvatarRenderer avatar){if(side>0)avatar.renderRightHand(pose,collector,light,player.avatarRenderState.skin.body().texturePath(),player.avatarRenderState.showRightSleeve);else avatar.renderLeftHand(pose,collector,light,player.avatarRenderState.skin.body().texturePath(),player.avatarRenderState.showLeftSleeve);}pose.popPose();
+        if (renderer instanceof net.minecraft.client.renderer.entity.player.AvatarRenderer<?> avatar) {
+            RenderCompat.submitArm(avatar, pose, collector, light, player.avatarRenderState, side > 0);
+        }
+        pose.popPose();
     }
 
     @Inject(method = "submitHandsWithItems", at = @At("RETURN"))

@@ -1,12 +1,13 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.network.chat.Component;
 
 /** Uses vanilla slider input and narration with the phone's colours. */
-final class PhoneEffectSlider extends AbstractSliderButton {
+final class PhoneEffectSlider extends GuiCompat.Slider {
     private final PhoneTheme theme;
     private final boolean vaporfx;
     PhoneEffectSlider(int x,int y,int width,PhoneTheme theme){

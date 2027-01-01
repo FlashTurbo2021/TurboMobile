@@ -1,8 +1,8 @@
 package com.createfly.vaporworks.client;
+import com.createfly.vaporworks.platform.GuiCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import com.mojang.blaze3d.platform.NativeImage;
 import java.nio.file.*;
@@ -19,10 +19,10 @@ final class PhonePictureView {
     static void draw(GuiGraphicsExtractor g,Font font,String name,int x,int y,int w,int h){
         try{Path path=com.createfly.vaporworks.clientonly.PhotoMessages.path(name);if(path==null){path=directory().resolve(name).normalize();if(!path.getParent().equals(directory().normalize())||!files().contains(name))return;}
             Picture picture=images.get(name);if(picture==null){if(Files.size(path)>32_000_000)return;NativeImage image;try(var in=Files.newInputStream(path)){image=NativeImage.read(in);}if(image.getWidth()>8192||image.getHeight()>8192){image.close();return;}
-                var id=Identifier.fromNamespaceAndPath("vaporworks","phone_photo/"+UUID.randomUUID());picture=new Picture(id,image.getWidth(),image.getHeight());Minecraft.getInstance().getTextureManager().register(id,new PhoneSmoothTexture("Phone screenshot",image));images.put(name,picture);if(images.size()>24){var it=images.entrySet().iterator();var old=it.next();Minecraft.getInstance().getTextureManager().release(old.getValue().id());it.remove();}}
+                var id=Identifier.fromNamespaceAndPath("vaporworks","phone_photo/"+UUID.randomUUID());picture=new Picture(id,image.getWidth(),image.getHeight());new PhoneSmoothTexture("Phone screenshot",image).register(id);images.put(name,picture);if(images.size()>24){var it=images.entrySet().iterator();var old=it.next();PhoneSmoothTexture.release(old.getValue().id());it.remove();}}
             float scale=Math.min(w/(float)picture.width(),h/(float)picture.height());int dw=Math.round(picture.width()*scale),dh=Math.round(picture.height()*scale);
-            g.blit(RenderPipelines.GUI_TEXTURED,picture.id(),x+(w-dw)/2,y+(h-dh)/2,0,0,dw,dh,picture.width(),picture.height(),picture.width(),picture.height(),-1);
+            g.blit(GuiCompat.TEXTURED,picture.id(),x+(w-dw)/2,y+(h-dh)/2,0,0,dw,dh,picture.width(),picture.height(),picture.width(),picture.height(),-1);
         }catch(Exception e){g.text(font,"Не удалось открыть фото",x,y,0xffffb9b9,false);}
     }
-    static void clear(){for(var p:images.values())Minecraft.getInstance().getTextureManager().release(p.id());images.clear();}
+    static void clear(){for(var p:images.values())PhoneSmoothTexture.release(p.id());images.clear();}
 }

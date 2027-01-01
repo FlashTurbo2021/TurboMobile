@@ -1,13 +1,12 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
+
 import com.createfly.vaporworks.clientonly.ClientMod;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -17,7 +16,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-final class PhoneAccessoryEditor extends Screen {
+final class PhoneAccessoryEditor extends GuiCompat.ScreenBase {
     static final String APP = "editor3d";
     static final String TITLE = "3D-редактор";
     private static final int BACKGROUND = 0xff111318;
@@ -537,7 +536,7 @@ final class PhoneAccessoryEditor extends Screen {
         return addRenderableWidget(new EditorButton(label, x, y, width, height, action));
     }
 
-    private final class KeyboardViewport extends Button {
+    private final class KeyboardViewport extends GuiCompat.PushButton {
         private int aimX, aimY;
 
         KeyboardViewport(int x, int y, int w, int h) {
@@ -588,7 +587,7 @@ final class PhoneAccessoryEditor extends Screen {
         }
     }
 
-    private final class AccessoryCatalog extends ObjectSelectionList<AccessoryCatalog.Card> {
+    private final class AccessoryCatalog extends GuiCompat.SelectionList<AccessoryCatalog.Card> {
         AccessoryCatalog(int x, int y, int w, int h) {
             super(Minecraft.getInstance(), w, h, y, CATALOG_ROW);
             setX(x);
@@ -621,7 +620,7 @@ final class PhoneAccessoryEditor extends Screen {
         @Override
         protected void extractSelection(GuiGraphicsExtractor g, Card card, int color) {}
 
-        final class Card extends ObjectSelectionList.Entry<Card> {
+        final class Card extends GuiCompat.ListEntry<Card> {
             private final PhoneAccessories.Design design;
 
             Card(PhoneAccessories.Design design) { this.design = design; }
@@ -663,7 +662,7 @@ final class PhoneAccessoryEditor extends Screen {
         }
     }
 
-    private final class PaintButton extends Button {
+    private final class PaintButton extends GuiCompat.PushButton {
         private final PhoneAccessories.Paint pigment;
 
         PaintButton(PhoneAccessories.Paint pigment, int x, int y, int width) {
@@ -683,7 +682,7 @@ final class PhoneAccessoryEditor extends Screen {
         }
     }
 
-    private final class EditorButton extends Button {
+    private final class EditorButton extends GuiCompat.PushButton {
         private boolean emphasis, danger;
 
         EditorButton(String label, int x, int y, int width, int height, Runnable action) {

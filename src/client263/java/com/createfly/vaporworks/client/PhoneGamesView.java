@@ -1,5 +1,7 @@
 package com.createfly.vaporworks.client;
 
+import com.createfly.vaporworks.platform.GuiCompat;
+
 import com.createfly.vaporworks.PhoneGame;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -14,10 +16,10 @@ final class PhoneGamesView {
         try(var in=Minecraft.getInstance().getResourceManager().open(DINO_SPRITE)){
             var image=com.mojang.blaze3d.platform.NativeImage.read(in);
             for(int yy=0;yy<image.getHeight();yy++)for(int xx=0;xx<image.getWidth();xx++){int pixel=image.getPixel(xx,yy);image.setPixel(xx,yy,(pixel&0xff000000)|0xffffff);}
-            Minecraft.getInstance().getTextureManager().register(DINO_MASK,new PhoneSmoothTexture("Themed dinosaur",image));maskReady=true;
+            new PhoneSmoothTexture("Themed dinosaur",image).register(DINO_MASK);maskReady=true;
         }catch(java.io.IOException ignored){}
     }
-    private static void sprite(GuiGraphicsExtractor g,int x,int y,int u,int v,int w,int h){g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,maskReady?DINO_MASK:DINO_SPRITE,x,y,u,v,w,h,w,h,1233,100,maskReady?dinoInk:-1);}
+    private static void sprite(GuiGraphicsExtractor g,int x,int y,int u,int v,int w,int h){g.blit(GuiCompat.TEXTURED,maskReady?DINO_MASK:DINO_SPRITE,x,y,u,v,w,h,w,h,1233,100,maskReady?dinoInk:-1);}
     private static void dino(GuiGraphicsExtractor g,PhoneGame game,int left,int top,int record,PhoneTheme theme){
         var d=game.dino;int x=left+18,y=top+106,ink=theme.text();
         prepareDino();dinoInk=ink;

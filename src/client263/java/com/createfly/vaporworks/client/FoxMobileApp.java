@@ -49,7 +49,7 @@ final class FoxMobileApp {
                     tile.setPixel(x, y, (alpha << 24) | (pixel & 0xffffff));
                 }
             }
-            minecraft.getTextureManager().register(TILE, new PhoneSmoothTexture("Fox Mobile launcher icon", tile));
+            new PhoneSmoothTexture("Fox Mobile launcher icon", tile).register(TILE);
             tileLoaded = true;
             return TILE;
         } catch (IOException error) {

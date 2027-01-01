@@ -6,20 +6,24 @@ A client-side mod by FlashTurbo2021 for Minecraft Java Edition on Fabric. It add
 
 ## Installation
 
-1. Download the Minecraft 26.3 JAR from the [TurboMobile website](https://nefthelp.ru/#downloads). For 1.21.11, build the mod from source using the command below.
-2. Install Fabric Loader and Fabric API for the same Minecraft version. Place the mod JAR in the client's `mods` folder.
+1. Download a JAR from the [TurboMobile website](https://nefthelp.ru/#downloads). Release 2.2.81 supports Minecraft 26.4 and 26.4.1. Use 2.2.80 for Minecraft 26.3. Build from source for 1.21.11.
+2. Install Fabric Loader and Fabric API for your Minecraft version. Minecraft 26.4 and 26.4.1 require Fabric Loader 0.20.1 or later for this mod. Place the mod JAR in the client's `mods` folder.
 3. Install Simple Voice Chat for voice calls. Multiplayer voice calls require a server that supports Simple Voice Chat.
 
 | Minecraft | Java runtime | Build from source |
 | --- | --- | --- |
+| Fabric 26.4.1 | 25 | `gradle -PminecraftTarget=26.4.1 build` |
+| Fabric 26.4 | 25 | `gradle -PminecraftTarget=26.4 build` |
 | Fabric 26.3 | 25 | `gradle -PminecraftTarget=26.3 build` |
 | Fabric 1.21.11 | 21 | `gradle build` |
 
-Run Gradle with JDK 25. The JARs are written to `build/client-26.3/libs` and `build/client-1.21.11/libs`, respectively.
+Run Gradle with JDK 25. The JARs are written to `build/client-<Minecraft version>/libs`.
 
-The [TurboMobile author resource pack for 26.3](downloads/TurboMobile-Author-26.3.zip) contains the models, textures, and icons from the FlashTurbo2021 edition. Place the ZIP in `resourcepacks` and enable it in the resource pack menu. The author JAR includes this artwork. Install that JAR in `mods` in place of the standard JAR.
+The author resource pack contains the FlashTurbo2021 models, textures, and icons. Choose a ZIP for your game version on the [TurboMobile website](https://nefthelp.ru/#downloads) and enable it in the resource pack menu. The author JAR includes this artwork.
 
-In 26.3, right-click with a phone in either hand to raise it. Choose an app with the arrow keys and open it with another right-click or Enter. Shift+right-click opens the full interface directly. F6 also raises the phone. F7 switches views from inside an app, and F8 folds or unfolds compatible models. You can rebind these keys in Minecraft's controls settings.
+The bundled Fox Mobile add-on is available in the 26.3 release. For MAX voice calls, install the Simple Voice Chat 2.6.28 build for your Minecraft version. [26.4](https://modrinth.com/mod/simple-voice-chat/version/jIagR3Ed) · [26.4.1](https://modrinth.com/mod/simple-voice-chat/version/yAnufIxa).
+
+On 26.3, 26.4, and 26.4.1, right-click with a phone in either hand to raise it. Choose an app with the arrow keys and open it with another right-click or Enter. Shift+right-click opens the full interface directly. F6 also raises the phone. F7 switches views from inside an app, and F8 folds or unfolds compatible models. You can rebind these keys in Minecraft's controls settings.
 
 Rename an iron ingot to **Melon Phone** or **Арбузный телефон** in an anvil to get the square melon handset.
 Name an iron ingot **Nothing Phone (2)** to get the graphite handset with white Glyph lights. Its bumper leaves the back and the lights visible.
