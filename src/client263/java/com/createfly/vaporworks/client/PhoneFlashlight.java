@@ -35,7 +35,8 @@ import java.util.UUID;
 final class PhoneFlashlight {
     private static final Identifier WHITE =
             Identifier.fromNamespaceAndPath("vaporworks", "textures/misc/boombox_white.png");
-    private static final double REACH = 13, SPREAD = .69;
+    private static final double REACH = 14, SPREAD = .73;
+    private static final double NEAR_RADIUS = .55;
     private static final double GLYPH_REACH = 3.2;
     private static final double GLYPH_RENDER_DISTANCE = 24;
     private static final Identifier GLYPH_MODEL = Identifier.fromNamespaceAndPath("vaporworks", PhoneHandset.NOTHING);
@@ -84,12 +85,9 @@ final class PhoneFlashlight {
             }
             if (projection.spots.isEmpty()) continue;
             var visible = projection;
-            pose.pushPose();
-            pose.translate(-eye.x, -eye.y, -eye.z);
             out.submitCustomGeometry(pose, RenderTypes.entityTranslucentEmissive(WHITE), (part, vertices) -> {
-                for (var spot : visible.spots) draw(part, vertices, beam, spot);
+                for (var spot : visible.spots) draw(part, vertices, eye, beam, spot);
             });
-            pose.popPose();
         }
     }
 
@@ -150,7 +148,7 @@ final class PhoneFlashlight {
         if (hand == null) return;
         float delta = client.getDeltaTracker().getGameTimeDeltaPartialTick(false);
         Vec3 forward = player.getViewVector(delta);
-        Vec3 right = forward.cross(new Vec3(0, 1, 0)).normalize();
+        Vec3 right = Vec3.directionFromRotation(0, player.getViewYRot(delta) + 90);
         Vec3 up = right.cross(forward).normalize();
         var handset = PhoneWallMount.torchHandset(player, hand);
         var dimensions = PhoneModelDimensions.of(handset.model(), CallHandsetVisual.unfoldedFor(player, handset));
@@ -158,8 +156,9 @@ final class PhoneFlashlight {
         double unit = CallHandsetVisual.AVATAR_HANDSET_SCALE * dimensions.handFit() * CallHandsetVisual.MESH_UNIT;
         double side = hand.asArm(player.getMainArm()) == HumanoidArm.RIGHT ? 1 : -1;
         var eyes = player.getEyePosition(delta);
-        var origin = eyes.add(0, -.23, 0).add(right.scale(side * .31 + (led.x() - 8) * unit * (led.front() ? -1 : 1)))
-                .add(up.scale((led.y() - 8) * unit)).add(forward.scale(.52 + Math.abs(led.z() - 8) * unit));
+        var origin = eyes.add(right.scale(side * .30 + (led.x() - 8) * unit * (led.front() ? -1 : 1)))
+                .add(up.scale(-.19 + (led.y() - 8) * unit))
+                .add(forward.scale(.58 + Math.abs(led.z() - 8) * unit));
         var hit = client.level.clip(new ClipContext(eyes, origin, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
         if (hit.getType() != HitResult.Type.MISS) origin = hit.getLocation().add(hit.getDirection().getUnitVec3().scale(.018));
         if (player == client.player && PhoneWorldPhoto.selfieActive()) forward = forward.scale(-1);
@@ -182,7 +181,7 @@ final class PhoneFlashlight {
         var bounds = beam.glyph() ? new AABB(beam.origin, beam.origin).inflate(GLYPH_REACH + 1.05) : coneBounds(beam);
         var collision = beam.holder == null ? CollisionContext.empty() : CollisionContext.of(beam.holder);
         double ambient = level.getMaxLocalRawBrightness(BlockPos.containing(beam.origin)) / 15.0;
-        double opacity = beam.glyph() ? .64 * (1 - .93 * ambient) : .38 * (1 - .72 * ambient);
+        double opacity = beam.glyph() ? .64 * (1 - .93 * ambient) : .45 * (1 - .78 * ambient);
         var spots = new ArrayList<Spot>();
         // Test the entire lit area so steps and sloped surfaces still catch the light.
         for (var pos : BlockPos.betweenClosed(bounds)) {
@@ -222,7 +221,7 @@ final class PhoneFlashlight {
         var delta = point.subtract(beam.origin);
         if (beam.glyph()) return delta.lengthSqr() <= (GLYPH_REACH + padding) * (GLYPH_REACH + padding);
         double depth = delta.dot(beam.forward);
-        double radius = Math.max(.28, CANDIDATE_SPREAD * depth) + padding;
+        double radius = Math.hypot(NEAR_RADIUS, CANDIDATE_SPREAD * depth) + padding;
         return depth >= -padding && depth <= REACH + padding && delta.lengthSqr() - depth * depth <= radius * radius;
     }
 
@@ -273,9 +272,9 @@ final class PhoneFlashlight {
         };
     }
 
-    private static void draw(PoseStack.Pose pose, VertexConsumer out, Beam beam, Spot spot) {
+    private static void draw(PoseStack.Pose pose, VertexConsumer out, Vec3 eye, Beam beam, Spot spot) {
         double distance = spot.face.bounds.getCenter().distanceToSqr(beam.origin);
-        int detail = distance < 16 ? 4 : distance < 64 ? 3 : 2;
+        int detail = !beam.glyph() && distance < 9 ? 10 : distance < 36 ? 4 : 2;
         boolean reverse = switch (spot.face.side) {
             case EAST, UP, NORTH -> true;
             default -> false;
@@ -283,14 +282,14 @@ final class PhoneFlashlight {
         for (int y = 0; y < detail; y++) for (int x = 0; x < detail; x++) {
             double u = (double) x / detail, v = (double) y / detail;
             double u1 = (double) (x + 1) / detail, v1 = (double) (y + 1) / detail;
-            vertex(pose, out, beam, spot, u, v);
-            vertex(pose, out, beam, spot, reverse ? u : u1, reverse ? v1 : v);
-            vertex(pose, out, beam, spot, u1, v1);
-            vertex(pose, out, beam, spot, reverse ? u1 : u, reverse ? v : v1);
+            vertex(pose, out, eye, beam, spot, u, v);
+            vertex(pose, out, eye, beam, spot, reverse ? u : u1, reverse ? v1 : v);
+            vertex(pose, out, eye, beam, spot, u1, v1);
+            vertex(pose, out, eye, beam, spot, reverse ? u1 : u, reverse ? v : v1);
         }
     }
 
-    private static void vertex(PoseStack.Pose pose, VertexConsumer out, Beam beam, Spot spot, double u, double v) {
+    private static void vertex(PoseStack.Pose pose, VertexConsumer out, Vec3 eye, Beam beam, Spot spot, double u, double v) {
         Vec3 point = corner(spot.face, u, v);
         Vec3 delta = point.subtract(beam.origin);
         double distance = delta.length();
@@ -300,7 +299,8 @@ final class PhoneFlashlight {
         double power = beam.glyph() ? glyphPower(distance, diffuse) : flashlightPower(delta, beam.forward, diffuse);
         double visibility = spot.visibility == FULLY_VISIBLE ? 1 : blendVisibility(spot.visibility, u, v);
         int alpha = (int) (255 * spot.opacity * power * visibility);
-        out.addVertex(pose, (float) point.x, (float) point.y, (float) point.z)
+        // Keep the small gap above the surface even at distant server coordinates.
+        out.addVertex(pose, (float) (point.x - eye.x), (float) (point.y - eye.y), (float) (point.z - eye.z))
                 .setColor(alpha << 24 | (beam.glyph() ? 0x00eaf7ff : 0x00fff4dd)).setUv(.5f, .5f)
                 .setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xf000f0)
                 .setNormal(pose, side.getStepX(), side.getStepY(), side.getStepZ());
@@ -314,7 +314,7 @@ final class PhoneFlashlight {
     private static double flashlightPower(Vec3 delta, Vec3 forward, double diffuse) {
         double depth = delta.dot(forward);
         if (depth <= 0 || depth >= REACH) return 0;
-        double radius = Math.max(.28, SPREAD * depth);
+        double radius = Math.hypot(NEAR_RADIUS, SPREAD * depth);
         double radial = Math.clamp(1 - (delta.lengthSqr() - depth * depth) / (radius * radius), 0, 1);
         double edge = Math.clamp((REACH - depth) / 4, 0, 1);
         double range = (1 - .60 * depth / REACH) * edge * edge * (3 - 2 * edge);

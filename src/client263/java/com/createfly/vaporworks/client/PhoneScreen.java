@@ -162,6 +162,7 @@ public final class PhoneScreen extends Screen {
     private PhoneHandMode.HeldPhone heldPhone;
 
     boolean handDisplay() { return handDisplay; }
+    boolean typingInBrowser() { return webOpen() && webFocus; }
 
     void handDisplay(boolean value) {
         if (doomMouse) doomCapture(false);
@@ -853,7 +854,7 @@ public final class PhoneScreen extends Screen {
     private final PhoneArcadeInput arcadeInput = new PhoneArcadeInput();
     private PhoneButton arcadeKeyboard;
     private int gameCellX, gameCellY;
-    private boolean orbOrbit;
+    private boolean orbOrbit, gameFlagTool;
     private PhoneArcadeRace race;
     private String raceMatchId = "";
     private int raceScore = -1;
@@ -862,6 +863,7 @@ public final class PhoneScreen extends Screen {
         if (i < 0 || i >= PhoneGame.IDS.length) return;
         arcadeInput.cancel();
         orbOrbit = false;
+        gameFlagTool = false;
         gameCellX = gameCellY = 0;
         race=null;
         game=new PhoneGame(PhoneGame.Kind.values()[i]);
@@ -899,19 +901,37 @@ public final class PhoneScreen extends Screen {
         int dy = (key == 264 ? 1 : 0) - (key == 265 ? 1 : 0);
         if (game.kind == PhoneGame.Kind.MINES || game.kind == PhoneGame.Kind.BLOCK) {
             boolean block = game.kind == PhoneGame.Kind.BLOCK;
-            if (block && event.hasShiftDown() && dx != 0) selectGamePiece(dx);
-            else {
-                gameCellX = Math.clamp(gameCellX + dx, 0, game.width - 1);
-                gameCellY = Math.clamp(gameCellY + dy, 0, game.height - 1);
-            }
+            gameCellX = Math.clamp(gameCellX + dx, 0, game.width - 1);
+            gameCellY = Math.clamp(gameCellY + dy, 0, game.height - 1);
             if (event.isConfirmation()) {
-                game.click(gameCellX, gameCellY, !block && event.hasShiftDown());
+                game.click(gameCellX, gameCellY, !block && gameFlagTool);
                 if (block && game.tray[game.selected] == null) selectGamePiece(1);
             }
         } else if (orbOrbit && game.orbBurst != null) {
             if (dx != 0 || dy != 0) game.orbBurst.orbit(dx * .085, dy * .055);
-        } else if (game.kind == PhoneGame.Kind.DINO && event.isConfirmation()) game.key(32);
-        else game.key(key);
+        } else if (event.isConfirmation() && (game.kind == PhoneGame.Kind.DINO || game.kind == PhoneGame.Kind.TETRIS)) {
+            game.key(32);
+        } else game.key(key);
+    }
+
+    private String arcadeControls() {
+        if (handDisplay) return switch (game.kind) {
+            case TETRIS -> "← → · сдвиг. ↑ · поворот. ↓ · вниз. Enter · сброс.";
+            case SNAKE -> "Стрелки · направление.";
+            case MERGE -> "Стрелки · сдвиг плиток.";
+            case DINO -> "↑ или Enter · прыжок. ↓ · присесть.";
+            case BIRD -> "↑ или Enter · взмах.";
+            case COURIER -> "Enter · старт. ← → · полоса. ↑ · прыжок. ↓ · подкат.";
+            case MINES, SUDOKU, ORB_BURST, BLOCK -> "Стрелки · выбор. Enter · действие.";
+        };
+        return switch (game.kind) {
+            case TETRIS -> "← → / A D: движение · ↑ / W: поворот · ↓ / S: вниз · пробел: сброс · P: пауза";
+            case SNAKE -> "Стрелки или WASD: направление · P: пауза";
+            case DINO -> "Пробел / ↑ / W / ЛКМ: прыжок · отпусти раньше: короткий прыжок · ↓ / S: присесть · P: пауза";
+            case BIRD -> "Пробел, ↑ или ЛКМ: взмах · P: пауза";
+            case COURIER -> "Коснись трассы для старта. Свайп вбок — полоса, вверх — прыжок, вниз — подкат.";
+            case MERGE, MINES, SUDOKU, ORB_BURST, BLOCK -> "Касание · выбор.";
+        };
     }
 
     private void selectGamePiece(int direction) {
@@ -939,8 +959,9 @@ public final class PhoneScreen extends Screen {
                 }
             }
             PhoneButton.focusRing(graphics, gameLeft + 17 + game.selected * 68, top + 336, 50, 42, 0xffd5e5ff);
-            center(graphics, "Shift + ← → фигура · Enter поставить", top + 384, theme.muted());
-        } else center(graphics, "Enter · открыть   Shift + Enter · флаг", top + 367, theme.muted());
+            center(graphics, "Enter · поставить фигуру", top + 379, theme.muted());
+        } else center(graphics, gameFlagTool ? "Enter · поставить или снять флаг" : "Enter · открыть клетку",
+                top + 367, theme.muted());
         PhoneButton.focusRing(graphics, x + 1, y + 1, cell - 2, cell - 2, 0xffd5e5ff);
     }
     private String subscriptionTerm(){int m=Math.max(1,data.elytraMinutes());return m%60==0?m/60+" ч":m+" мин";}
@@ -989,6 +1010,20 @@ public final class PhoneScreen extends Screen {
     int handLastGroup() { return launcherLastGroup(); }
     String handPin() { return theme.pinHash; }
 
+    void resetHandPageAnimation() {
+        previousHome = -1;
+        pageFrom = 0;
+    }
+
+    void animateHandPage(int previousView, int direction) {
+        float shift = pageShift();
+        previousHome = previousView;
+        pageFrom = Math.clamp(direction * pw + shift, -pw, pw);
+        pageAt = System.currentTimeMillis();
+    }
+
+    boolean handPageAnimating() { return Math.abs(pageShift()) > .1f; }
+
     void extractHandLauncher(GuiGraphicsExtractor g, int width, int height) {
         pw = width;
         ph = height;
@@ -1004,16 +1039,25 @@ public final class PhoneScreen extends Screen {
         var grid = new PhoneLauncherGrid(theme.device, 0, 0, width, height, PhoneHandMode.columns());
         int view = grid.view(PhoneHandMode.group());
         PhoneStyle.homeChrome(g, font, theme, grid);
-        renderWidgetPage(g, grid, view, 0);
+        float shift = pageShift();
+        g.enableScissor(0, 34, width, grid.dotsY() - 4);
+        if (Math.abs(shift) > .1f && previousHome >= 0) {
+            float previousShift = shift - Math.copySign(width, shift);
+            renderWidgetPage(g, grid, previousHome, previousShift);
+            renderHomePage(g, grid, previousHome, previousShift, -1);
+        }
+        renderWidgetPage(g, grid, view, shift);
+        renderHomePage(g, grid, view, shift, -1);
+        g.disableScissor();
+        drawHomeDock(g, grid, -1);
         var apps = PhoneHandMode.apps();
-        int focus = PhoneHandMode.focus();
-        for (int i = 0; i < apps.size(); i++) {
-            var entry = apps.get(i);
-            int slot = entry.slot(), size = grid.tileSize(slot);
-            drawLauncherIcon(g, grid, entry.id(), slot);
-            if (i == focus) {
-                PhoneButton.focusRing(g, grid.tileX(slot) - 2, grid.cellY(slot) - 2, size + 4, size + 4, 0xffd5e5ff);
-            }
+        if (!apps.isEmpty()) {
+            int slot = apps.get(PhoneHandMode.focus()).slot(), size = grid.tileSize(slot);
+            boolean dock = PhoneLauncherGrid.dock(slot);
+            if (!dock) g.enableScissor(0, 34, width, grid.dotsY() - 4);
+            PhoneButton.focusRing(g, grid.tileX(slot) - 2 + (dock ? 0 : Math.round(shift)),
+                    grid.cellY(slot) - 2, size + 4, size + 4, 0xffd5e5ff);
+            if (!dock) g.disableScissor();
         }
         drawHomeDots(g, grid, view);
     }
@@ -2967,7 +3011,8 @@ public final class PhoneScreen extends Screen {
                 int middle=left+pw/2, bottom=top+ph;
                 int shutterWidth=Math.min(pw-24,214);
                 cameraShutter=button(cameraShutterLabel(),middle-shutterWidth/2,bottom-66,shutterWidth,40,worldPhoto::take);
-                cameraShutter.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Съёмка · пробел")));
+                cameraShutter.setTooltip(net.minecraft.client.gui.components.Tooltip.create(
+                        Component.literal(handDisplay ? "Съёмка · Enter" : "Съёмка · пробел")));
                 for (boolean video : new boolean[]{false,true}) {
                     int fill=video==worldPhoto.videoMode()?theme.accent():theme.surface();
                     button(video?"Видео":"Фото",middle+(video?3:-63),bottom-94,60,22,()->{
@@ -3066,19 +3111,18 @@ public final class PhoneScreen extends Screen {
                 if(game.kind==PhoneGame.Kind.SUDOKU)for(int n=1;n<=9;n++){final int digit=n;button(""+n,left+18+(n-1)*22,top+342,20,27,()->game.key(48+digit)).secondary(theme.card(),theme.text());}
                 if(handDisplay||game.kind==PhoneGame.Kind.TETRIS||game.kind==PhoneGame.Kind.SNAKE||game.kind==PhoneGame.Kind.DINO
                         ||game.kind==PhoneGame.Kind.BIRD||game.kind==PhoneGame.Kind.COURIER){
-                button("Управление",x,top+ph-45,96,23,()->controlsHint(switch(game.kind){
-                    case TETRIS -> "← → / A D: движение · ↑ / W: поворот · ↓ / S: вниз · пробел: сброс · P: пауза";
-                    case SNAKE -> "Стрелки или WASD: направление · P: пауза";
-                    case MERGE -> "Стрелки / WASD или свайп: сдвиг плиток · P: пауза";
-                    case MINES -> "Стрелки · клетка. Enter · открыть. Shift + Enter · флаг. P · пауза";
-                    case SUDOKU -> "ЛКМ: клетка · цифры 1–9: ввод · 0/Backspace/ПКМ: стереть · стрелки: выбор · P: пауза";
-                    case DINO -> "Пробел / ↑ / W / ЛКМ: прыжок · отпусти раньше: короткий прыжок · ↓ / S: присесть · P: пауза";
-                    case BIRD -> "Пробел, ↑ или ЛКМ: взмах · P: пауза";
-                    case COURIER -> handDisplay ? "Enter · старт. ← → · полоса. ↑ · прыжок. ↓ · подкат."
-                            : "Коснись трассы для старта. Свайп вбок — полоса, вверх — прыжок, вниз — подкат.";
-                    case ORB_BURST -> "Проведи по полю, чтобы прицелиться. Отпусти, чтобы запустить шар.";
-                    case BLOCK -> "Shift + ← → · фигура. Стрелки · сдвиг. Enter · поставить. P · пауза";
-                }));
+                if (handDisplay && game.kind == PhoneGame.Kind.MINES) {
+                    button(gameFlagTool ? "Флаг" : "Открыть", x, top+ph-45, 96, 23, () -> {
+                        gameFlagTool = !gameFlagTool;
+                        rebuildWidgets();
+                    });
+                } else if (handDisplay && game.kind == PhoneGame.Kind.BLOCK) {
+                    button("Следующая фигура", x, top+ph-45, 96, 23, () -> selectGamePiece(1));
+                } else if (handDisplay && game.kind == PhoneGame.Kind.SUDOKU) {
+                    button("Стереть", x, top+ph-45, 96, 23, () -> game.key(48));
+                } else {
+                    button("Управление", x, top+ph-45, 96, 23, () -> controlsHint(arcadeControls()));
+                }
                 button("Пауза",x+102,top+ph-45,102,23,()->{game.paused=true;rebuildWidgets();});
                 }
             }
@@ -4007,11 +4051,12 @@ public final class PhoneScreen extends Screen {
         if(flipCover()||hingeMoving()){if(key==256)onClose();return true;}
         if(theme.bricked){if(key==256)onClose();return true;}
         if(event.key()==InputConstants.KEY_S&&event.hasControlDown()&&event.hasShiftDown()){capturePhoneScreen();return true;}
-        if(app.equals("doom")&&doom!=null&&event.key()==InputConstants.KEY_F8){doomCapture(!doomMouse);doomOverlay=!doomMouse;doomSettings=false;doomControls=false;rebuildWidgets();return true;}
+        if(!handDisplay&&app.equals("doom")&&doom!=null&&event.key()==InputConstants.KEY_F8){doomCapture(!doomMouse);doomOverlay=!doomMouse;doomSettings=false;doomControls=false;rebuildWidgets();return true;}
         if(app.equals("doom")&&doomFullscreen&&(event.key()==InputConstants.KEY_F10||(event.key()==InputConstants.KEY_ESCAPE&&!doomOverlay))){doomCapture(false);doomOverlay=!doomOverlay;doomSettings=false;rebuildWidgets();return true;}
-        if(app.equals("doom")&&event.key()==InputConstants.KEY_F9){doomFullscreen();return true;}
-        if(app.equals("doom")&&doom!=null&&(event.key()==InputConstants.KEY_GRAVE||event.keycode()==53)&&(event.modifiers()&InputConstants.MOD_ALT)!=0){doomCapture(!doomMouse);return true;}
+        if(!handDisplay&&app.equals("doom")&&event.key()==InputConstants.KEY_F9){doomFullscreen();return true;}
+        if(!handDisplay&&app.equals("doom")&&doom!=null&&(event.key()==InputConstants.KEY_GRAVE||event.keycode()==53)&&(event.modifiers()&InputConstants.MOD_ALT)!=0){doomCapture(!doomMouse);return true;}
         if(app.equals("doom")&&doom!=null&&!lockVisible()&&comms.phase().equals("idle")&&(!handDisplay||!doomOverlay)){
+            if (handDisplay && !(key >= 262 && key <= 265 || event.isConfirmation())) return false;
             doom.key(PhoneDoom.scan(event.key()),true);
             return true;
         }
@@ -4028,11 +4073,7 @@ public final class PhoneScreen extends Screen {
             }
             return true;
         }
-        if(app.equals("camera")&&worldPhoto()!=null&&event.key()==InputConstants.KEY_SPACE){worldPhoto.take();return true;}
-        if(handDisplay&&worldPhoto()!=null&&event.hasShiftDown()&&key>=262&&key<=265){
-            worldPhoto.aim(key==262?5:key==263?-5:0,key==264?5:key==265?-5:0);
-            return true;
-        }
+        if(!handDisplay&&app.equals("camera")&&worldPhoto()!=null&&event.key()==InputConstants.KEY_SPACE){worldPhoto.take();return true;}
         if(key==256&&(app.equals("markup")||app.equals("callmode")||app.equals("camera")||app.equals("photo")||app.equals("video")||app.equals("photoshare")||app.equals("attach")||app.equals("round")||app.equals("facepreview")||gameOpen()&&PhoneArcadeInput.supports(game)||app.equals(BoardGameRelay.PET_ROOM))){back();return true;}
         if(key==256){if(handDisplay&&!app.equals("home")&&!lockVisible())back();else onClose();return true;}
         if(theme.bricked)return true;
@@ -4063,8 +4104,14 @@ public final class PhoneScreen extends Screen {
         }
         if (markupKey(event, key) || handTab(event)) return true;
         if(gameOpen()&&comms.phase().equals("idle")){
+            if (handDisplay) {
+                if (game.over || game.paused || getFocused() != arcadeKeyboard) return menuKey(event);
+                if (!(key >= 262 && key <= 265 || event.isConfirmation())) return false;
+                handGameKey(event, key);
+                return true;
+            }
             if (PhoneArcadeInput.supports(game) && event.key() == InputConstants.KEY_TAB) return handTab(event) || menuKey(event);
-            if (getFocused() != null && getFocused() != arcadeKeyboard && (handDisplay || PhoneArcadeInput.supports(game) && event.isConfirmation())
+            if (getFocused() != null && PhoneArcadeInput.supports(game) && event.isConfirmation()
                     && key != 80 && menuKey(event)) return true;
             if(game.over||game.paused){
                 if((key==257||key==335)&&getFocused()==null){
@@ -4075,8 +4122,7 @@ public final class PhoneScreen extends Screen {
                 if(key!=80)return menuKey(event);
             }
             if (key == 80) arcadeInput.cancel();
-            if (handDisplay && key != 80) handGameKey(event, key);
-            else game.key(key);
+            game.key(key);
             return true;
         }
         if(handDisplay&&dialButton!=null&&dialButton.active){
@@ -4119,9 +4165,9 @@ public final class PhoneScreen extends Screen {
         if (hardware != null) hardware.physical(key, false);
         if (theme.bricked) return true;
         if (gameOpen() && game.kind == PhoneGame.Kind.DINO) {
-            if (key == InputConstants.KEY_SPACE || key == InputConstants.KEY_UP || key == InputConstants.KEY_W
-                    || handDisplay && event.isConfirmation()) game.dino.releaseJump();
-            if (key == InputConstants.KEY_DOWN || key == InputConstants.KEY_S) game.dino.duck(false);
+            if (key == InputConstants.KEY_UP || (handDisplay ? event.isConfirmation()
+                    : key == InputConstants.KEY_SPACE || key == InputConstants.KEY_W)) game.dino.releaseJump();
+            if (key == InputConstants.KEY_DOWN || !handDisplay && key == InputConstants.KEY_S) game.dino.duck(false);
         }
         if (webOpen() && webFocus) {
             browser.key(webKey(key), webMods(event.modifiers()), false);
@@ -4930,7 +4976,8 @@ public final class PhoneScreen extends Screen {
             drawHomeDock(g, grid, -1);
         }else {if(webOpen()||app.equals("doom")){g.disableScissor();g.enableScissor(left+4,top+4,left+pw-4,top+ph-4);}super.extractRenderState(g,(int)(localX(mx,my)),(int)(localY(mx,my)),partial);}
         if(handDisplay && !homeMenu && getFocused() instanceof AbstractWidget widget
-                && widget.active && widget.visible && widget!=contactNavigation && !(widget instanceof PhoneScrollList) && !(widget instanceof PhoneGallery)) {
+                && widget.active && widget.visible && widget != arcadeKeyboard && widget!=contactNavigation
+                && !(widget instanceof PhoneScrollList) && !(widget instanceof PhoneGallery)) {
             PhoneButton.focusRing(g,widget.getX(),widget.getY(),widget.getWidth(),widget.getHeight(),0xffd5e5ff);
         }
         if (app.equals("home") && !draggedHome.isEmpty()) {

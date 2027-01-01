@@ -4,6 +4,7 @@ import com.createfly.vaporworks.client.PhoneCallView;
 import com.createfly.vaporworks.client.PhoneGripPreview;
 import com.createfly.vaporworks.client.PhoneHandMode;
 import com.createfly.vaporworks.client.PhoneTricks;
+import com.createfly.vaporworks.client.PhoneWallMount;
 import com.createfly.vaporworks.clientonly.CallHandsetVisual;
 import com.createfly.vaporworks.clientonly.ClientMod;
 import com.createfly.vaporworks.clientonly.ClientSmoke;
@@ -74,7 +75,8 @@ public abstract class HandMixin {
             else {
                 CallHandsetVisual.submitGripFingers(pose, collector, light, skin, arm, handset, unfolded, grip);
                 if (motion != null) motion.moveItem(pose, arm, scale, false);
-                CallHandsetVisual.submitLowered(pose, collector, light, handset, unfolded, accessories);
+                CallHandsetVisual.submitLowered(pose, collector, light, handset, unfolded, accessories,
+                        PhoneWallMount.torchHand(mc.player) == hand);
             }
             pose.popPose();
             ci.cancel();

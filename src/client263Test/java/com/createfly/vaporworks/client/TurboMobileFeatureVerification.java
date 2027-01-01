@@ -93,6 +93,7 @@ final class TurboMobileFeatureVerification {
     private BlockPos lampWall;
     private float runSwing, airborneLift;
     private ItemStack heldFixture;
+    private Vec3 movementOrigin;
     private float foldLift, swingBefore;
     private int orbShots, orbTargets;
     private int shownHandset;
@@ -115,13 +116,16 @@ final class TurboMobileFeatureVerification {
         MARKUP_START, MARKUP, SHARED_PHOTO, CAMERA, CAMERA_PHOTO, CAMERA_VIDEO, CAMERA_FILE, GALLERY_VIDEO,
         ACCESSORY_GHOST, ACCESSORY_OVERLAP, ACCESSORIES,
         ACCESSORIES_OPEN, TRACK_READY, WALK, SPRINT, STILL, JUMP, LAND, HANDSET, LOWERED_WALK,
-        ITEM_LAUNCHER, ITEM_FOLD, ITEM_EDITOR, ITEM_SWING, ITEM_APP, ITEM_SWITCH, ITEM_OFFHAND, ITEM_RELEASE, WALL,
+        ITEM_LAUNCHER, ITEM_FOLD, ITEM_EDITOR, ITEM_SWING, ITEM_PAGE, ITEM_APP, ITEM_SWITCH, ITEM_WALK_GAME, ITEM_WALK_CAMERA,
+        ITEM_OFFHAND, ITEM_RELEASE, WALL,
         PREVIEW, MOUNTED, WALL_SHUTTER, WALL_CAPTURE, WALL_ARM, WALL_VIDEO, WALL_STOP, WALL_FILE, WALL_REMOVED,
         TOSS, RAISED_TOSS_READY, RAISED_TOSS, TOSS_MISS, SPIN, TRICK_DROP, SPIN_HELD, SPIN_RELEASE,
         FLIP_OPEN, FLIP_CLOSED, FLIP_REOPEN, PROP_INSPECT, PROP_RELEASE, PROP_TOSS, PROP_MISS, PROP_DROP,
         F5_MI, F5_PRO, PRO_EDITOR, MODEL_CATALOG, GRIP_FRONT, GRIP_REAR, LOWERED_FOLD_OPEN, LOWERED_FOLD_CLOSED, OFFHAND_FOLD,
         HANDSET_GALLERY, NOTHING_GLASS_TURN, MELON_EDGE, MELON_HELD, MELON_RECENT, MELON_MENU, MELON_MARKET, MELON_F5, F5_RETURN,
-        FLASHLIGHT_OFF, FLASHLIGHT_ON, FLASHLIGHT_FLOOR_OFF, FLASHLIGHT_FLOOR_ON, FLASHLIGHT_COMPARE, FLASHLIGHT_F5,
+        FLASHLIGHT_OFF, FLASHLIGHT_ON, FLASHLIGHT_FLOOR_OFF, FLASHLIGHT_FLOOR_ON,
+        FLASHLIGHT_CLOSE_OFF, FLASHLIGHT_CLOSE_ON, FLASHLIGHT_CAMERA_OFF, FLASHLIGHT_CAMERA_ON,
+        FLASHLIGHT_SELFIE_OFF, FLASHLIGHT_SELFIE_ON, FLASHLIGHT_COMPARE, FLASHLIGHT_F5,
         NOTHING_DAY, NOTHING_NIGHT, NOTHING_NIGHT_CHECK, GLYPH_DARK, GLYPH_DROP, GLYPH_PICKUP, GLYPH_COMPARE,
         ANVIL_PREVIEWS, ANVIL_CREATIVE, ANVIL_RECEIVED
     }
@@ -136,7 +140,8 @@ final class TurboMobileFeatureVerification {
                 + "six Melon launcher columns, persistent recent shortcuts with distinct random suggestions, "
                 + "recent-tile launch and return animations, held Melon recent-tile key navigation, "
                 + "standalone 3D editor on the home screen and in the held launcher with cursor restoration, "
-                + "captured cursor in Clock, Mines, Blocks, 3D editor and its previews, "
+                + "filmed held page animation in both directions, captured cursor in Clock, Mines, Blocks, 3D editor and its previews, "
+                + "walking and mouse look in the held camera and games, original movement keys without app shortcuts, "
                 + "manual Battleship setup and first shot, textured chess board and legal move, Klondike victory and undo, "
                 + "solo and friend courier controls, courier tap, lane swipes, jump, slide and a roof landing, "
                 + "offline orb arena, orbit, aim and release, chain bursts, solo Floppy Bird and solo Tamagotchi, "
@@ -157,7 +162,7 @@ final class TurboMobileFeatureVerification {
                 + "separate trick skill progress, "
                 + "clock island, Tab preferences, PNG markup and sharing screen, camera controls, "
                 + "both handheld poses, wall viewfinder, broad shutter targets, handheld and wall PNG/AVI, recorded video in the gallery, "
-                + "wall shutter key and timed video, wall flashlight control, block removal and soft flashlight falloff on a wall and floor, "
+                + "wall shutter key and timed video, wall flashlight control, block removal, smooth flashlight falloff on the wall and floor, light in the rear and selfie camera frames, a glowing LED in F5, "
                 + "nearby block illumination from a vanilla dropped Nothing until pickup, a chest containing all 16 phones, "
                 + "textured anvil previews for all three vessels, and creative anvil handset delivery to the real inventory";
     }
@@ -274,7 +279,8 @@ final class TurboMobileFeatureVerification {
                 var theme = (PhoneTheme) field("theme").get(phone);
                 require(theme.installed.contains("solitaire") && marketRows().contains("solitaire")
                                 && !marketRows().contains("music"), "install completed in the chosen category");
-                PhoneHomeLayout.move(theme.appSlots, "clock", 24);
+                PhoneHomeLayout.move(theme.appSlots, "camera", 11);
+                PhoneHomeLayout.move(theme.appSlots, "clock", 28);
                 PhoneHomeLayout.move(theme.appSlots, "ideas", 30);
                 theme.recentApps.clear();
                 theme.save();
@@ -291,7 +297,7 @@ final class TurboMobileFeatureVerification {
                         "the first and second pages are both interactive after unfolding, without paging");
                 var theme = (PhoneTheme) field("theme").get(phone);
                 require(grid.cellX(theme.appSlots.get("clock")) > grid.left() + grid.width() / 2
-                                && theme.appSlots.get("clock") == 24 && theme.appSlots.get("ideas") == 30,
+                                && theme.appSlots.get("clock") == 28 && theme.appSlots.get("ideas") == 30,
                         "the second page appears to the right and its original app slots are preserved");
                 var suggestions = recentDock(phone);
                 require(theme.recentApps.isEmpty() && suggestions.size() == 4 && Set.copyOf(suggestions).size() == 4
@@ -774,13 +780,8 @@ final class TurboMobileFeatureVerification {
                 require(PhoneHandMode.columns() == 8 && ids.contains("camera") && ids.contains("clock")
                                 && PhoneHandMode.apps().stream().filter(entry -> PhoneLauncherGrid.recent(entry.slot())).count() == 4,
                         "the raised Duo projects the same two launcher pages");
-                for (int attempts = 0; attempts < 32
-                        && !PhoneHandMode.apps().get(PhoneHandMode.focus()).id().equals(PhoneAccessoryEditor.APP); attempts++) {
-                    PhoneHandMode.key(InputConstants.PRESS, new KeyEvent(InputConstants.KEY_RIGHT, 0, 0));
-                }
-                require(PhoneHandMode.apps().get(PhoneHandMode.focus()).id().equals(PhoneAccessoryEditor.APP),
-                        "the held launcher's arrow keys reach the editor shortcut");
-                PhoneHandMode.key(InputConstants.PRESS, new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+                focusHandApp(PhoneAccessoryEditor.APP);
+                pressHandKey(client, InputConstants.KEY_RETURN);
                 next(Step.ITEM_EDITOR);
             }
             case ITEM_EDITOR -> {
@@ -825,11 +826,27 @@ final class TurboMobileFeatureVerification {
                 }
                 if (ticks < 28) return false;
                 require(Math.abs(motion.swing() - swingBefore) > .12f, "a main-arm swing visibly moves the cords");
-                for (int attempts = 0; attempts < 20 && !PhoneHandMode.apps().get(PhoneHandMode.focus()).id().equals("clock");
-                        attempts++) {
-                    PhoneHandMode.key(InputConstants.PRESS, new KeyEvent(InputConstants.KEY_RIGHT, 0, 0));
+                focusHandApp("camera");
+                int firstPage = PhoneLauncherGrid.view(PhoneHandMode.group(), PhoneHandMode.columns());
+                startFilm(client, "held-page-motion", 30);
+                pressHandKey(client, InputConstants.KEY_RIGHT);
+                require(PhoneLauncherGrid.view(PhoneHandMode.group(), PhoneHandMode.columns()) == firstPage + 1
+                                && focusedHandApp().id().equals("clock") && PhoneHandMode.launcher().handPageAnimating(),
+                        "Right advances to Clock with animation (focused " + focusedHandApp()
+                                + ", group " + PhoneHandMode.group() + ", animation " + PhoneHandMode.launcher().handPageAnimating() + ")");
+                next(Step.ITEM_PAGE);
+            }
+            case ITEM_PAGE -> {
+                if (ticks == 10) {
+                    require(!PhoneHandMode.launcher().handPageAnimating(), "the forward slide settles on the next page");
+                    pressHandKey(client, InputConstants.KEY_LEFT);
+                    require(focusedHandApp().id().equals("camera") && PhoneHandMode.launcher().handPageAnimating(),
+                            "Left slides back to Camera on the previous page");
                 }
-                require(PhoneHandMode.apps().get(PhoneHandMode.focus()).id().equals("clock"), "launcher focus reached Clock");
+                if (ticks < 20) return false;
+                require(!PhoneHandMode.launcher().handPageAnimating(), "the reverse slide settles on the previous page");
+                film = null;
+                pressHandKey(client, InputConstants.KEY_RIGHT);
                 KeyMapping.click(client.options.keyUse.getDefaultKey());
                 next(Step.ITEM_APP);
             }
@@ -887,17 +904,22 @@ final class TurboMobileFeatureVerification {
                 pressHandKey(client, InputConstants.KEY_DOWN);
                 require(field("gameCellX").getInt(open) == 1 && field("gameCellY").getInt(open) == 1,
                         "the arrow keys move the held Mines board selection");
-                pressHandKey(client, InputConstants.KEY_RETURN, InputConstants.MOD_SHIFT);
-                require(mines.flags[1][1] && !mines.opened[1][1], "held Mines flags an arrow-selected cell with Shift and Enter");
-                pressHandKey(client, InputConstants.KEY_RETURN, InputConstants.MOD_SHIFT);
+                activateHandControl(client, open, "Открыть");
+                open.setFocused((PhoneButton) field("arcadeKeyboard").get(open));
+                pressHandKey(client, InputConstants.KEY_RETURN);
+                require(mines.flags[1][1] && !mines.opened[1][1], "held Mines flags an arrow-selected cell in flag mode");
+                pressHandKey(client, InputConstants.KEY_RETURN);
+                activateHandControl(client, open, "Флаг");
+                open.setFocused((PhoneButton) field("arcadeKeyboard").get(open));
                 pressHandKey(client, InputConstants.KEY_RETURN);
                 require(!mines.flags[1][1] && mines.opened[1][1], "held Mines reveals the cell with Enter");
                 requireCapturedMouse(client, "Mines on the held display");
 
                 method("launchGame", int.class).invoke(open, PhoneGame.Kind.BLOCK.ordinal());
                 var blocks = (PhoneGame) field("game").get(open);
-                pressHandKey(client, InputConstants.KEY_RIGHT, InputConstants.MOD_SHIFT);
-                require(blocks.selected == 1, "held Blocks switches the tray piece with Shift and Right");
+                activateHandControl(client, open, "Следующая фигура");
+                require(blocks.selected == 1, "held Blocks switches the tray piece with the on-screen control");
+                open.setFocused((PhoneButton) field("arcadeKeyboard").get(open));
                 pressHandKey(client, InputConstants.KEY_RIGHT);
                 pressHandKey(client, InputConstants.KEY_DOWN);
                 pressHandKey(client, InputConstants.KEY_RETURN);
@@ -909,6 +931,57 @@ final class TurboMobileFeatureVerification {
                                 + client.gui.screen() + ", handset=" + PhoneHandMode.raised() + ")");
                 require(!client.isWindowActive() || client.mouseHandler.isMouseGrabbed(),
                         "one Escape restores world mouse look when the game window has focus");
+                focusHandApp("game_bird");
+                movementOrigin = client.player.position();
+                handKey(client, InputConstants.KEY_W, InputConstants.PRESS);
+                pressHandKey(client, InputConstants.KEY_RETURN);
+                require(client.options.keyUp.isDown(), "opening an app preserves an already-held movement key");
+                next(Step.ITEM_WALK_GAME);
+            }
+            case ITEM_WALK_GAME -> {
+                var open = (PhoneScreen) client.gui.screen();
+                var bird = (PhoneGame) field("game").get(open);
+                if (ticks == 1) handKey(client, InputConstants.KEY_SPACE, InputConstants.PRESS);
+                if (ticks < 8) return false;
+                require(client.player.position().distanceToSqr(movementOrigin) > .20 && !bird.birdStarted,
+                        "movement and jump continue in Minecraft without starting Floppy Bird");
+                handKey(client, InputConstants.KEY_W, InputConstants.RELEASE);
+                handKey(client, InputConstants.KEY_SPACE, InputConstants.RELEASE);
+                require(!client.options.keyUp.isDown() && !client.options.keyJump.isDown(), "held game forwards movement releases");
+                requireCapturedMouse(client, "Floppy Bird on the held display");
+                pressHandKey(client, InputConstants.KEY_RETURN);
+                require(bird.birdStarted, "Enter controls the held bird");
+                capture = "turbomobile-item-bird.png";
+                next(Step.ITEM_WALK_CAMERA);
+            }
+            case ITEM_WALK_CAMERA -> {
+                if (ticks == 1) {
+                    pressHandKey(client, InputConstants.KEY_ESCAPE);
+                    focusHandApp("camera");
+                    pressHandKey(client, InputConstants.KEY_RETURN);
+                }
+                if (ticks == 3) {
+                    require(PhoneWorldPhoto.active(), "Enter opens the held world camera");
+                    requireCapturedMouse(client, "Camera on the held display");
+                    movementOrigin = client.player.position();
+                    client.options.keyUp.setKey(InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_RIGHT));
+                    KeyMapping.resetMapping();
+                    handKey(client, InputConstants.KEY_RIGHT, InputConstants.PRESS);
+                    float yaw = client.player.getYRot();
+                    var mouse = client.mouseHandler;
+                    var window = client.getWindow().handle();
+                    mouse.onMove(window, mouse.xpos(), mouse.ypos(), 22, -9);
+                    mouse.onMove(window, mouse.xpos(), mouse.ypos(), 22, -9);
+                    mouse.handleAccumulatedMovement();
+                    require(client.player.getYRot() != yaw, "mouse turns the Minecraft camera inside the held app");
+                }
+                if (ticks < 10) return false;
+                require(client.player.position().distanceToSqr(movementOrigin) > .20 && PhoneWorldPhoto.active(),
+                        "a remapped movement key walks in Minecraft while the held camera stays open");
+                handKey(client, InputConstants.KEY_RIGHT, InputConstants.RELEASE);
+                client.options.keyUp.setKey(client.options.keyUp.getDefaultKey());
+                KeyMapping.resetMapping();
+                pressHandKey(client, InputConstants.KEY_ESCAPE);
                 client.player.getInventory().setItem(Inventory.SLOT_OFFHAND, heldFixture.copy());
                 client.player.getInventory().setSelectedSlot(1);
                 next(Step.ITEM_OFFHAND);
@@ -1411,6 +1484,7 @@ final class TurboMobileFeatureVerification {
                         "four distinct recent shortcuts appear on the held Melon");
                 var target = recents.stream().filter(entry -> Set.of("clock", "settings", "ideas", "market").contains(entry.id()))
                         .findFirst().orElseThrow();
+                selectHandTile(PhoneHandMode.apps().stream().filter(entry -> entry.slot() == 16).findFirst().orElseThrow());
                 for (int attempts = 0; attempts < 24 && !PhoneHandMode.apps().get(PhoneHandMode.focus()).equals(target); attempts++) {
                     PhoneHandMode.key(InputConstants.PRESS, new KeyEvent(InputConstants.KEY_RIGHT, 0, 0));
                 }
@@ -1519,7 +1593,39 @@ final class TurboMobileFeatureVerification {
                 look(client, Vec3.atBottomCenterOf(track.offset(0, 1, 7)));
                 if (ticks < 12) return false;
                 capture = "turbomobile-flashlight-floor-on.png";
-                next(Step.FLASHLIGHT_COMPARE);
+                next(Step.FLASHLIGHT_CLOSE_OFF);
+            }
+            case FLASHLIGHT_CLOSE_OFF, FLASHLIGHT_CLOSE_ON -> {
+                boolean enabled = step == Step.FLASHLIGHT_CLOSE_ON;
+                if (PhoneWallMount.lightOn() != enabled) PhoneWallMount.toggleLight();
+                look(client, Vec3.atBottomCenterOf(track.above()).add(.27, 0, .38));
+                if (ticks < 12) return false;
+                capture = "turbomobile-flashlight-close-" + (enabled ? "on" : "off") + ".png";
+                next(enabled ? Step.FLASHLIGHT_CAMERA_OFF : Step.FLASHLIGHT_CLOSE_ON);
+            }
+            case FLASHLIGHT_CAMERA_OFF, FLASHLIGHT_CAMERA_ON, FLASHLIGHT_SELFIE_OFF, FLASHLIGHT_SELFIE_ON -> {
+                boolean selfie = step == Step.FLASHLIGHT_SELFIE_OFF || step == Step.FLASHLIGHT_SELFIE_ON;
+                boolean enabled = step == Step.FLASHLIGHT_CAMERA_ON || step == Step.FLASHLIGHT_SELFIE_ON;
+                if (PhoneWallMount.lightOn() != enabled) PhoneWallMount.toggleLight();
+                look(client, Vec3.atCenterOf(lampWall));
+                if (ticks == 1 && step == Step.FLASHLIGHT_CAMERA_OFF) {
+                    PhoneClient.open();
+                    var camera = (PhoneScreen) client.gui.screen();
+                    field("locked").setBoolean(camera, false);
+                    method("launchApp", String.class).invoke(camera, "camera");
+                }
+                if (ticks == 1 && step == Step.FLASHLIGHT_SELFIE_OFF) ((PhoneScreen) client.gui.screen()).worldPhoto().flip();
+                var frame = PhoneWorldPhoto.handsetFrame();
+                if (ticks < 16 || frame == null) return false;
+                Screenshot.grab(client.gameDirectory.toPath().resolve("verification-frames").toFile(),
+                        "turbomobile-flashlight-" + (selfie ? "selfie-" : "camera-") + (enabled ? "on" : "off") + ".png",
+                        frame, 1, ignored -> {});
+                next(switch (step) {
+                    case FLASHLIGHT_CAMERA_OFF -> Step.FLASHLIGHT_CAMERA_ON;
+                    case FLASHLIGHT_CAMERA_ON -> Step.FLASHLIGHT_SELFIE_OFF;
+                    case FLASHLIGHT_SELFIE_OFF -> Step.FLASHLIGHT_SELFIE_ON;
+                    default -> Step.FLASHLIGHT_COMPARE;
+                });
             }
             case FLASHLIGHT_COMPARE -> {
                 if (ticks < 12 || capture != null) return false;
@@ -1531,12 +1637,25 @@ final class TurboMobileFeatureVerification {
                 double leftOfCenter = .5 - .22 * horizontalUnit;
                 double middle = lightGain(off, on, .50, .44);
                 double shoulder = lightGain(off, on, leftOfCenter, .44);
-                require(middle > 12 && middle < 33 && shoulder > middle * .65 && middle > shoulder,
+                require(middle > 24 && middle < 70 && shoulder > middle * .65 && middle > shoulder,
                         "the soft beam lights the center and spreads across the eleven-block wall (" + middle + ", " + shoulder + ")");
-                assertEvenBeam(off, on, leftOfCenter, .44, .012 * horizontalUnit, 0, 37, 12, 35, "wall");
+                assertEvenBeam(off, on, leftOfCenter, .44, .012 * horizontalUnit, 0, 37, 24, 70, "wall");
                 var floorOff = ImageIO.read(screenshots.resolve("turbomobile-flashlight-floor-off.png").toFile());
                 var floorOn = ImageIO.read(screenshots.resolve("turbomobile-flashlight-floor-on.png").toFile());
-                assertEvenBeam(floorOff, floorOn, .5 - .04 * horizontalUnit, .53, 0, .012, 28, 20, 65, "floor");
+                assertEvenBeam(floorOff, floorOn, .5 - .04 * horizontalUnit, .53, 0, .012, 28, 20, 90, "floor");
+                var closeOff = ImageIO.read(screenshots.resolve("turbomobile-flashlight-close-off.png").toFile());
+                var closeOn = ImageIO.read(screenshots.resolve("turbomobile-flashlight-close-on.png").toFile());
+                assertEvenBeam(closeOff, closeOn, .5 - .25 * horizontalUnit, .46, .012 * horizontalUnit,
+                        0, 43, 35, 115, "flat floor under the phone");
+                var cameraOff = ImageIO.read(screenshots.resolve("turbomobile-flashlight-camera-off.png").toFile());
+                var cameraOn = ImageIO.read(screenshots.resolve("turbomobile-flashlight-camera-on.png").toFile());
+                double cameraGain = lightGain(cameraOff, cameraOn, .5, .47);
+                require(cameraGain > 15, "the phone camera frame includes the beam (" + cameraGain + ")");
+                var selfieOff = ImageIO.read(screenshots.resolve("turbomobile-flashlight-selfie-off.png").toFile());
+                var selfieOn = ImageIO.read(screenshots.resolve("turbomobile-flashlight-selfie-on.png").toFile());
+                double faceGain = lightGain(selfieOff, selfieOn, .5, .43);
+                require(faceGain > 8, "the selfie light reaches the player's face (" + faceGain + ")");
+                client.gui.setScreen(null);
                 client.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
                 look(client, Vec3.atCenterOf(lampWall));
                 next(Step.FLASHLIGHT_F5);
@@ -1554,6 +1673,15 @@ final class TurboMobileFeatureVerification {
                     return false;
                 }
                 if (ticks < 26) return false;
+                var front = ImageIO.read(client.gameDirectory.toPath().resolve(
+                        "verification-frames/screenshots/turbomobile-flashlight-f5-front.png").toFile());
+                int bright = 0;
+                for (int y = front.getHeight() * 48 / 100; y < front.getHeight() * 62 / 100; y++) {
+                    for (int x = front.getWidth() * 40 / 100; x < front.getWidth() * 48 / 100; x++) {
+                        if ((front.getRGB(x, y) >> 8 & 255) > 145) bright++;
+                    }
+                }
+                require(bright >= 2, "the flashlight LED is visible from in front of the player (" + bright + " bright pixels)");
                 PhoneWallMount.toggleLight();
                 client.options.setCameraType(CameraType.FIRST_PERSON);
                 require(PhoneAccessoryStore.save(accessoryProfile, previousAccessories), "restore fixture accessory profile");
@@ -2558,7 +2686,15 @@ final class TurboMobileFeatureVerification {
     }
 
     private static void pressHandKey(Minecraft client, int key, int modifiers) {
-        var window = client.getWindow().handle();
+        handKey(client, key, modifiers, InputConstants.PRESS);
+        handKey(client, key, modifiers, InputConstants.RELEASE);
+    }
+
+    private static void handKey(Minecraft client, int key, int action) {
+        handKey(client, key, 0, action);
+    }
+
+    private static void handKey(Minecraft client, int key, int modifiers, int action) {
         int shortcut = switch (key) {
             case InputConstants.KEY_RETURN -> '\r';
             case InputConstants.KEY_ESCAPE -> 27;
@@ -2566,8 +2702,35 @@ final class TurboMobileFeatureVerification {
             default -> org.lwjgl.sdl.SDLKeycode.SDLK_SCANCODE_MASK | key;
         };
         var input = new KeyEvent(key, shortcut, modifiers);
-        client.keyboardHandler.keyPress(window, InputConstants.PRESS, input);
-        client.keyboardHandler.keyPress(window, InputConstants.RELEASE, input);
+        client.keyboardHandler.keyPress(client.getWindow().handle(), action, input);
+    }
+
+    private static PhoneHandMode.App focusedHandApp() {
+        return PhoneHandMode.apps().get(PhoneHandMode.focus());
+    }
+
+    private static void selectHandTile(PhoneHandMode.App app) throws ReflectiveOperationException {
+        if (!PhoneLauncherGrid.dock(app.slot()))
+            declared(PhoneHandMode.class, "group").setInt(null, PhoneLauncherGrid.group(app.slot()));
+        int index = PhoneHandMode.apps().indexOf(app);
+        require(index >= 0, "held launcher contains " + app.id());
+        declared(PhoneHandMode.class, "selection").setInt(null, index);
+    }
+
+    private static void focusHandApp(String id) throws ReflectiveOperationException {
+        var theme = (PhoneTheme) field("theme").get(PhoneHandMode.launcher());
+        var slot = theme.appSlots.get(id);
+        require(slot != null, "held launcher has a saved slot for " + id);
+        selectHandTile(new PhoneHandMode.App(id, slot));
+    }
+
+    private static void activateHandControl(Minecraft client, PhoneScreen open, String label) {
+        var control = open.children().stream().filter(child -> child instanceof AbstractWidget button
+                && button.getMessage().getString().equals(label)).findFirst().orElseThrow();
+        for (int attempt = 0; attempt < open.children().size() && open.getFocused() != control; attempt++)
+            pressHandKey(client, InputConstants.KEY_TAB);
+        require(open.getFocused() == control, "Tab focuses " + label + " in hand");
+        pressHandKey(client, InputConstants.KEY_RETURN);
     }
 
     private static void requireCapturedMouse(Minecraft client, String screen) {

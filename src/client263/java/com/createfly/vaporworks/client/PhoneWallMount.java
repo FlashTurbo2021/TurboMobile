@@ -393,6 +393,10 @@ public final class PhoneWallMount {
                     (remote.flags & LIGHT) != 0, recording ? "● Запись" : "");
             draw(client.level, pose, collector, eye, mount, peer.getKey(), display);
         }
+        submitLighting(client, pose, collector, eye);
+    }
+
+    static void submitLighting(Minecraft client, PoseStack pose, SubmitNodeCollector collector, Vec3 eye) {
         PhoneFlashlight.submit(client, pose, collector, eye, mounted, light, PEERS.entrySet().stream()
                 .filter(peer -> peer.getValue().mount != null || (peer.getValue().flags & LIGHT) != 0)
                 .map(peer -> new PhoneFlashlight.Source(peer.getKey(), peer.getValue().mount,

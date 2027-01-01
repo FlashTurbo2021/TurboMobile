@@ -20,6 +20,7 @@ import net.minecraft.client.renderer.state.level.WeatherRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.LightLayer;
@@ -468,6 +469,10 @@ final class CallWorldCamera {
         var state = dispatcher.extractEntity(entity, delta);
         state.nameTag = null;
         state.outlineColor = 0;
+        if (figure == null && entity == mc.player && PhoneWorldPhoto.selfieActive()
+                && PhoneWallMount.torchHand(mc.player) != null) {
+            state.lightCoords = LightCoordsUtil.withBlock(state.lightCoords, Math.max(8, LightCoordsUtil.block(state.lightCoords)));
+        }
         if (state instanceof net.minecraft.client.renderer.entity.state.AvatarRenderState avatar && gliding(entity)) {
             avatar.isFallFlying = true;
             avatar.pose = net.minecraft.world.entity.Pose.FALL_FLYING;
@@ -567,6 +572,7 @@ final class CallWorldCamera {
             pose.popPose();
         }
         submitEntities(mc, subject, camera, lens, delta, pose, nodes, rear);
+        PhoneWallMount.submitLighting(mc, pose, nodes, camera.pos);
         perspective.setupPerspective(.06f, RANGE + 1, fov, frameWidth, frameHeight);
         var frustum = new Frustum(lens.view(), perspective.getMatrix(new Matrix4f()));
         frustum.prepare(camera.pos.x, camera.pos.y, camera.pos.z);

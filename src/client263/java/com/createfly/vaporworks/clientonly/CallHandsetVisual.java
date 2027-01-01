@@ -192,7 +192,7 @@ public final class CallHandsetVisual {
         pose.rotate(Axis.XP.rotationDegrees(lowered ? -14 : -6));
         pose.rotate(Axis.ZP.rotationDegrees(side * (lowered ? -11 : -6)));
         moveWithHinge(pose, handset, side, accessories.hingeSpeed());
-        float scale = .31f * PhoneModelDimensions.of(handset.model(), unfolded).handFit() * (lowered ? .80f : 1);
+        float scale = .248f * PhoneModelDimensions.of(handset.model(), unfolded).handFit();
         pose.scale(scale, scale, scale);
         fitCharmInFrame(pose, scale, accessories);
         return scale;
@@ -222,9 +222,15 @@ public final class CallHandsetVisual {
 
     public static void submitLowered(PoseStack pose, SubmitNodeCollector out, int light, PhoneHandset handset,
                                      boolean unfolded, PhoneAccessoryRender.Visual accessories) {
+        submitLowered(pose, out, light, handset, unfolded, accessories, false);
+    }
+
+    public static void submitLowered(PoseStack pose, SubmitNodeCollector out, int light, PhoneHandset handset,
+                                     boolean unfolded, PhoneAccessoryRender.Visual accessories, boolean torch) {
         pose.pushPose();
         var face = screen(handset.model(), unfolded);
         shell(pose, out, light, handset, 0, unfolded, accessories);
+        if (torch) submitFlash(pose, out, PhoneModelDimensions.of(handset.model(), unfolded).emitter());
         face.position(pose);
         display(pose, out, SHELL, 0xff101923, face, 0, false);
         roundedPanel(pose, out, SHELL, 0x7562788c, 0, -.68f, .125f, .010f, .010f, pixelAspect(face), .005f);
@@ -358,7 +364,7 @@ public final class CallHandsetVisual {
     public static void submitTorchInHand(PoseStack pose, SubmitNodeCollector out, int light, PhoneHandset handset,
                                          boolean unfolded, PhoneAccessoryRender.Visual accessories) {
         var dimensions = PhoneModelDimensions.of(handset.model(), unfolded);
-        pose.translate(0, .52f, 0);
+        pose.translate(0, .65f, 0);
         pose.rotate(Axis.XP.rotationDegrees(90));
         pose.rotate(Axis.ZP.rotationDegrees(180));
         if (dimensions.emitter().front()) pose.rotate(Axis.YP.rotationDegrees(180));
@@ -373,21 +379,26 @@ public final class CallHandsetVisual {
         pose.pushPose();
         pose.translate((8 - led.x()) * MESH_UNIT, (led.y() - 8) * MESH_UNIT, (8 - led.z()) * MESH_UNIT);
         if (!led.front()) pose.rotate(Axis.YP.rotationDegrees(180));
-        pose.translate(0, 0, .0014);
-        float w = led.halfWidth() * MESH_UNIT, h = led.halfHeight() * MESH_UNIT;
+        pose.translate(0, 0, .006);
+        // Let light spill past the lens so it still reads as lit at third-person scale.
+        float w = 1.4f * led.halfWidth() * MESH_UNIT;
+        float h = 1.4f * led.halfHeight() * MESH_UNIT;
+        float glow = Math.max(.10f, 3.4f * Math.max(w, h));
         out.submitCustomGeometry(pose, RenderTypes.entityTranslucentEmissive(SHELL), (part, vertices) -> {
             for (int i = 0; i < 20; i++) {
                 double a = 2 * Math.PI * i / 20, b = 2 * Math.PI * (i + 1) / 20;
-                float x0 = (float) Math.cos(a) * w, y0 = (float) Math.sin(a) * h;
-                float x1 = (float) Math.cos(b) * w, y1 = (float) Math.sin(b) * h;
+                float cos0 = (float) Math.cos(a), sin0 = (float) Math.sin(a);
+                float cos1 = (float) Math.cos(b), sin1 = (float) Math.sin(b);
+                float x0 = cos0 * w, y0 = sin0 * h;
+                float x1 = cos1 * w, y1 = sin1 * h;
                 vertex(vertices, part, 0xf000f0, 0xfffff9ed, 0, 0, 1, 0, 0, 0, .5f, .5f);
-                vertex(vertices, part, 0xf000f0, 0xfffff9ed, 0, 0, 1, x0 * .84f, y0 * .84f, 0, .5f, .5f);
-                vertex(vertices, part, 0xf000f0, 0xfffff9ed, 0, 0, 1, x1 * .84f, y1 * .84f, 0, .5f, .5f);
+                vertex(vertices, part, 0xf000f0, 0xfffff9ed, 0, 0, 1, x0, y0, 0, .5f, .5f);
+                vertex(vertices, part, 0xf000f0, 0xfffff9ed, 0, 0, 1, x1, y1, 0, .5f, .5f);
                 vertex(vertices, part, 0xf000f0, 0xfffff9ed, 0, 0, 1, 0, 0, 0, .5f, .5f);
-                vertex(vertices, part, 0xf000f0, 0xe9fff4d8, 0, 0, 1, x0 * .84f, y0 * .84f, 0, .5f, .5f);
-                vertex(vertices, part, 0xf000f0, 0x00fff4d8, 0, 0, 1, x0 * 1.4f, y0 * 1.4f, 0, .5f, .5f);
-                vertex(vertices, part, 0xf000f0, 0x00fff4d8, 0, 0, 1, x1 * 1.4f, y1 * 1.4f, 0, .5f, .5f);
-                vertex(vertices, part, 0xf000f0, 0xe9fff4d8, 0, 0, 1, x1 * .84f, y1 * .84f, 0, .5f, .5f);
+                vertex(vertices, part, 0xf000f0, 0xeffff4d8, 0, 0, 1, x0, y0, 0, .5f, .5f);
+                vertex(vertices, part, 0xf000f0, 0x00fff4d8, 0, 0, 1, cos0 * glow, sin0 * glow, 0, .5f, .5f);
+                vertex(vertices, part, 0xf000f0, 0x00fff4d8, 0, 0, 1, cos1 * glow, sin1 * glow, 0, .5f, .5f);
+                vertex(vertices, part, 0xf000f0, 0xeffff4d8, 0, 0, 1, x1, y1, 0, .5f, .5f);
             }
         });
         pose.popPose();

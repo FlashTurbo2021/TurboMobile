@@ -24,4 +24,10 @@ abstract class PhoneHandInputGuiMixin {
         if (PhoneHandInput.keyboardOnly(Minecraft.getInstance().gui.screen())) mouse.grabMouse();
         else mouse.releaseMouse();
     }
+
+    @Redirect(method = "setScreen", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/KeyMapping;releaseAll()V"))
+    private void vaporworks$keepMovementKeys() {
+        PhoneHandInput.releaseKeysForScreen(Minecraft.getInstance());
+    }
 }

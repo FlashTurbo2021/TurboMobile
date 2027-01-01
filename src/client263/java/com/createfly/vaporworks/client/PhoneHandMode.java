@@ -191,6 +191,7 @@ public final class PhoneHandMode {
         var focused = before.isEmpty() ? null : before.get(Math.min(selection, before.size() - 1));
         if (focused != null && !PhoneLauncherGrid.dock(focused.slot())) group = PhoneLauncherGrid.group(focused.slot());
         HINGES.put(model, unfolded);
+        if (launcher != null) launcher.resetHandPageAnimation();
         if (focused != null) selection = Math.max(0, apps().indexOf(focused));
     }
 
@@ -271,14 +272,13 @@ public final class PhoneHandMode {
         int columns = columns();
         if (Math.abs(step) == 1) {
             int target = focus + step;
-            int views = PhoneLauncherGrid.view(launcher.handLastGroup(), columns) + 1;
-            if ((target < 0 || target >= apps.size()) && views > 1) {
-                int next = Math.floorMod(PhoneLauncherGrid.view(group, columns) + step, views);
-                group = next * (columns / 2);
-                apps = apps();
-                target = step > 0 ? 0 : apps.size() - 1;
+            var current = apps.get(focus);
+            int row = PhoneLauncherGrid.row(current.slot());
+            if (target < 0 || target >= apps.size() || PhoneLauncherGrid.row(apps.get(target).slot()) != row) {
+                turnLauncherPage(current, row, columns, step);
+                return;
             }
-            selection = Math.floorMod(target, Math.max(1, apps.size()));
+            selection = target;
         } else {
             int current = apps.get(focus).slot();
             int row = PhoneLauncherGrid.row(current), x = PhoneLauncherGrid.navigationX(current, columns);
@@ -301,9 +301,36 @@ public final class PhoneHandMode {
         }
     }
 
+    private static void turnLauncherPage(App current, int row, int columns, int direction) {
+        int view = PhoneLauncherGrid.view(group, columns);
+        int next = view + direction;
+        if (next < 0 || next > PhoneLauncherGrid.view(launcher.handLastGroup(), columns)) return;
+        group = next * (columns / 2);
+        var candidates = apps();
+        if (PhoneLauncherGrid.dock(current.slot())) {
+            selection = Math.max(0, candidates.indexOf(current));
+        } else {
+            selection = 0;
+            int nearest = Integer.MAX_VALUE;
+            for (int i = 0; i < candidates.size(); i++) {
+                int slot = candidates.get(i).slot();
+                if (PhoneLauncherGrid.dock(slot)) continue;
+                int x = PhoneLauncherGrid.navigationX(slot, columns);
+                int edge = direction > 0 ? x : PhoneLauncherGrid.NAVIGATION_WIDTH - x;
+                int distance = Math.abs(PhoneLauncherGrid.row(slot) - row) * PhoneLauncherGrid.NAVIGATION_WIDTH + edge;
+                if (distance < nearest) {
+                    selection = i;
+                    nearest = distance;
+                }
+            }
+        }
+        launcher.animateHandPage(view, direction);
+    }
+
     public static boolean key(int action, KeyEvent event) {
         var mc = Minecraft.getInstance();
         if ((!raised && !calling()) || mc.gui.screen() != null || !PhoneCallView.inHand()) return false;
+        if (PhoneHandInput.movementBound(mc.options, InputConstants.getKey(event))) return false;
         int key = event.key();
         boolean confirm = key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER;
         boolean close = key == InputConstants.KEY_BACKSPACE;

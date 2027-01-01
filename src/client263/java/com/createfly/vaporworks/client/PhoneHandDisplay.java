@@ -28,7 +28,7 @@ public final class PhoneHandDisplay {
     private static boolean positioned;
     private static long nextLauncherFrame;
     private static int launcherPage, launcherFocus;
-    private static boolean launcherLocked;
+    private static boolean launcherLocked, launcherAnimating;
     private static PhoneScreen frameOwner;
 
     private PhoneHandDisplay() {}
@@ -89,12 +89,14 @@ public final class PhoneHandDisplay {
             long now = System.nanoTime();
             int page = PhoneLauncherGrid.view(PhoneHandMode.group(), PhoneHandMode.columns()), focus = PhoneHandMode.focus();
             boolean locked = PhoneHandMode.locked();
+            boolean animating = !locked && phone.handPageAnimating();
             if (frameOwner == phone && target != null && target.width == width && target.height == height
                     && page == launcherPage && focus == launcherFocus && locked == launcherLocked
-                    && now < nextLauncherFrame) return;
+                    && !animating && !launcherAnimating && now < nextLauncherFrame) return;
             launcherPage = page;
             launcherFocus = focus;
             launcherLocked = locked;
+            launcherAnimating = animating;
             nextLauncherFrame = now + 100_000_000;
         }
         if (renderer == null) {
