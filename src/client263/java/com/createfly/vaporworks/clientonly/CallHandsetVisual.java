@@ -118,6 +118,8 @@ public final class CallHandsetVisual {
     private static final float SCREEN_LEFT = -.415f, SCREEN_RIGHT = .415f;
     private static final float SCREEN_BOTTOM = -.754f, SCREEN_TOP = .787f;
     public static final float AVATAR_HANDSET_SCALE = .18f;
+    private static final float FIRST_PERSON_HANDSET_SCALE = .295f;
+    private static final float FIRST_PERSON_EMITTER_SCALE = .248f;
     private static final PhoneAccessoryRender.Visual EMPTY_ACCESSORIES = new PhoneAccessoryRender.Visual(java.util.List.of());
 
     private CallHandsetVisual() {}
@@ -185,6 +187,11 @@ public final class CallHandsetVisual {
 
     public static float positionHandset(PoseStack pose, HumanoidArm arm, PhoneHandset handset, boolean unfolded,
                                         boolean lowered, PhoneAccessoryRender.Visual accessories) {
+        return positionHandset(pose, arm, handset, unfolded, lowered, accessories, FIRST_PERSON_HANDSET_SCALE);
+    }
+
+    private static float positionHandset(PoseStack pose, HumanoidArm arm, PhoneHandset handset, boolean unfolded,
+                                         boolean lowered, PhoneAccessoryRender.Visual accessories, float baseScale) {
         float side = arm == HumanoidArm.LEFT ? 1 : -1;
         float adjustment = horizontalAdjustment(handset, unfolded);
         pose.translate(side * ((lowered ? -.41f : -.385f) + adjustment), lowered ? -.205f : -.09f, -.76f);
@@ -192,7 +199,7 @@ public final class CallHandsetVisual {
         pose.rotate(Axis.XP.rotationDegrees(lowered ? -14 : -6));
         pose.rotate(Axis.ZP.rotationDegrees(side * (lowered ? -11 : -6)));
         moveWithHinge(pose, handset, side, accessories.hingeSpeed());
-        float scale = .248f * PhoneModelDimensions.of(handset.model(), unfolded).handFit();
+        float scale = baseScale * PhoneModelDimensions.of(handset.model(), unfolded).handFit();
         pose.scale(scale, scale, scale);
         fitCharmInFrame(pose, scale, accessories);
         return scale;
@@ -358,7 +365,7 @@ public final class CallHandsetVisual {
     }
 
     public static float positionEmitter(PoseStack pose, HumanoidArm arm) {
-        return positionHandset(pose, arm, PhoneHandset.DEFAULT, false, true, EMPTY_ACCESSORIES);
+        return positionHandset(pose, arm, PhoneHandset.DEFAULT, false, true, EMPTY_ACCESSORIES, FIRST_PERSON_EMITTER_SCALE);
     }
 
     public static void submitTorchInHand(PoseStack pose, SubmitNodeCollector out, int light, PhoneHandset handset,
