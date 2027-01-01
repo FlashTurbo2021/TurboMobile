@@ -6,11 +6,12 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 final class PhoneBrowser implements AutoCloseable {
     static final int WIDTH=612, HEIGHT=900;
     static String startUrl(String app){return "";}
-    static PhoneBrowser acquire(String app){return new PhoneBrowser();}
+    static PhoneBrowser acquire(String app, boolean keyboardOnly){return new PhoneBrowser();}
     static void prewarm(){}
     static void shutdown(){}
     boolean homePage(){return true;}
     boolean takeHomeChanged(){return false;}
+    void keyboardOnly(boolean active){}
     void home(){}
     void resize(int w,int h,int scale){}
     void detach(){}

@@ -1,6 +1,7 @@
 package com.createfly.vaporworks.client;
 import java.nio.file.Path;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
@@ -17,6 +18,7 @@ import net.minecraft.resources.Identifier;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.function.Consumer;
 import com.mojang.blaze3d.platform.InputConstants;
 
 public final class PhoneScreen extends Screen {
@@ -34,6 +36,10 @@ public final class PhoneScreen extends Screen {
     private UpdateFeed.Release selectedRelease;
     private void openUpdateDownload(String url){
         minecraft.keyboardHandler.setClipboard(url);
+        if (handDisplay) {
+            status("Ссылка скачивания скопирована");
+            return;
+        }
         try{if(java.awt.Desktop.isDesktopSupported())java.awt.Desktop.getDesktop().browse(java.net.URI.create(url));else status("Ссылка скачивания скопирована");}catch(Exception e){status("Ссылка скачивания скопирована");}
     }
     private String relayAddressDraft;
@@ -158,12 +164,21 @@ public final class PhoneScreen extends Screen {
     boolean handDisplay() { return handDisplay; }
 
     void handDisplay(boolean value) {
+        if (doomMouse) doomCapture(false);
         handDisplay = value;
+        if (value) doomFullscreen = false;
+        if (browser != null) browser.keyboardOnly(value);
         if (value && foldable == PhoneFold.FLIP && !fromHand) {
             handsetUnfolded = true;
             hingeAt = 0;
         }
-        if (minecraft != null) rebuildWidgets();
+        if (minecraft != null) {
+            if (minecraft.gui.screen() == this) {
+                if (value) minecraft.mouseHandler.grabMouse();
+                else minecraft.mouseHandler.releaseMouse();
+            }
+            rebuildWidgets();
+        }
     }
 
     int handWidth() { return pw; }
@@ -172,13 +187,10 @@ public final class PhoneScreen extends Screen {
     void extractHandDisplay(GuiGraphicsExtractor graphics) {
         var mc = minecraft;
         float partial = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
-        var window = mc.getWindow();
-        int mouseX = (int) mc.mouseHandler.getScaledXPos(window);
-        int mouseY = (int) mc.mouseHandler.getScaledYPos(window);
         graphics.pose().pushMatrix();
         graphics.pose().translate(-left, -top);
         if (flipCover()) renderFlipExterior(graphics,left+pw/2,top,1);
-        else renderPhoneFace(graphics,mouseX,mouseY,partial,true);
+        else renderPhoneFace(graphics,-10000,-10000,partial,true);
         graphics.pose().popMatrix();
     }
 
@@ -314,6 +326,7 @@ public final class PhoneScreen extends Screen {
     private void doomCapture(boolean capture){
         doomMouse=capture;
         if(doom!=null)doom.releaseKeys();
+        if (handDisplay) return;
         var window=minecraft.getWindow();
         minecraft.mouseHandler.setIgnoreFirstMove();
         if(capture)InputConstants.grabMouse(window,window.getScreenWidth()/2.0,window.getScreenHeight()/2.0);
@@ -635,7 +648,7 @@ public final class PhoneScreen extends Screen {
         if(id.equals(FoxMobileApp.ID)){
             if(!FoxMobileApp.installed())status("В этой сборке нет Fox Mobile");
             else if(!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("voicechat"))status("Установи Simple Voice Chat для Fox Mobile");
-            else if(FoxMobileApp.open(minecraft))return true;
+            else if(PhoneHandInput.openFox(minecraft, handDisplay))return true;
             else status("Не удалось открыть Fox Mobile");
             return false;
         }
@@ -645,7 +658,7 @@ public final class PhoneScreen extends Screen {
         if(BoardGameRelay.APPS.contains(id)){acceptTableGames();go(id);return true;}
         if(id.equals(PocketPet.APP)){pocketPet();go(id);return true;}
         if(id.equals("durak")){go(id);cardsAction("list","",0);return true;}
-        if(webApp(id)){if(browser!=null)browser.detach();browser=PhoneBrowser.acquire(id);webFocus=!handDisplay;webMenu=false;go(id);return true;}
+        if(webApp(id)){if(browser!=null)browser.detach();browser=PhoneBrowser.acquire(id,handDisplay);webFocus=!handDisplay;webMenu=false;go(id);return true;}
         if(id.equals("doom")){if(doom!=null)doom.close();doom=new PhoneDoom();doom.sensitivity(theme.doomSensitivity);doom.volume(theme.doomVolume);go("doom");return true;}
         if(id.equals("game_courier")){acceptTableGames();go(BoardGameRelay.COURIER_RACE);return true;}
         if(id.startsWith("game_")){launchGame(Arrays.asList(PhoneGame.IDS).indexOf(id.substring(5)));return true;}
@@ -838,6 +851,8 @@ public final class PhoneScreen extends Screen {
     private static final int[] GAME_COLORS={0xff6d7cf6,0xffb16aee,0xff39b98b,0xffec9c42,0xffd5a548,0xff658fc8,0xff4caa82,0xff33678d,0xff167780,0xff624180};
     private boolean gameOpen(){return app.startsWith("game_")&&game!=null;}
     private final PhoneArcadeInput arcadeInput = new PhoneArcadeInput();
+    private PhoneButton arcadeKeyboard;
+    private int gameCellX, gameCellY;
     private boolean orbOrbit;
     private PhoneArcadeRace race;
     private String raceMatchId = "";
@@ -847,6 +862,7 @@ public final class PhoneScreen extends Screen {
         if (i < 0 || i >= PhoneGame.IDS.length) return;
         arcadeInput.cancel();
         orbOrbit = false;
+        gameCellX = gameCellY = 0;
         race=null;
         game=new PhoneGame(PhoneGame.Kind.values()[i]);
         go("game_"+PhoneGame.IDS[i]);
@@ -876,6 +892,56 @@ public final class PhoneScreen extends Screen {
         } else {
             launchGame(Arrays.asList(PhoneGame.IDS).indexOf(app.substring(5)));
         }
+    }
+
+    private void handGameKey(KeyEvent event, int key) {
+        int dx = (key == 262 ? 1 : 0) - (key == 263 ? 1 : 0);
+        int dy = (key == 264 ? 1 : 0) - (key == 265 ? 1 : 0);
+        if (game.kind == PhoneGame.Kind.MINES || game.kind == PhoneGame.Kind.BLOCK) {
+            boolean block = game.kind == PhoneGame.Kind.BLOCK;
+            if (block && event.hasShiftDown() && dx != 0) selectGamePiece(dx);
+            else {
+                gameCellX = Math.clamp(gameCellX + dx, 0, game.width - 1);
+                gameCellY = Math.clamp(gameCellY + dy, 0, game.height - 1);
+            }
+            if (event.isConfirmation()) {
+                game.click(gameCellX, gameCellY, !block && event.hasShiftDown());
+                if (block && game.tray[game.selected] == null) selectGamePiece(1);
+            }
+        } else if (orbOrbit && game.orbBurst != null) {
+            if (dx != 0 || dy != 0) game.orbBurst.orbit(dx * .085, dy * .055);
+        } else if (game.kind == PhoneGame.Kind.DINO && event.isConfirmation()) game.key(32);
+        else game.key(key);
+    }
+
+    private void selectGamePiece(int direction) {
+        for (int step = 1; step < game.tray.length; step++) {
+            int slot = Math.floorMod(game.selected + direction * step, game.tray.length);
+            if (game.tray[slot] == null) continue;
+            game.selected = slot;
+            return;
+        }
+    }
+
+    private void drawHandGameCell(GuiGraphicsExtractor graphics, int gameLeft) {
+        if (!handDisplay || game.over || game.paused) return;
+        if (game.kind != PhoneGame.Kind.MINES && game.kind != PhoneGame.Kind.BLOCK) return;
+        int cell = PhoneGamesView.cell(game);
+        int x = PhoneGamesView.bx(game, gameLeft) + gameCellX * cell, y = PhoneGamesView.by(top) + gameCellY * cell;
+        if (game.kind == PhoneGame.Kind.BLOCK) {
+            var piece = game.tray[game.selected];
+            if (piece == null) return;
+            int color = game.fits(piece, gameCellX, gameCellY) ? 0x997ef0ba : 0x99ff8888;
+            for (int row = 0; row < Math.min(piece.length, game.height - gameCellY); row++) {
+                for (int column = 0; column < Math.min(piece[row].length, game.width - gameCellX); column++) {
+                    if (piece[row][column] != 0) PhoneButton.rounded(graphics, x + column * cell + 2,
+                            y + row * cell + 2, cell - 4, cell - 4, 3, color);
+                }
+            }
+            PhoneButton.focusRing(graphics, gameLeft + 17 + game.selected * 68, top + 336, 50, 42, 0xffd5e5ff);
+            center(graphics, "Shift + ← → фигура · Enter поставить", top + 384, theme.muted());
+        } else center(graphics, "Enter · открыть   Shift + Enter · флаг", top + 367, theme.muted());
+        PhoneButton.focusRing(graphics, x + 1, y + 1, cell - 2, cell - 2, 0xffd5e5ff);
     }
     private String subscriptionTerm(){int m=Math.max(1,data.elytraMinutes());return m%60==0?m/60+" ч":m+" мин";}
     private java.util.List<String> homeApps(){
@@ -2096,16 +2162,17 @@ public final class PhoneScreen extends Screen {
     private boolean laptopStart,laptopPower,laptopAllApps,laptopRestored,windowDragging;
     private int windowX,windowY;private double windowDragX,windowDragY;
     private boolean doomFullscreen,doomSettings,doomControls,doomOverlay=true;
-    private void doomFullscreen(){doomCapture(false);doomFullscreen=!doomFullscreen;doomOverlay=true;doomSettings=false;rebuildWidgets();}
+    private void doomFullscreen(){if(handDisplay)return;doomCapture(false);doomFullscreen=!doomFullscreen;doomOverlay=true;doomSettings=false;rebuildWidgets();}
     private void doomWidgets(int x,int y,int width){
         int gap=4,bw=(width-gap*2)/3;
         button("Меню",x,y,bw,24,()->{if(doom!=null)doom.tap(1);});
         button("Настройки",x+bw+gap,y,bw,24,()->{doomCapture(false);doomControls=false;doomSettings=!doomSettings;rebuildWidgets();});
         button("Играть",x+2*(bw+gap),y,width-2*(bw+gap),24,()->{doomSettings=false;doomControls=false;doomOverlay=false;doomCapture(true);rebuildWidgets();});
-        button(doomFullscreen?"Выйти из полного экрана":"Полный экран",x,y+28,(width-gap)/2,24,this::doomFullscreen);
+        if(!handDisplay)button(doomFullscreen?"Выйти из полного экрана":"Полный экран",x,y+28,(width-gap)/2,24,this::doomFullscreen);
         button("Управление",x+(width+gap)/2,y+28,(width-gap)/2,24,()->{doomCapture(false);doomSettings=false;doomControls=!doomControls;rebuildWidgets();});
         if(doomSettings){
-            button("Выбрать свой IWAD…",x,doomFullscreen?y+198:top+214,width,24,this::chooseWad);
+            if (handDisplay) handFileWidgets(x, top+214, width, "Путь к IWAD", this::importWad);
+            else button("Выбрать свой IWAD…",x,doomFullscreen?y+198:top+214,width,24,this::chooseWad);
             addRenderableWidget(new PhoneDoomSlider(x,doomFullscreen?y+64:top+80,width,theme,false,v->{theme.doomVolume=v;theme.save();if(doom!=null)doom.volume(v);}));
             addRenderableWidget(new PhoneDoomSlider(x,doomFullscreen?y+130:top+146,width,theme,true,v->{theme.doomSensitivity=v;theme.save();if(doom!=null)doom.sensitivity(v);}));
         }
@@ -2232,6 +2299,8 @@ public final class PhoneScreen extends Screen {
     private int webHeight(){return ph-webTop()-18;}
     private EditBox input,red,green,blue,discName,discUrl,wallpaperPath,groupName;
     private String wallpaperDraft="",groupDraft="";
+    private EditBox handFilePath;
+    private String handFileDraft = "";
     private final Set<String> selectedMembers=new LinkedHashSet<>();
     private final Map<String,List<PhoneData.Message>> history=new HashMap<>();
     private final Map<String,Boolean> historyMore=new HashMap<>();
@@ -2322,7 +2391,11 @@ public final class PhoneScreen extends Screen {
             Process chooser;try{chooser=new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD).start();}catch(java.io.IOException unavailable){if(os.contains("win")||os.contains("mac"))throw unavailable;chooser=new ProcessBuilder("kdialog","--getopenfilename",System.getProperty("user.home"),"*.mp3 *.wav|Музыка").redirectError(ProcessBuilder.Redirect.DISCARD).start();}
             if(!chooser.waitFor(2,java.util.concurrent.TimeUnit.MINUTES)){chooser.destroyForcibly();return;}
             String file=chooser.exitValue()==0?new String(chooser.getInputStream().readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).strip():null;
-            if(file!=null&&!file.isBlank())minecraft.execute(()->{if(minecraft.gui.screen()==this)selectAudio(java.nio.file.Path.of(file));});
+            if(file!=null&&!file.isBlank())minecraft.execute(()->{
+                if(minecraft.gui.screen()!=this)return;
+                if(ringtone)PhoneClient.importRingtone(Path.of(file),this);
+                else selectAudio(Path.of(file));
+            });
         }catch(Throwable e){minecraft.execute(()->status("Перетащите MP3/WAV в окно игры"));}});
     }
     private int discSlot=-1;
@@ -2459,6 +2532,8 @@ public final class PhoneScreen extends Screen {
     void refresh(){accept(PhoneClient.snapshot());}
 
     private PhoneScreenMarkup markup;
+    private PhoneButton markupKeyboard;
+    private int markupX, markupY;
     private boolean captureRequested, captureReading;
 
     boolean screenCaptureRequested() { return captureRequested; }
@@ -2480,6 +2555,7 @@ public final class PhoneScreen extends Screen {
                     return;
                 }
                 markup = new PhoneScreenMarkup(minecraft, image);
+                markupX = markupY = -1;
                 goNow("markup");
             }));
         } catch (RuntimeException error) {
@@ -2515,6 +2591,10 @@ public final class PhoneScreen extends Screen {
 
     private void markupWidgets(int x, int w) {
         if (markup == null) return;
+        if (handDisplay) {
+            var canvas = markupCanvas();
+            markupKeyboard = button("Рисование", canvas.x(), canvas.y(), canvas.w(), canvas.h(), () -> {}).hitOnly();
+        }
         for (int i = 0; i < PhoneScreenMarkup.COLORS.length; i++) {
             int color = PhoneScreenMarkup.COLORS[i];
             int cell = (w - 20) / 5;
@@ -2528,6 +2608,30 @@ public final class PhoneScreen extends Screen {
         int half = (w - 8) / 2;
         button("Сохранить",x,top+ph-71,half,30,()->saveMarkup(false));
         button("Поделиться",x+half+8,top+ph-71,half,30,()->saveMarkup(true));
+    }
+
+    private boolean markupKey(KeyEvent event, int key) {
+        if (markup == null || !handDisplay || !app.equals("markup") || getFocused() != markupKeyboard) return false;
+        var canvas = markupCanvas();
+        if (markupX < 0 || markupY < 0) {
+            markupX = canvas.w() / 2;
+            markupY = canvas.h() / 2;
+        }
+        int dx = (key == 262 ? 1 : 0) - (key == 263 ? 1 : 0);
+        int dy = (key == 264 ? 1 : 0) - (key == 265 ? 1 : 0);
+        if (event.isConfirmation()) {
+            if (markup.drawing()) markup.stopStroke();
+            else markup.stroke(canvas, canvas.x() + markupX, canvas.y() + markupY);
+            return true;
+        }
+        if (dx == 0 && dy == 0) {
+            if (markup.drawing()) markup.stopStroke();
+            return false;
+        }
+        markupX = Math.clamp(markupX + dx * 3, 0, canvas.w() - 1);
+        markupY = Math.clamp(markupY + dy * 3, 0, canvas.h() - 1);
+        if (markup.drawing()) markup.stroke(canvas, canvas.x() + markupX, canvas.y() + markupY);
+        return true;
     }
 
     private final PhoneClock clock = PhoneClock.INSTANCE;
@@ -2771,8 +2875,18 @@ public final class PhoneScreen extends Screen {
     private void applyPhoneStyle(){
         PhoneButton.iconContainerColor=theme.iconContainer();PhoneButton.iconInkColor=theme.iconInk();PhoneButton.device=mi9t()&&PhoneClient.miFirmware()==PhoneClient.MiFirmware.COLOR?"mi_color":theme.device;theme.ensureWidgets();PhoneButton.monochromeIcons=theme.monochrome();PhoneButton.accentColor=theme.accent();PhoneButton.accentTextColor=theme.accentText();PhoneButton.onAccentColor=theme.onAccent();PhoneButton.surfaceColor=theme.surface();
     }
+
+    @Override protected void setInitialFocus() {
+        if (arcadeKeyboard != null) setInitialFocus(arcadeKeyboard);
+        else super.setInitialFocus();
+    }
+
     @Override protected void init(){
-        widgetMenu = menu();
+        var currentMenu = menu();
+        handFileDraft = handFilePath != null && currentMenu.equals(widgetMenu) ? handFilePath.getValue() : "";
+        handFilePath = null;
+        widgetMenu = currentMenu;
+        arcadeKeyboard = null;
         if(discName!=null)discNameDraft=discName.getValue();if(discUrl!=null)discUrlDraft=discUrl.getValue();discName=null;discUrl=null;
         if(wallpaperPath!=null)wallpaperDraft=wallpaperPath.getValue();wallpaperPath=null;if(groupName!=null)groupDraft=groupName.getValue();groupName=null;
         browserAddress=null;
@@ -2934,6 +3048,8 @@ public final class PhoneScreen extends Screen {
                     button("На главный экран",left+pw/2-76,dialogY+96,152,26,()->go("home"));
                     break;
                 }
+                if (handDisplay) arcadeKeyboard = button("Игровое поле", left + (pw - 200) / 2, top + 100,
+                        200, 228, () -> {}).hitOnly();
                 if (game.kind == PhoneGame.Kind.ORB_BURST) {
                     button(orbOrbit ? "Вращение" : "Прицел", x, top+ph-52, (w-6)/2, 29, () -> {
                         arcadeInput.cancel();
@@ -2948,19 +3064,20 @@ public final class PhoneScreen extends Screen {
                     break;
                 }
                 if(game.kind==PhoneGame.Kind.SUDOKU)for(int n=1;n<=9;n++){final int digit=n;button(""+n,left+18+(n-1)*22,top+342,20,27,()->game.key(48+digit)).secondary(theme.card(),theme.text());}
-                if(game.kind==PhoneGame.Kind.TETRIS||game.kind==PhoneGame.Kind.SNAKE||game.kind==PhoneGame.Kind.DINO
+                if(handDisplay||game.kind==PhoneGame.Kind.TETRIS||game.kind==PhoneGame.Kind.SNAKE||game.kind==PhoneGame.Kind.DINO
                         ||game.kind==PhoneGame.Kind.BIRD||game.kind==PhoneGame.Kind.COURIER){
                 button("Управление",x,top+ph-45,96,23,()->controlsHint(switch(game.kind){
                     case TETRIS -> "← → / A D: движение · ↑ / W: поворот · ↓ / S: вниз · пробел: сброс · P: пауза";
                     case SNAKE -> "Стрелки или WASD: направление · P: пауза";
                     case MERGE -> "Стрелки / WASD или свайп: сдвиг плиток · P: пауза";
-                    case MINES -> "ЛКМ: открыть клетку · ПКМ: поставить или убрать флаг · P: пауза";
+                    case MINES -> "Стрелки · клетка. Enter · открыть. Shift + Enter · флаг. P · пауза";
                     case SUDOKU -> "ЛКМ: клетка · цифры 1–9: ввод · 0/Backspace/ПКМ: стереть · стрелки: выбор · P: пауза";
                     case DINO -> "Пробел / ↑ / W / ЛКМ: прыжок · отпусти раньше: короткий прыжок · ↓ / S: присесть · P: пауза";
                     case BIRD -> "Пробел, ↑ или ЛКМ: взмах · P: пауза";
-                    case COURIER -> "Коснись трассы для старта. Свайп вбок — полоса, вверх — прыжок, вниз — подкат.";
+                    case COURIER -> handDisplay ? "Enter · старт. ← → · полоса. ↑ · прыжок. ↓ · подкат."
+                            : "Коснись трассы для старта. Свайп вбок — полоса, вверх — прыжок, вниз — подкат.";
                     case ORB_BURST -> "Проведи по полю, чтобы прицелиться. Отпусти, чтобы запустить шар.";
-                    case BLOCK -> "Перетащи фигуру снизу на поле мышью · P: пауза";
+                    case BLOCK -> "Shift + ← → · фигура. Стрелки · сдвиг. Enter · поставить. P · пауза";
                 }));
                 button("Пауза",x+102,top+ph-45,102,23,()->{game.paused=true;rebuildWidgets();});
                 }
@@ -2990,7 +3107,8 @@ public final class PhoneScreen extends Screen {
                 discFileMode=true;
                 discName=discField(x,y+54,w,64,discNameDraft,"Исполнитель - Название");
                 button("Проверить текст песни",x,y+190,w,24,()->{discLyricsName=discName.getValue();discLyricsCheck();});
-                button(discFile==null?"Выбрать MP3 / WAV…":"Выбрать другой файл…",x,y+108,w,28,this::chooseAudio).active=!musicImporting;
+                if (handDisplay) handFileWidgets(x, y+108, w, "Путь к MP3 / WAV", this::selectAudio).active = !musicImporting;
+                else button(discFile==null?"Выбрать MP3 / WAV…":"Выбрать другой файл…",x,y+108,w,28,this::chooseAudio).active=!musicImporting;
                 button(musicImporting?"Добавление…":"Добавить в библиотеку",x,top+ph-65,w,28,this::addMusic).active=!musicImporting&&discFile!=null;
             }
             case "callstandard" -> {
@@ -3015,11 +3133,11 @@ public final class PhoneScreen extends Screen {
                 scrollList(rows,y+42,64);
             }
             case "updates" -> {
-                var rows=new ArrayList<PhoneScrollList.Row>();if(Distribution.CURSEFORGE)rows.add(new PhoneScrollList.Row("Файлы на CurseForge","Открыть страницу в системном браузере","",0,"",true,()->openUpdateDownload(Distribution.DOWNLOAD_PAGE),"",null));var feed=UpdateFeed.state;var newer=UpdateFeed.available(installedVersion);
+                var rows=new ArrayList<PhoneScrollList.Row>();if(Distribution.CURSEFORGE)rows.add(new PhoneScrollList.Row("Файлы на CurseForge",handDisplay?"Скопировать ссылку":"Открыть страницу в системном браузере","",0,"",true,()->openUpdateDownload(Distribution.DOWNLOAD_PAGE),"",null));var feed=UpdateFeed.state;var newer=UpdateFeed.available(installedVersion);
                 rows.add(new PhoneScrollList.Row("Установлена "+installedVersion.split("-",2)[0],(authorEdition?"Авторская":"Обычная")+" · Minecraft "+updateTarget,"",0,"",true,()->{},"",null));
                 String message=feed.checking()?"Проверяем обновления…":!feed.error().isEmpty()?feed.error():newer!=null?"Доступна версия "+newer.version():feed.releases().isEmpty()?"Нажми, чтобы проверить":"Установлена актуальная версия";
                 rows.add(new PhoneScrollList.Row(message,"Нажми для повторной проверки","",0,"",!feed.checking(),()->UpdateFeed.manual(updateTarget,authorEdition),"",null));
-                if(newer!=null)rows.add(new PhoneScrollList.Row("Скачать "+newer.version(),"Замени JAR после закрытия игры","",0,"",true,()->openUpdateDownload(newer.download()),"",null));
+                if(newer!=null)rows.add(new PhoneScrollList.Row((handDisplay?"Ссылка на ":"Скачать ")+newer.version(),"Замени JAR после закрытия игры","",0,"",true,()->openUpdateDownload(newer.download()),"",null));
                 for(var release:feed.releases())rows.add(new PhoneScrollList.Row("Что нового в "+release.version(),release.date()+" · открыть изменения","",0,"",true,()->{selectedRelease=release;go("changelog");},"",null));
                 scrollList(rows,y,64);
             }
@@ -3145,7 +3263,7 @@ public final class PhoneScreen extends Screen {
             case "wallpapers" -> {
                 button("‹",x,y,30,28,()->{theme.customWallpaper="";theme.wallpaper=Math.floorMod(theme.wallpaper-1,PhoneWallpapers.COUNT);theme.save();rebuildWidgets();}).transparent();
                 button("›",x+w-30,y,30,28,()->{theme.customWallpaper="";theme.wallpaper=(theme.wallpaper+1)%PhoneWallpapers.COUNT;theme.save();rebuildWidgets();}).transparent();
-                button("Выбрать файл…",x,y+154,w,28,this::chooseWallpaper);
+                if (!handDisplay) button("Выбрать файл…",x,y+154,w,28,this::chooseWallpaper);
                 wallpaperPath=discField(x,y+219,w,1024,wallpaperDraft,"Путь к PNG / JPG");
                 button("Загрузить по пути",x,y+250,w,28,()->{try{importWallpaper(java.nio.file.Path.of(wallpaperPath.getValue().strip()));}catch(Exception e){status("Некорректный путь");}});
                 var custom=PhoneWallpapers.files();if(!custom.isEmpty())button("Мои обои · "+custom.size(),x,y+288,w,28,()->{int i=custom.indexOf(theme.customWallpaper);theme.customWallpaper=custom.get((i+1)%custom.size());theme.save();rebuildWidgets();}).transparent();
@@ -3165,7 +3283,8 @@ public final class PhoneScreen extends Screen {
                 row("Уведомления · "+PhoneAlerts.NOTIFICATIONS[data.notification()],y+80,()->request("notification","","",(data.notification()+1)%3));
                 button("Прослушать звонок",x,y+122,w,28,()->request("previewring","","",0));
                 button("Прослушать уведомление",x,y+158,w,28,()->request("previewnotify","","",0));
-                button("Рингтон из MP3 / WAV…",x,y+194,w,28,()->chooseAudio(true));
+                if (handDisplay) handFileWidgets(x, y+194, w, "Путь к MP3 / WAV", path -> PhoneClient.importRingtone(path, this));
+                else button("Рингтон из MP3 / WAV…",x,y+194,w,28,()->chooseAudio(true));
             }
             case "shop" -> {var rows=new ArrayList<PhoneScrollList.Row>();
                 for(String name:List.of("Ноутбук","Laptop","Старый ноутбук","Old Laptop"))rows.add(new PhoneScrollList.Row(name,"Железный слиток · TurboMobile","phone",theme.accent(),"Имя",true,()->{minecraft.keyboardHandler.setClipboard(name);status("Имя скопировано: "+name);},"",null));
@@ -3271,6 +3390,23 @@ public final class PhoneScreen extends Screen {
     }
     private EditBox discField(int x,int y,int w,int max,String value,String hint){
         var field=new PhoneEditBox(font,x+12,y,w-24,20,theme.text(),theme.muted());field.setBordered(false);field.setTextColor(theme.text());field.setMaxLength(max);field.setHint(PhoneTheme.label(hint));field.setValue(value);addRenderableWidget(field);return field;
+    }
+
+    private PhoneButton handFileWidgets(int x, int y, int w, String hint, Consumer<Path> select) {
+        var field = discField(x, y + 6, w - 64, 1024, handFileDraft, hint);
+        handFilePath = field;
+        return button("Открыть", x + w - 60, y, 60, 28, () -> {
+            String value = field.getValue().strip();
+            if (value.isEmpty()) {
+                status("Введите путь к файлу");
+                return;
+            }
+            try {
+                select.accept(Path.of(value));
+            } catch (InvalidPathException invalid) {
+                status("Некорректный путь");
+            }
+        });
     }
     private List<Integer> discSlots(){
         var slots=new ArrayList<Integer>();if(minecraft.player!=null)for(int i=0;i<36;i++)if(minecraft.player.getInventory().getItem(i).has(net.minecraft.core.component.DataComponents.JUKEBOX_PLAYABLE))slots.add(i);return slots;
@@ -3827,6 +3963,11 @@ public final class PhoneScreen extends Screen {
             else browser.navigate(PhoneBrowser.startUrl(app));
         });
         if (canRotate()) webMenuButton("Повернуть экран", 3, this::toggleOrientation);
+        if (handDisplay && !browser.homePage()) webMenuButton("К странице", 3, () -> {
+            setFocused(null);
+            webFocus = true;
+            syncWebTextFocus();
+        });
     }
 
     private void webMenuButton(String label, int row, Runnable action) {
@@ -3870,13 +4011,28 @@ public final class PhoneScreen extends Screen {
         if(app.equals("doom")&&doomFullscreen&&(event.key()==InputConstants.KEY_F10||(event.key()==InputConstants.KEY_ESCAPE&&!doomOverlay))){doomCapture(false);doomOverlay=!doomOverlay;doomSettings=false;rebuildWidgets();return true;}
         if(app.equals("doom")&&event.key()==InputConstants.KEY_F9){doomFullscreen();return true;}
         if(app.equals("doom")&&doom!=null&&(event.key()==InputConstants.KEY_GRAVE||event.keycode()==53)&&(event.modifiers()&InputConstants.MOD_ALT)!=0){doomCapture(!doomMouse);return true;}
-        if(app.equals("doom")&&doom!=null&&!lockVisible()&&comms.phase().equals("idle")&&(!handDisplay||!doomOverlay)){doom.key(PhoneDoom.scan(event.key()),true);return true;}
+        if(app.equals("doom")&&doom!=null&&!lockVisible()&&comms.phase().equals("idle")&&(!handDisplay||!doomOverlay)){
+            doom.key(PhoneDoom.scan(event.key()),true);
+            return true;
+        }
         if(laptop&&laptopStart&&(key==257||key==335)&&!desktopEntries().isEmpty()){desktopLaunch(desktopEntries().getFirst());return true;}
         if(laptop&&key==256&&laptopStart){laptopStart=false;laptopPower=false;rebuildWidgets();return true;}
         if(key==256&&homeMenu){closeHomeMenu();return true;}
         if(webOpen()&&key==256&&webMenu){toggleWebMenu();return true;}
-        if(webOpen()&&handDisplay&&key==InputConstants.KEY_F4){if(webMenu)toggleWebMenu();else{webFocus=!webFocus;webTextFocus(false);if(webFocus)setFocused(null);}return true;}
+        if (webOpen() && handDisplay && event.key() == InputConstants.KEY_F4) {
+            if (webMenu) toggleWebMenu();
+            else {
+                webFocus = !webFocus;
+                if (webFocus) setFocused(null);
+                syncWebTextFocus();
+            }
+            return true;
+        }
         if(app.equals("camera")&&worldPhoto()!=null&&event.key()==InputConstants.KEY_SPACE){worldPhoto.take();return true;}
+        if(handDisplay&&worldPhoto()!=null&&event.hasShiftDown()&&key>=262&&key<=265){
+            worldPhoto.aim(key==262?5:key==263?-5:0,key==264?5:key==265?-5:0);
+            return true;
+        }
         if(key==256&&(app.equals("markup")||app.equals("callmode")||app.equals("camera")||app.equals("photo")||app.equals("video")||app.equals("photoshare")||app.equals("attach")||app.equals("round")||app.equals("facepreview")||gameOpen()&&PhoneArcadeInput.supports(game)||app.equals(BoardGameRelay.PET_ROOM))){back();return true;}
         if(key==256){if(handDisplay&&!app.equals("home")&&!lockVisible())back();else onClose();return true;}
         if(theme.bricked)return true;
@@ -3905,11 +4061,11 @@ public final class PhoneScreen extends Screen {
                 turnHome(event.key()==InputConstants.KEY_PAGEDOWN?1:-1);return true;
             }
         }
-        if ((!gameOpen() || game.over || game.paused) && handTab(event)) return true;
+        if (markupKey(event, key) || handTab(event)) return true;
         if(gameOpen()&&comms.phase().equals("idle")){
             if (PhoneArcadeInput.supports(game) && event.key() == InputConstants.KEY_TAB) return handTab(event) || menuKey(event);
-            if (PhoneArcadeInput.supports(game) && (key == 257 || key == 335)
-                    && getFocused() != null && menuKey(event)) return true;
+            if (getFocused() != null && getFocused() != arcadeKeyboard && (handDisplay || PhoneArcadeInput.supports(game) && event.isConfirmation())
+                    && key != 80 && menuKey(event)) return true;
             if(game.over||game.paused){
                 if((key==257||key==335)&&getFocused()==null){
                     if(game.over)restartGame();
@@ -3919,7 +4075,9 @@ public final class PhoneScreen extends Screen {
                 if(key!=80)return menuKey(event);
             }
             if (key == 80) arcadeInput.cancel();
-            game.key(key);return true;
+            if (handDisplay && key != 80) handGameKey(event, key);
+            else game.key(key);
+            return true;
         }
         if(handDisplay&&dialButton!=null&&dialButton.active){
             if(event.key()==InputConstants.KEY_DOWN&&getFocused()==numberField){
@@ -3956,7 +4114,25 @@ public final class PhoneScreen extends Screen {
         }
         return menuKey(event);
     }
-    @Override public boolean keyReleased(KeyEvent event){if(hardware!=null)hardware.physical(event.key(),false);if(theme.bricked)return true;if(gameOpen()&&game.kind==PhoneGame.Kind.DINO){if(event.key()==InputConstants.KEY_SPACE||event.key()==InputConstants.KEY_UP||event.key()==InputConstants.KEY_W)game.dino.releaseJump();if(event.key()==InputConstants.KEY_DOWN||event.key()==InputConstants.KEY_S)game.dino.duck(false);}if(webOpen()&&webFocus){browser.key(webKey(event.key()),webMods(event.modifiers()),false);return true;}if(app.equals("doom")&&doom!=null){doom.key(PhoneDoom.scan(event.key()),false);return true;}return super.keyReleased(event);}
+    @Override public boolean keyReleased(KeyEvent event) {
+        int key = event.key();
+        if (hardware != null) hardware.physical(key, false);
+        if (theme.bricked) return true;
+        if (gameOpen() && game.kind == PhoneGame.Kind.DINO) {
+            if (key == InputConstants.KEY_SPACE || key == InputConstants.KEY_UP || key == InputConstants.KEY_W
+                    || handDisplay && event.isConfirmation()) game.dino.releaseJump();
+            if (key == InputConstants.KEY_DOWN || key == InputConstants.KEY_S) game.dino.duck(false);
+        }
+        if (webOpen() && webFocus) {
+            browser.key(webKey(key), webMods(event.modifiers()), false);
+            return true;
+        }
+        if (app.equals("doom") && doom != null) {
+            doom.key(PhoneDoom.scan(key), false);
+            return true;
+        }
+        return super.keyReleased(event);
+    }
     void restoreLauncher() {
         minecraft.gui.setScreen(fromHand ? null : this);
         if (fromHand) PhoneHandMode.refreshLauncher();
@@ -4539,7 +4715,7 @@ public final class PhoneScreen extends Screen {
             case "wallpapers" -> {
                 center(g,theme.customWallpaper.isEmpty()?(theme.wallpaper+1)+" / "+PhoneWallpapers.COUNT:"Свои обои",y+9,fg);
                 PhoneWallpapers.draw(g,theme,left+pw/2-31,y+35,62,115);
-                text(g,"Или перетащите PNG / JPG",x,y+191,muted);
+                if (!handDisplay) text(g,"Или перетащите PNG / JPG",x,y+191,muted);
                 PhoneButton.rounded(g,x,y+211,w,32,theme.card());
             }
             case "groupcreate" -> {PhoneButton.rounded(g,x,y-4,w,29,theme.card());renderContacts(g,fg,muted);}
@@ -4567,7 +4743,7 @@ public final class PhoneScreen extends Screen {
                 if(discFileMode){
                     text(g,"MP3 / WAV · до 80 МБ",x,y+87,muted);
                     if(discFile!=null)text(g,font.plainSubstrByWidth(discFile.getFileName().toString(),w),x,y+143,fg);
-                    else text(g,"Можно перетащить файл в окно",x,y+143,muted);
+                    else if (!handDisplay) text(g,"Можно перетащить файл в окно",x,y+143,muted);
                 }
                 text(g,"Для текста: Исполнитель - Название",x,y+164,muted);
                 String check=musicImportStatus.isBlank()?(discName!=null&&discName.getValue().equals(discLyricsName)&&!discLyricsName.isBlank()?discLyricsCheck():""):musicImportStatus;
@@ -4602,15 +4778,20 @@ public final class PhoneScreen extends Screen {
                 int record = theme.records.getOrDefault(app.equals("game_dino") ? "dino_obstacles" : app.substring(5), 0);
                 if (game != null && PhoneArcadeInput.supports(game)) {
                     var bounds = PhoneArcadeInput.bounds(left, top, pw, ph);
-                    PhoneArcadeView.draw(g, game, bounds, record, race, orbOrbit);
+                    PhoneArcadeView.draw(g, game, bounds, record, race, orbOrbit, handDisplay);
                     PhoneGamesView.dialog(g, game, left+(pw-236)/2, top);
-                } else if (game != null) PhoneGamesView.draw(g, game, left+(pw-236)/2, top, record, theme);
+                } else if (game != null) {
+                    int gameLeft = left + (pw - 236) / 2;
+                    PhoneGamesView.draw(g, game, gameLeft, top, record, theme);
+                    drawHandGameCell(g, gameLeft);
+                }
             }
             case "sounds" -> {
                 PhoneButton.rounded(g,x,y,w,116,16,theme.card());
-                text(g,"Рядом слышно: звонок — 12 м",x,y+208,muted);
-                text(g,"Уведомление — 8 м · вибрация — 3 м",x,y+225,muted);
-                if(data.soundMode()==2)text(g,"Без звука: все сигналы отключены",x,y+252,muted);
+                int hintY = handDisplay ? y + 230 : y + 208;
+                text(g,"Рядом слышно: звонок — 12 м",x,hintY,muted);
+                text(g,"Уведомление — 8 м · вибрация — 3 м",x,hintY+17,muted);
+                if(data.soundMode()==2)text(g,"Без звука: все сигналы отключены",x,hintY+44,muted);
             }
             case "relaysettings" -> {
                 if(Distribution.CURSEFORGE){
@@ -4688,7 +4869,19 @@ public final class PhoneScreen extends Screen {
             }
             case "phone","contacts" -> renderContacts(g,fg,muted);
             case "max" -> {if(contact.isEmpty())renderContacts(g,fg,muted);else renderChat(g,fg,muted);}
-            case "markup" -> {if(markup!=null)markup.draw(g,markupCanvas());}
+            case "markup" -> {
+                if (markup != null) {
+                    var canvas = markupCanvas();
+                    markup.draw(g, canvas);
+                    if (handDisplay && getFocused() == markupKeyboard) {
+                        int px = canvas.x() + (markupX < 0 ? canvas.w() / 2 : markupX);
+                        int py = canvas.y() + (markupY < 0 ? canvas.h() / 2 : markupY);
+                        g.fill(px - 4, py, px + 5, py + 1, 0xffffffff);
+                        g.fill(px, py - 4, px + 1, py + 5, 0xffffffff);
+                        center(g, "Стрелки · двигать   Enter · перо", top + ph - 124, muted);
+                    }
+                }
+            }
             case "clock" -> {
                 center(g,"Таймер",y+13,muted);
                 large(g,clock.timerText(),left+pw/2-font.width(PhoneTheme.label(clock.timerText())),y+38,2,fg);

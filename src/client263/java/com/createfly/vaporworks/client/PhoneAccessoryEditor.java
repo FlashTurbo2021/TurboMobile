@@ -69,6 +69,7 @@ final class PhoneAccessoryEditor extends Screen {
     private PhoneAccessories.Placement moving;
     private Filter filter = Filter.ALL;
     private EditorButton hinge, front, rear, option, previousOption, remove, grid;
+    private KeyboardViewport keyboardViewport;
     private AccessoryCatalog catalog;
     private boolean unfolded, snapping, dragged, grabbedAnchor;
     private int selected = -1;
@@ -97,6 +98,8 @@ final class PhoneAccessoryEditor extends Screen {
     }
 
     PhoneHandset handset() { return handset; }
+
+    boolean keyboardOnly() { return parent.handDisplay(); }
 
     void chooseHandset(PhoneModelGallery.Entry entry) {
         if (handset.equals(entry.handset())) return;
@@ -195,6 +198,8 @@ final class PhoneAccessoryEditor extends Screen {
                 syncControls();
             });
         }
+        keyboardViewport = keyboardOnly() ? addRenderableWidget(new KeyboardViewport(MARGIN + 1, viewTop,
+                canvasWidth - 2, bottom - viewTop - 26)) : null;
         int controlY = bottom - 21;
         zoomReadout = PhoneTypography.controlWidth(font, "000%") + 2;
         button("−", viewX, controlY, ZOOM_BUTTON_WIDTH, BUTTON_HEIGHT, () -> viewport.zoom(-1))
@@ -307,7 +312,7 @@ final class PhoneAccessoryEditor extends Screen {
             return;
         }
         placements.clear();
-        placements.addAll(next);
+        placements.addAll(PhoneAccessoryStore.local(profile));
         tool = null;
         status = "";
         select(selectedAfterSave);
@@ -438,10 +443,10 @@ final class PhoneAccessoryEditor extends Screen {
             removeSelected();
             return true;
         }
-        if (event.isEscape() && tool != null) {
+        if (event.isEscape() && (tool != null || keyboardViewport != null && keyboardViewport.isFocused() && selected >= 0)) {
             tool = null;
             status = "";
-            syncControls();
+            select(-1);
             return true;
         }
         return super.keyPressed(event);
@@ -479,6 +484,10 @@ final class PhoneAccessoryEditor extends Screen {
             shown = new ArrayList<>(placements);
             shown.set(selected, moving);
         }
+        if (keyboardViewport != null) {
+            mouseX = keyboardViewport.isFocused() ? keyboardViewport.aimX : -1;
+            mouseY = keyboardViewport.isFocused() ? keyboardViewport.aimY : -1;
+        }
         var hover = tool != null && dragButton < 0 ? viewport.pick(mouseX, mouseY) : null;
         var ghost = blocked ? moving : hover == null ? null : model.place(tool, hover, 0, toolPaint, snapping);
         String hint = status;
@@ -487,7 +496,7 @@ final class PhoneAccessoryEditor extends Screen {
             if (ghost == null) hint = placementHint(tool.style, hover);
             else if (occupied(ghost, -1)) hint = OCCUPIED;
             else if (blocked) hint = "Все семь креплений заняты";
-            else hint = "ЛКМ · закрепить";
+            else hint = keyboardViewport == null ? "ЛКМ · закрепить" : "Enter · закрепить";
         }
         viewport.draw(graphics, shown, ghost, blocked);
         if (current != null && moving == null) drawSelection(graphics, current);
@@ -501,7 +510,8 @@ final class PhoneAccessoryEditor extends Screen {
         }
         PhoneTypography.control(graphics, font, viewport.zoomPercent() + "%", MARGIN + 5 + ZOOM_BUTTON_WIDTH,
                 bottom - 21, zoomReadout, BUTTON_HEIGHT, TEXT);
-        var help = tool == null ? "ЛКМ или ПКМ — вращение   ·   СКМ — сдвиг   ·   Колесо — масштаб"
+        var help = keyboardViewport != null ? "Tab · выбор   Стрелки · прицел   Shift + стрелки · вращение   Enter · действие"
+                : tool == null ? "ЛКМ или ПКМ — вращение   ·   СКМ — сдвиг   ·   Колесо — масштаб"
                 : "ЛКМ — закрепить   ·   ПКМ — вращение   ·   Esc — отменить";
         PhoneTypography.fixedLeft(graphics, font, help, MARGIN, bottom + 3, 11, width - 2 * MARGIN, MUTED);
         super.extractRenderState(graphics, mouseX, mouseY, delta);
@@ -525,6 +535,57 @@ final class PhoneAccessoryEditor extends Screen {
 
     private EditorButton button(String label, int x, int y, int width, int height, Runnable action) {
         return addRenderableWidget(new EditorButton(label, x, y, width, height, action));
+    }
+
+    private final class KeyboardViewport extends Button {
+        private int aimX, aimY;
+
+        KeyboardViewport(int x, int y, int w, int h) {
+            super(x, y, w, h, Component.literal("Модель телефона"), button -> {}, DEFAULT_NARRATION);
+            aimX = x + w / 2;
+            aimY = y + h / 2;
+        }
+
+        @Override
+        public boolean keyPressed(KeyEvent event) {
+            if (event.isConfirmation()) {
+                if (tool != null) attach(aimX, aimY);
+                else {
+                    int hit = viewport.accessoryAt(aimX, aimY, placements);
+                    if (hit >= 0 || selected < 0 || model == null) select(hit);
+                    else {
+                        var entry = placements.get(selected);
+                        var surface = viewport.pick(aimX, aimY);
+                        var placed = model.place(entry.design(), surface, entry.option(), entry.paint(), snapping);
+                        if (placed == null) status = placementHint(entry.style(), surface);
+                        else if (occupied(placed, selected)) status = OCCUPIED;
+                        else replace(placed);
+                    }
+                }
+                return true;
+            }
+            int dx = (event.key() == InputConstants.KEY_RIGHT ? 1 : 0) - (event.key() == InputConstants.KEY_LEFT ? 1 : 0);
+            int dy = (event.key() == InputConstants.KEY_DOWN ? 1 : 0) - (event.key() == InputConstants.KEY_UP ? 1 : 0);
+            if (dx == 0 && dy == 0) return false;
+            if (event.hasShiftDown()) {
+                front.emphasis = rear.emphasis = false;
+                viewport.orbit(dx * 7, dy * 7);
+            } else if (event.hasControlDown()) viewport.pan(dx * 5, dy * 5);
+            else {
+                aimX = Math.clamp(aimX + dx * 3, getX() + 5, getRight() - 6);
+                aimY = Math.clamp(aimY + dy * 3, getY() + 5, getBottom() - 6);
+                status = "";
+            }
+            return true;
+        }
+
+        @Override
+        protected void extractContents(GuiGraphicsExtractor graphics, int mx, int my, float delta) {
+            if (!isFocused()) return;
+            PhoneButton.focusRing(graphics, getX(), getY(), getWidth(), getHeight(), MUTED);
+            graphics.fill(aimX - 4, aimY, aimX + 5, aimY + 1, ACCENT);
+            graphics.fill(aimX, aimY - 4, aimX + 1, aimY + 5, ACCENT);
+        }
     }
 
     private final class AccessoryCatalog extends ObjectSelectionList<AccessoryCatalog.Card> {
@@ -579,6 +640,7 @@ final class PhoneAccessoryEditor extends Screen {
             public boolean keyPressed(KeyEvent event) {
                 if (!event.isConfirmation()) return false;
                 choose(design);
+                if (keyboardViewport != null) PhoneAccessoryEditor.this.setFocused(keyboardViewport);
                 return true;
             }
 

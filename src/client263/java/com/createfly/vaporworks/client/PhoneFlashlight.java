@@ -35,7 +35,7 @@ import java.util.UUID;
 final class PhoneFlashlight {
     private static final Identifier WHITE =
             Identifier.fromNamespaceAndPath("vaporworks", "textures/misc/boombox_white.png");
-    private static final double REACH = 16, SPREAD = .43;
+    private static final double REACH = 13, SPREAD = .69;
     private static final double GLYPH_REACH = 3.2;
     private static final double GLYPH_RENDER_DISTANCE = 24;
     private static final Identifier GLYPH_MODEL = Identifier.fromNamespaceAndPath("vaporworks", PhoneHandset.NOTHING);
@@ -182,7 +182,7 @@ final class PhoneFlashlight {
         var bounds = beam.glyph() ? new AABB(beam.origin, beam.origin).inflate(GLYPH_REACH + 1.05) : coneBounds(beam);
         var collision = beam.holder == null ? CollisionContext.empty() : CollisionContext.of(beam.holder);
         double ambient = level.getMaxLocalRawBrightness(BlockPos.containing(beam.origin)) / 15.0;
-        double opacity = beam.glyph() ? .64 * (1 - .93 * ambient) : .88 - .42 * ambient;
+        double opacity = beam.glyph() ? .64 * (1 - .93 * ambient) : .38 * (1 - .72 * ambient);
         var spots = new ArrayList<Spot>();
         // Test the entire lit area so steps and sloped surfaces still catch the light.
         for (var pos : BlockPos.betweenClosed(bounds)) {
@@ -313,10 +313,12 @@ final class PhoneFlashlight {
 
     private static double flashlightPower(Vec3 delta, Vec3 forward, double diffuse) {
         double depth = delta.dot(forward);
+        if (depth <= 0 || depth >= REACH) return 0;
         double radius = Math.max(.28, SPREAD * depth);
-        double falloff = Math.clamp(1 - (delta.lengthSqr() - depth * depth) / (radius * radius), 0, 1);
-        double range = depth <= 0 ? 0 : Math.clamp((REACH - depth) / 5, 0, 1);
-        return falloff * falloff * (3 - 2 * falloff) * range * (.44 + .56 * diffuse);
+        double radial = Math.clamp(1 - (delta.lengthSqr() - depth * depth) / (radius * radius), 0, 1);
+        double edge = Math.clamp((REACH - depth) / 4, 0, 1);
+        double range = (1 - .60 * depth / REACH) * edge * edge * (3 - 2 * edge);
+        return radial * radial * (3 - 2 * radial) * range * (.60 + .40 * diffuse);
     }
 
     private static double blendVisibility(int bits, double u, double v) {

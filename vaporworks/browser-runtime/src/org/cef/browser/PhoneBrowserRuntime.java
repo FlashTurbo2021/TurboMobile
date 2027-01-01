@@ -11,7 +11,9 @@ import java.util.function.Consumer;
 import me.friwi.jcefmaven.CefAppBuilder;
 import org.cef.*;
 import org.cef.callback.CefDragData;
+import org.cef.callback.CefJSDialogCallback;
 import org.cef.handler.*;
+import org.cef.misc.BoolRef;
 
 /** CPU offscreen Chromium. No JOGL canvas and no Minecraft graphics calls. */
 public final class PhoneBrowserRuntime extends CefBrowser_N implements CefRenderHandler {
@@ -27,6 +29,7 @@ public final class PhoneBrowserRuntime extends CefBrowser_N implements CefRender
     private volatile double zoom=2.2239;
     @Override public synchronized void setFocus(boolean value){if(focused==value)return;focused=value;super.setFocus(value);}
     private volatile boolean visible=true;
+    private volatile boolean keyboardOnly;
     private volatile String allowedHost="";
     private String application="";
     private final java.util.List<String> visits=new java.util.ArrayList<>();private int visitIndex=-1;private String historyTarget="";
@@ -83,6 +86,25 @@ public final class PhoneBrowserRuntime extends CefBrowser_N implements CefRender
             client.addDisplayHandler(new CefDisplayHandlerAdapter(){public void onAddressChange(CefBrowser b,CefFrame f,String url){if(f.isMain()){browser.visited(url);address(url);}}});
             client.addLoadHandler(new CefLoadHandlerAdapter(){public void onLoadingStateChange(CefBrowser b,boolean busy,boolean back,boolean forward){loading(busy);}public void onLoadEnd(CefBrowser b,CefFrame f,int code){if(f.isMain())b.setZoomLevel(browser.zoom);}});
             client.addContextMenuHandler(new CefContextMenuHandlerAdapter(){public void onBeforeContextMenu(CefBrowser b,CefFrame f,org.cef.callback.CefContextMenuParams params,org.cef.callback.CefMenuModel menu){menu.clear();}});
+            client.addDialogHandler((b, mode, title, path, filters, extensions, descriptions, callback) -> {
+                if (!browser.keyboardOnly) return false;
+                callback.Cancel();
+                return true;
+            });
+            client.addJSDialogHandler(new CefJSDialogHandlerAdapter() {
+                @Override public boolean onJSDialog(CefBrowser b, String origin, JSDialogType type, String message,
+                                                     String prompt, CefJSDialogCallback callback, BoolRef suppress) {
+                    if (browser.keyboardOnly) suppress.set(true);
+                    return false;
+                }
+
+                @Override public boolean onBeforeUnloadDialog(CefBrowser b, String message, boolean reloading,
+                                                               CefJSDialogCallback callback) {
+                    if (!browser.keyboardOnly) return false;
+                    callback.Continue(true, "");
+                    return true;
+                }
+            });
             client.addLifeSpanHandler(new CefLifeSpanHandlerAdapter(){public boolean onBeforePopup(CefBrowser b,CefFrame f,String target,String name){if(target.matches("(?i)^https?://.*")&&browser.allowed(target))b.loadURL(target);return true;}public void onAfterCreated(CefBrowser b){browser.wasResized(browser.WIDTH,browser.HEIGHT);browser.setZoomLevel(browser.zoom);browser.setFocus(true);}});
             browser.createImmediately();
             Thread writer=new Thread(()->{try{while(!socket.isClosed()){heartbeat();if(browser.visible){Frame f=browser.frame;browser.frame=null;if(f!=null)image(f);}Thread.sleep(browser.visible?33:500);}}catch(Exception e){System.exit(0);}},"Frames");writer.setDaemon(true);writer.start();
@@ -98,6 +120,7 @@ public final class PhoneBrowserRuntime extends CefBrowser_N implements CefRender
                 case 8 -> {browser.visible=in.readBoolean();browser.setWindowVisibility(browser.visible);browser.setFocus(browser.visible);browser.setWindowlessFrameRate(browser.visible?30:1);if(!browser.visible){browser.pressed=0;browser.executeJavaScript("document.querySelectorAll('video,audio').forEach(e=>e.pause())",browser.getURL(),0);}else if(browser.view!=null)browser.frame=new Frame(browser.WIDTH,browser.HEIGHT,browser.view);}
                 case 9 -> {browser.allowedHost=in.readUTF();String appName=in.readUTF();if(!browser.application.equals(appName)){browser.application=appName;browser.resetVisits();}}
                 case 12 -> browser.resetVisits();
+                case 13 -> browser.keyboardOnly=in.readBoolean();
                 case 10 -> browser.history(1);
                 case 11 -> {int w=in.readInt(),h=in.readInt();double zoom=in.readDouble();if(w<1||h<1||w>4096||h>4096||!Double.isFinite(zoom))throw new IOException("Invalid viewport");synchronized(browser){browser.WIDTH=w;browser.HEIGHT=h;browser.zoom=zoom;browser.setZoomLevel(zoom);browser.frame=null;browser.view=null;browser.source.setSize(w,h);browser.wasResized(w,h);}}
                 default -> throw new IOException("Unknown command");

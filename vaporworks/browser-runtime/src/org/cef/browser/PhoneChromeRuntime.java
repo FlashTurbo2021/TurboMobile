@@ -108,6 +108,10 @@ final class PhoneChromeRuntime implements AutoCloseable, WebSocket.Listener {
         case 8 -> {visible=in.readBoolean();if(visible){cast();command("Page.bringToFront",obj());}else{buttons=0;frame.set(null);eval("document.querySelectorAll('video,audio').forEach(e=>e.pause())");command("Page.stopScreencast",obj());}}
         case 9 -> {host=in.readUTF();String app=in.readUTF();if(!application.equals(app)){application=app;resetHistory();}}case 12 -> resetHistory();case 10 -> history(1);
         case 11 -> {width=in.readInt();height=in.readInt();double zoom=in.readDouble();if(width<1||height<1||width>4096||height>4096||!Double.isFinite(zoom))throw new IOException("Invalid viewport");scale=Math.pow(1.2,zoom);command("Page.stopScreencast",obj());resize();if(visible)cast();}
+        case 13 -> {
+            boolean keyboardOnly = in.readBoolean();
+            command("Page.setInterceptFileChooserDialog", obj("enabled", keyboardOnly, "cancel", keyboardOnly));
+        }
         default -> throw new IOException("Unknown command");
     }}
     private synchronized void writeFrame(String data)throws IOException{

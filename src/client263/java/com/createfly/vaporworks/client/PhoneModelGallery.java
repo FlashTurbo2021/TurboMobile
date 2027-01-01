@@ -35,6 +35,8 @@ final class PhoneModelGallery extends Screen {
         this.editor = editor;
     }
 
+    boolean keyboardOnly() { return editor.keyboardOnly(); }
+
     static String label(String model) {
         return switch (model) {
             case "handset_001" -> "iPhone 18 Pro";

@@ -14,7 +14,7 @@ final class PhoneArcadeView {
     private static final double WAVE_SPACING = PhoneCourier.WAVE_SPACING;
 
     static void draw(GuiGraphicsExtractor graphics, PhoneGame game, PhoneArcadeInput.Bounds bounds, int record,
-                     PhoneArcadeRace race, boolean orbit) {
+                     PhoneArcadeRace race, boolean orbit, boolean keyboard) {
         switch (game.kind) {
             case COURIER -> courier(graphics, bounds, game);
             case ORB_BURST -> PhoneOrbBurstView.draw(graphics, bounds, game.orbBurst, game.paused || game.over);
@@ -32,9 +32,11 @@ final class PhoneArcadeView {
             chip(graphics, x + w - chipWidth - 7, y + 7, chipWidth, label);
         }
         String controls = switch (game.kind) {
-            case COURIER -> game.courier.started() ? "← полоса →     ↑ прыжок     ↓ подкат" : "Коснись трассы, чтобы начать";
-            case ORB_BURST -> orbit ? "Проведи, чтобы повернуть поле" : "Наведи и отпусти, чтобы запустить шар";
-            case BIRD -> game.birdStarted ? "Касание · взмах" : "Коснись экрана для взлёта";
+            case COURIER -> game.courier.started() ? "← полоса →     ↑ прыжок     ↓ подкат"
+                    : keyboard ? "Enter · старт" : "Коснись трассы, чтобы начать";
+            case ORB_BURST -> keyboard ? (orbit ? "Стрелки · вращение поля" : "← → прицел     Enter · пуск")
+                    : orbit ? "Проведи, чтобы повернуть поле" : "Наведи и отпусти, чтобы запустить шар";
+            case BIRD -> keyboard ? "↑ / Enter · взмах" : game.birdStarted ? "Касание · взмах" : "Коснись экрана для взлёта";
             default -> "";
         };
         if (!game.over && !game.paused) chip(graphics, x + 9, y + h - 26, w - 18, controls);

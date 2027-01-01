@@ -21,6 +21,9 @@ import java.util.List;
 
 final class PhoneAccessoryModel {
     private static final float GRID = 1f / 16;
+    private static final float[] NEARBY = {0, -.015f, .015f, -.034f, .034f, -.064f, .064f, -.095f, .095f};
+    private static final float[] ACROSS_PANEL = {0, -.035f, .035f, -.075f, .075f, -.13f, .13f, -.20f, .20f,
+            -.28f, .28f, -.40f, .40f, -.55f, .55f, -.75f, .75f};
 
     private enum Material { CASE, GLASS, HARDWARE, DECAL }
 
@@ -217,26 +220,34 @@ final class PhoneAccessoryModel {
         return place(entry.design(), pick(point, normal), entry.option(), entry.paint(), false);
     }
 
-    PhoneAccessories.Placement transferCharm(PhoneAccessoryModel source, PhoneAccessories.Placement entry,
-                                             PhoneFold fold, boolean opening, List<PhoneAccessories.Placement> occupied) {
+    PhoneAccessories.Placement transfer(PhoneAccessoryModel source, PhoneAccessories.Placement entry,
+                                        PhoneFold hinge, boolean opening, List<PhoneAccessories.Placement> occupied) {
         var point = entry.point().sub(source.min).div(source.max.sub(source.min, new Vector3f()));
-        int axis = fold == PhoneFold.FLIP ? 1 : 0;
+        int axis = hinge == PhoneFold.FLIP ? 1 : 0;
         float alongHinge = point.get(axis);
-        point.setComponent(axis, opening ? (fold == PhoneFold.FLIP ? .5f : 0) + .5f * alongHinge
-                : fold == PhoneFold.FLIP ? Math.abs(2 * alongHinge - 1) : 1 - Math.abs(2 * alongHinge - 1));
+        // The negative half carries the rear housing. The positive half rotates onto the cover screen.
+        if (entry.face().normal().get(axis) == 0) {
+            point.setComponent(axis, opening ? .5f * alongHinge : 1 - Math.abs(2 * alongHinge - 1));
+        }
         point.set(Mth.lerp(Math.clamp(point.x, .035f, .965f), min.x, max.x),
                 Mth.lerp(Math.clamp(point.y, .035f, .965f), min.y, max.y),
                 Mth.lerp(Math.clamp(point.z, .10f, .90f), min.z, max.z));
-        return refit(entry, point, occupied);
+        var fitted = refit(entry, point, occupied, NEARBY);
+        // A camera island or a cord on the other leaf can occupy the projected point.
+        return fitted != null ? fitted : refit(entry, point, occupied, ACROSS_PANEL);
     }
 
     PhoneAccessories.Placement refit(PhoneAccessories.Placement entry, Vector3f point,
                                     List<PhoneAccessories.Placement> occupied) {
+        return refit(entry, point, occupied, NEARBY);
+    }
+
+    private PhoneAccessories.Placement refit(PhoneAccessories.Placement entry, Vector3f point,
+                                             List<PhoneAccessories.Placement> occupied, float[] probe) {
         var normal = entry.face().normal();
         var up = entry.face().up();
         var right = up.cross(normal, new Vector3f());
         // Pin to the baked housing, including its rounded corners and camera cutouts.
-        float[] probe = {0, -.015f, .015f, -.034f, .034f, -.064f, .064f, -.095f, .095f};
         for (float dy : probe) {
             for (float dx : probe) {
                 var hit = pick(point.fma(dx, right, new Vector3f()).fma(dy, up), normal);

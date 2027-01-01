@@ -46,6 +46,8 @@ public final class PhoneGripPreview extends Screen {
 
     public PhoneHandset handset() { return handset; }
 
+    boolean keyboardOnly() { return editor.keyboardOnly(); }
+
     public boolean unfolded() { return unfolded; }
 
     public PhoneAccessoryRender.Visual accessories() { return accessories; }

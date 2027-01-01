@@ -25,6 +25,10 @@ final class FoxMobileApp {
         return FabricLoader.getInstance().isModLoaded("svc-fox-mobile");
     }
 
+    static boolean owns(Screen screen) {
+        return screen != null && screen.getClass().getName().startsWith(PACKAGE + "gui.");
+    }
+
     static Identifier tile() {
         if (tileLoaded) return TILE;
         Minecraft minecraft = Minecraft.getInstance();
