@@ -7,7 +7,7 @@ def deepFreeze = minecraftTarget in ['26.4', '26.4.1']
 def platform = deepFreeze ? 'platform264' : 'platform263'
 def fabricApi = ['26.3': '0.165.0', '26.4': '0.169.4', '26.4.1': '0.170.1'][minecraftTarget] + "+${minecraftTarget}"
 def fabricLoader = deepFreeze ? '0.20.1' : loader_version
-version = deepFreeze ? '2.2.82-client+mc26.4' : '2.2.82-client+mc26.3'
+version = deepFreeze ? '2.2.83-client+mc26.4' : '2.2.83-client+mc26.3'
 base { archivesName = 'vaporworks' }
 def curseforgeRelease = providers.gradleProperty('curseforgeRelease').isPresent()
 layout.buildDirectory = layout.projectDirectory.dir("build/${curseforgeRelease ? 'curseforge' : 'client'}-${minecraftTarget}")
@@ -140,7 +140,7 @@ tasks.register('prepareClientOnlyGameCheck', Copy) {
     inputs.property('phoneGameCheck', providers.gradleProperty('phoneGameCheck').isPresent())
     inputs.property('phoneMenuCheck', providers.gradleProperty('phoneMenuCheck').isPresent())
     doLast {
-        file(layout.buildDirectory.file('verification-mod/verification.mixins.json')).text = '''{"required":true,"package":"flashturbo.turbomobile.verification.mixin","compatibilityLevel":"JAVA_25","client":["GameCaptureMixin"],"injectors":{"defaultRequire":1}}'''
+        file(layout.buildDirectory.file('verification-mod/verification.mixins.json')).text = '''{"required":true,"package":"flashturbo.turbomobile.verification.mixin","compatibilityLevel":"JAVA_25","client":["GameCaptureMixin","HandCaptureMixin"],"injectors":{"defaultRequire":1}}'''
         file(layout.buildDirectory.file('verification-mod/fabric.mod.json')).text = '''{"schemaVersion":1,"id":"vaporworks_client_verification","version":"1","environment":"client","entrypoints":{"client":["flashturbo.turbomobile.clientonly.GameVerification"]},"mixins":["verification.mixins.json"]}'''.replace('flashturbo.turbomobile.clientonly.GameVerification', providers.gradleProperty('phoneMenuCheck').isPresent() ? 'flashturbo.turbomobile.client.PhoneMenuVerification' : providers.gradleProperty('laptopGameCheck').isPresent() ? 'flashturbo.turbomobile.clientonly.LaptopVerification' : providers.gradleProperty('browserGameCheck').isPresent() ? 'flashturbo.turbomobile.clientonly.BrowserVerification' : providers.gradleProperty('musicGameCheck').isPresent() ? 'flashturbo.turbomobile.clientonly.MusicVerification' : providers.gradleProperty('callGameCheck').isPresent() ? 'flashturbo.turbomobile.clientonly.CallVerification' : providers.gradleProperty('phoneGameCheck').isPresent() ? 'flashturbo.turbomobile.clientonly.PhoneVerification' : 'flashturbo.turbomobile.clientonly.GameVerification')
     }
 }

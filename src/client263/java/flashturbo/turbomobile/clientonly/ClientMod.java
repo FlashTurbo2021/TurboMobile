@@ -28,6 +28,7 @@ public final class ClientMod implements ClientModInitializer {
         flashturbo.turbomobile.client.PhoneCallView.registerKey();
         flashturbo.turbomobile.client.PhoneWallMount.register();
         flashturbo.turbomobile.client.PhoneTricks.register();
+        ClientLifecycleEvents.CLIENT_STARTED.register(mc -> PhoneHandRender.registerAnimationCompatibility());
         HandsetShellGeometry.register();
         ClientTickEvents.END_CLIENT_TICK.register(PhoneAccessoryRender::tick);
         ClientTickEvents.END_CLIENT_TICK.register(mc->{RelayClient.tick(mc);flashturbo.turbomobile.client.PhoneClient.tickCalls(mc);HookahMarkers.tick(mc);HookahHoses.tick(mc);ClientSmoke.tick(mc);ClientVisualToken.tick(mc);BoomboxAudio.tick(mc);BoomboxCarry.tick(mc);if(mc.level==null)BoomboxAudio.stopIfLoaded();});

@@ -24,6 +24,8 @@ public interface HandsetAvatarState {
     void vaporworks$setDraw(InteractionHand hand, float ticks);
     PhoneTricks.AvatarMotion vaporworks$trick();
     void vaporworks$setTrick(PhoneTricks.AvatarMotion trick);
+    boolean vaporworks$hideFirstPersonBodyItems();
+    void vaporworks$setHideFirstPersonBodyItems(boolean hide);
 
     static boolean holdsPhone(AvatarRenderState state) {
         var phone = (HandsetAvatarState) state;

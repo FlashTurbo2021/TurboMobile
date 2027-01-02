@@ -48,6 +48,7 @@ import net.minecraft.world.item.component.CustomModelData;
 import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.saveddata.maps.MapId;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -73,6 +74,9 @@ import static flashturbo.turbomobile.client.PhoneMenuVerification.*;
 /** Exercises the feature paths that need a live world, GUI and graphics device. */
 final class TurboMobileFeatureVerification {
     private static String capture;
+    private static HumanoidArm expectedHand;
+    private static int holdingHands, otherHands;
+    private static String handRenderError;
     private static String film;
     private static long filmSpacing;
     private static long nextFilmFrame;
@@ -119,9 +123,9 @@ final class TurboMobileFeatureVerification {
         MARKUP_START, MARKUP, SHARED_PHOTO, CAMERA, CAMERA_PHOTO, CAMERA_VIDEO, CAMERA_FILE, GALLERY_VIDEO,
         ACCESSORY_GHOST, ACCESSORY_OVERLAP, ACCESSORIES,
         ACCESSORIES_OPEN, TRACK_READY, WALK, SPRINT, STILL, JUMP, LAND, HANDSET, LOWERED_WALK,
-        ITEM_LAUNCHER, ITEM_FOLD, ITEM_EDITOR, ITEM_SWING, ITEM_PAGE_FORWARD, ITEM_PAGE_REVERSE,
+        ITEM_LAUNCHER, ITEM_FOLD, ITEM_LOOK_DOWN, ITEM_EDITOR, ITEM_SWING, ITEM_PAGE_FORWARD, ITEM_PAGE_REVERSE,
         ITEM_APP, ITEM_FOX_MAIN, ITEM_FOX_CONTACTS, ITEM_SWITCH, ITEM_WALK_GAME, ITEM_WALK_CAMERA,
-        ITEM_OFFHAND, ITEM_RELEASE, WALL,
+        ITEM_OFFHAND, ITEM_RELEASE, ITEM_MAP, WALL_SETUP, WALL,
         PREVIEW, MOUNTED, WALL_SHUTTER, WALL_CAPTURE, WALL_ARM, WALL_VIDEO, WALL_STOP, WALL_FILE, WALL_REMOVED,
         TOSS, RAISED_TOSS_READY, RAISED_TOSS, TOSS_MISS, SPIN, TRICK_DROP, SPIN_HELD, SPIN_RELEASE,
         FLIP_OPEN, FLIP_CLOSED, FLIP_REOPEN, PROP_INSPECT, PROP_RELEASE, PROP_TOSS, PROP_MISS, PROP_DROP,
@@ -162,7 +166,7 @@ final class TurboMobileFeatureVerification {
                 + "filmed charm motion while walking, sprinting, jumping and landing, charm motion on folds and swings, "
                 + "main-hand launcher, keyboard file import, "
                 + (foxRendered ? "rendered Fox dialer and contacts with keyboard navigation and a captured cursor, " : "")
-                + "offhand launcher, item switch and removal, "
+                + "one render per hand with a raised phone, while looking down, in the offhand and alongside a map, item switch and removal, "
                 + "quick tumbling same-hand toss with a timed catch, raised toss and a missed catch, "
                 + "fingertip spinner, held rotation past the timed limit, Flip screens in open and closed poses, prop spinner, catch and drop, "
                 + "separate trick skill progress, "
@@ -179,6 +183,13 @@ final class TurboMobileFeatureVerification {
         var frames = client.gameDirectory.toPath().resolve("verification-frames");
         if (capture != null) {
             Screenshot.grab(frames.toFile(), capture, client.gameRenderer.mainRenderTarget(), 1, ignored -> {});
+            if (expectedHand != null) {
+                if (holdingHands != 1 || otherHands > 1) {
+                    handRenderError = "%s drew the phone hand %d times and the other hand %d times"
+                            .formatted(capture, holdingHands, otherHands);
+                }
+                expectedHand = null;
+            }
             capture = null;
         }
         long now = System.nanoTime();
@@ -187,6 +198,19 @@ final class TurboMobileFeatureVerification {
             Screenshot.grab(frames.resolve(film).toFile(), "%03d.png".formatted(filmFrame++),
                     client.gameRenderer.mainRenderTarget(), 1, ignored -> {});
         }
+    }
+
+    static void captureHand(HumanoidArm arm) {
+        if (expectedHand == null) return;
+        if (arm == expectedHand) holdingHands++;
+        else otherHands++;
+    }
+
+    private static void expectHand(Minecraft client, InteractionHand hand, String screenshot) {
+        expectedHand = hand.asArm(client.player.getMainArm());
+        holdingHands = 0;
+        otherHands = 0;
+        capture = screenshot;
     }
 
     private static void startFilm(Minecraft client, String name, int fps) throws java.io.IOException {
@@ -198,6 +222,7 @@ final class TurboMobileFeatureVerification {
     }
 
     boolean tick(Minecraft client) throws Exception {
+        require(handRenderError == null, handRenderError);
         if (ticks == 0 && capture != null) return false;
         if (++ticks > 240) throw new AssertionError("timed out during " + step);
         if (film != null) look(client, client.player.getEyePosition().add(0, 0, 1));
@@ -767,12 +792,12 @@ final class TurboMobileFeatureVerification {
                 require(PhoneCallView.hideHeldItem(InteractionHand.MAIN_HAND, heldFixture)
                                 && !PhoneCallView.hideHeldItem(InteractionHand.OFF_HAND, heldFixture),
                         "only the active hand's phone item is hidden by the launcher");
-                capture = "turbomobile-item-launcher.png";
+                expectHand(client, InteractionHand.MAIN_HAND, "turbomobile-item-launcher.png");
                 client.options.keyUse.setDown(false);
-                clickHandModeBinding("hingeBind");
                 next(Step.ITEM_FOLD);
             }
             case ITEM_FOLD -> {
+                if (ticks == 1) pressHandKey(client, InputConstants.KEY_F8);
                 var motion = PhoneAccessoryRender.visual(client.player, accessoryProfile + "_open");
                 foldLift = Math.max(foldLift, Math.abs(motion.lift()));
                 if (ticks == 4) {
@@ -786,6 +811,13 @@ final class TurboMobileFeatureVerification {
                 require(PhoneHandMode.columns() == 8 && ids.contains("camera") && ids.contains("clock")
                                 && PhoneHandMode.apps().stream().filter(entry -> PhoneLauncherGrid.recent(entry.slot())).count() == 4,
                         "the raised Duo projects the same two launcher pages");
+                look(client, client.player.getEyePosition().add(0, -2, 1));
+                next(Step.ITEM_LOOK_DOWN);
+            }
+            case ITEM_LOOK_DOWN -> {
+                if (ticks == 4) expectHand(client, InteractionHand.MAIN_HAND, "turbomobile-item-look-down.png");
+                if (ticks < 6 || capture != null) return false;
+                look(client, client.player.getEyePosition().add(0, 0, 1));
                 focusHandApp(PhoneAccessoryEditor.APP);
                 pressHandKey(client, InputConstants.KEY_RETURN);
                 next(Step.ITEM_EDITOR);
@@ -818,7 +850,7 @@ final class TurboMobileFeatureVerification {
                         "Done returns to the held launcher and restores the gameplay cursor");
                 require(PhoneHandMode.apps().contains(new PhoneHandMode.App(PhoneAccessoryEditor.APP, PhoneLauncherGrid.recentSlot(0))),
                         "the editor opens like other apps and appears first in recents");
-                clickHandModeBinding("hingeBind");
+                pressHandKey(client, InputConstants.KEY_F8);
                 next(Step.ITEM_SWING);
             }
             case ITEM_SWING -> {
@@ -1034,7 +1066,7 @@ final class TurboMobileFeatureVerification {
                 require(client.gui.screen() == null && PhoneHandMode.usingHeldPhone()
                                 && PhoneHandMode.displayHand() == InteractionHand.OFF_HAND,
                         "right click uses the real offhand phone when the main hand is empty");
-                capture = "turbomobile-item-offhand.png";
+                expectHand(client, InteractionHand.OFF_HAND, "turbomobile-item-offhand.png");
                 next(Step.ITEM_RELEASE);
             }
             case ITEM_RELEASE -> {
@@ -1044,6 +1076,23 @@ final class TurboMobileFeatureVerification {
                     return false;
                 }
                 if (PhoneHandMode.raised()) return false;
+                var map = new ItemStack(Items.FILLED_MAP);
+                map.set(DataComponents.MAP_ID, new MapId(0));
+                equipInspectionStack(client, map);
+                toggleHandset();
+                next(Step.ITEM_MAP);
+            }
+            case ITEM_MAP -> {
+                if (ticks < 10 || PhoneHandDisplay.frame() == null) return false;
+                require(PhoneCallView.inHand() && !PhoneHandMode.usingHeldPhone()
+                                && PhoneHandMode.displayHand() == InteractionHand.OFF_HAND,
+                        "F6 raises a virtual phone alongside the map");
+                expectHand(client, InteractionHand.OFF_HAND, "turbomobile-item-map.png");
+                next(Step.WALL_SETUP);
+            }
+            case WALL_SETUP -> {
+                PhoneHandMode.lower();
+                equipInspectionStack(client, ItemStack.EMPTY);
                 client.player.getInventory().setSelectedSlot(0);
                 wall = BlockPos.containing(client.player.getEyePosition()).south(2);
                 setWall(client, true);
@@ -1137,7 +1186,7 @@ final class TurboMobileFeatureVerification {
                 trickHandset = player.getMainHandItem().copy();
                 client.gameMode.handleCreativeModeItemAdd(trickHandset.copy(), 36 + slot);
                 startFilm(client, "toss-motion", 24);
-                clickTrick(PhoneTricks.Trick.TOSS);
+                clickTrick(client, PhoneTricks.Trick.TOSS);
                 next(Step.TOSS);
             }
             case TOSS -> {
@@ -1168,7 +1217,7 @@ final class TurboMobileFeatureVerification {
                     client.keyboardHandler.keyPress(client.getWindow().handle(), InputConstants.REPEAT,
                             GuiCompat.keyEvent(InputConstants.KEY_F9, InputConstants.KEY_F9, 0));
                 }
-                if (elapsed == target - 1) clickTrick(PhoneTricks.Trick.TOSS);
+                if (elapsed == target - 1) clickTrick(client, PhoneTricks.Trick.TOSS);
                 if (elapsed == contact + 2) {
                     require(motion.rise() == motion.handRise() && motion.rise() < 0, "wrist follows through on contact");
                     capture = "turbomobile-trick-catch.png";
@@ -1177,7 +1226,7 @@ final class TurboMobileFeatureVerification {
             case RAISED_TOSS_READY -> {
                 if (!PhoneHandMode.raised()) return false;
                 startFilm(client, "raised-toss-motion", 24);
-                clickTrick(PhoneTricks.Trick.TOSS);
+                clickTrick(client, PhoneTricks.Trick.TOSS);
                 next(Step.RAISED_TOSS);
             }
             case RAISED_TOSS -> {
@@ -1212,7 +1261,7 @@ final class TurboMobileFeatureVerification {
                 trickHandset.set(DataComponents.CUSTOM_NAME, Component.literal("handset_009"));
                 client.player.getInventory().setItem(Inventory.SLOT_OFFHAND, trickHandset.copy());
                 client.gameMode.handleCreativeModeItemAdd(trickHandset.copy(), 45);
-                clickTrick(PhoneTricks.Trick.SPIN);
+                clickTrick(client, PhoneTricks.Trick.SPIN);
                 next(Step.SPIN);
             }
             case SPIN -> {
@@ -1233,8 +1282,7 @@ final class TurboMobileFeatureVerification {
                 if (!removeFixtureDrop(client)) return false;
                 client.gui.hud.setOverlayMessage(Component.empty(), false);
                 equipInspectionStack(client, trickHandset);
-                holdSpin(true);
-                clickTrick(PhoneTricks.Trick.SPIN);
+                holdSpin(client, true);
                 startFilm(client, "held-spinner", 30);
                 next(Step.SPIN_HELD);
             }
@@ -1247,7 +1295,7 @@ final class TurboMobileFeatureVerification {
                         && Math.abs(motion.roll() - nextPose.roll()) > 45
                         && declared(PhoneTricks.class, "current").get(null) == null,
                         "holding continues active spin past the timed trick");
-                holdSpin(false);
+                holdSpin(client, false);
                 next(Step.SPIN_RELEASE);
             }
             case SPIN_RELEASE -> {
@@ -1266,14 +1314,14 @@ final class TurboMobileFeatureVerification {
                 require(PhoneHandMode.usingHeldPhone() && PhoneCallView.handset(client.player).model().equals("handset_009")
                         && PhoneHandMode.unfolded(), "the held Flip opens to its inner display");
                 capture = "turbomobile-flip-open.png";
-                clickHandModeBinding("hingeBind");
+                pressHandKey(client, InputConstants.KEY_F8);
                 next(Step.FLIP_CLOSED);
             }
             case FLIP_CLOSED -> {
                 if (ticks < 12 || PhoneHandDisplay.frame() == null) return false;
                 require(!PhoneHandMode.unfolded(), "F8 closes the Flip to its cover display");
                 capture = "turbomobile-flip-closed.png";
-                clickHandModeBinding("hingeBind");
+                pressHandKey(client, InputConstants.KEY_F8);
                 next(Step.FLIP_REOPEN);
             }
             case FLIP_REOPEN -> {
@@ -1284,8 +1332,7 @@ final class TurboMobileFeatureVerification {
                 inspectedProp = new ItemStack(Items.IRON_INGOT);
                 inspectedProp.set(DataComponents.CUSTOM_NAME, Component.literal(model.id()));
                 equipInspectionStack(client, inspectedProp);
-                holdSpin(true);
-                clickTrick(PhoneTricks.Trick.SPIN);
+                holdSpin(client, true);
                 next(Step.PROP_INSPECT);
             }
             case PROP_INSPECT -> {
@@ -1297,7 +1344,7 @@ final class TurboMobileFeatureVerification {
                         && motion.rise() == 0 && PhoneTricks.motion(client, false, InteractionHand.MAIN_HAND, 1) == null,
                         "the prop uses the same sustained spinner speed and grip as the phone");
                 capture = "turbomobile-prop-inspect.png";
-                holdSpin(false);
+                holdSpin(client, false);
                 next(Step.PROP_RELEASE);
             }
             case PROP_RELEASE -> {
@@ -1305,7 +1352,7 @@ final class TurboMobileFeatureVerification {
                 require(PhoneTricks.emitterMotion(client, InteractionHand.MAIN_HAND, 1) == null
                         && ItemStack.matches(client.player.getMainHandItem(), inspectedProp), "the prop returns to its regular pose");
                 tossBefore = PhoneTricks.skill(client, PhoneTricks.Trick.TOSS);
-                clickTrick(PhoneTricks.Trick.TOSS);
+                clickTrick(client, PhoneTricks.Trick.TOSS);
                 next(Step.PROP_TOSS);
             }
             case PROP_TOSS -> {
@@ -1316,7 +1363,7 @@ final class TurboMobileFeatureVerification {
                             && PhoneTricks.skill(client, PhoneTricks.Trick.TOSS).equals(tossBefore.completed(true)),
                             "catching an emitter keeps the original item and trains the common toss skill");
                     client.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
-                    clickTrick(PhoneTricks.Trick.TOSS);
+                    clickTrick(client, PhoneTricks.Trick.TOSS);
                     next(Step.PROP_MISS);
                     return false;
                 }
@@ -1330,7 +1377,7 @@ final class TurboMobileFeatureVerification {
                     verifyVerticalToss(motion);
                     capture = "turbomobile-prop-toss.png";
                 }
-                if (elapsed == target - 1) clickTrick(PhoneTricks.Trick.TOSS);
+                if (elapsed == target - 1) clickTrick(client, PhoneTricks.Trick.TOSS);
             }
             case PROP_MISS -> {
                 var attempt = declared(PhoneTricks.class, "current").get(null);
@@ -1433,7 +1480,7 @@ final class TurboMobileFeatureVerification {
                     equipInspectionStack(client, duo);
                 } else if (ticks == 4) {
                     require(!PhoneCallView.inHand() && !PhoneHandMode.unfolded("handset_008"), "the regular held Duo starts closed");
-                    clickHandModeBinding("hingeBind");
+                    pressHandKey(client, InputConstants.KEY_F8);
                 }
                 if (ticks < 12) return false;
                 require(!PhoneCallView.inHand() && PhoneHandMode.unfolded("handset_008")
@@ -1443,7 +1490,7 @@ final class TurboMobileFeatureVerification {
             }
             case LOWERED_FOLD_CLOSED -> {
                 if (capture != null) return false;
-                if (ticks == 1) clickHandModeBinding("hingeBind");
+                if (ticks == 1) pressHandKey(client, InputConstants.KEY_F8);
                 if (ticks < 8) return false;
                 require(!PhoneHandMode.unfolded("handset_008"), "F8 folds the regular held Duo again");
                 capture = "turbomobile-duo-lowered-closed.png";
@@ -1457,10 +1504,10 @@ final class TurboMobileFeatureVerification {
                     client.player.getInventory().setItem(Inventory.SLOT_OFFHAND, fold.copy());
                     client.gameMode.handleCreativeModeItemAdd(fold, 45);
                 } else if (ticks == 4) {
-                    clickHandModeBinding("hingeBind");
+                    pressHandKey(client, InputConstants.KEY_F8);
                 } else if (ticks == 9) {
                     require(PhoneHandMode.unfolded("handset_010") && !PhoneCallView.inHand(), "F8 unfolds the offhand Galaxy Fold");
-                    clickHandModeBinding("hingeBind");
+                    pressHandKey(client, InputConstants.KEY_F8);
                 }
                 if (ticks < 14) return false;
                 require(!PhoneHandMode.unfolded("handset_010"), "F8 folds the offhand Galaxy Fold again");
@@ -2662,12 +2709,12 @@ final class TurboMobileFeatureVerification {
                 point.y * window.getScreenHeight() / window.getGuiScaledHeight(), 0, 0);
     }
 
-    private static void clickTrick(PhoneTricks.Trick trick) {
-        KeyMapping.click(InputConstants.Type.KEYBOARD.getOrCreate(trick.defaultKey));
+    private static void clickTrick(Minecraft client, PhoneTricks.Trick trick) {
+        pressHandKey(client, trick.defaultKey);
     }
 
-    private static void holdSpin(boolean down) {
-        KeyMapping.set(InputConstants.Type.KEYBOARD.getOrCreate(PhoneTricks.Trick.SPIN.defaultKey), down);
+    private static void holdSpin(Minecraft client, boolean down) {
+        handKey(client, PhoneTricks.Trick.SPIN.defaultKey, down ? InputConstants.PRESS : InputConstants.RELEASE);
     }
 
     private static void equipInspectionStack(Minecraft client, ItemStack stack) {
@@ -2714,11 +2761,8 @@ final class TurboMobileFeatureVerification {
     }
 
     private static void toggleHandset() throws ReflectiveOperationException {
-        clickHandModeBinding("bind");
-    }
-
-    private static void clickHandModeBinding(String name) throws ReflectiveOperationException {
-        KeyMapping.click(((KeyMapping) declared(PhoneHandMode.class, name).get(null)).getDefaultKey());
+        var bind = (KeyMapping) declared(PhoneHandMode.class, "bind").get(null);
+        KeyMapping.click(bind.getDefaultKey());
     }
 
     private static void pressHandKey(Minecraft client, int key) {

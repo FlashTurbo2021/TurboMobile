@@ -36,7 +36,7 @@ abstract class HandsetItemLayerMixin extends ItemInHandLayer<AvatarRenderState, 
     private void vaporworks$holdPhone(AvatarRenderState state, ItemStackRenderState itemState, ItemStack stack,
             HumanoidArm arm, PoseStack pose, SubmitNodeCollector collector, int light, CallbackInfo ci) {
         var handset = (HandsetAvatarState) state;
-        if (PhoneWallMount.hidesItem(handset.vaporworks$mountedHandset(), stack)) {
+        if (handset.vaporworks$hideFirstPersonBodyItems() || PhoneWallMount.hidesItem(handset.vaporworks$mountedHandset(), stack)) {
             ci.cancel();
             return;
         }

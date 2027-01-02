@@ -16,6 +16,10 @@ abstract class HandsetStateMixin implements HandsetAvatarState {
     @Unique private float vaporworks$drawTicks;
     @Unique private PhoneTricks.AvatarMotion vaporworks$trick;
     @Unique private boolean vaporworks$torch;
+    @Unique private boolean vaporworks$hideFirstPersonBodyItems;
+
+    @Override public boolean vaporworks$hideFirstPersonBodyItems() { return vaporworks$hideFirstPersonBodyItems; }
+    @Override public void vaporworks$setHideFirstPersonBodyItems(boolean hide) { vaporworks$hideFirstPersonBodyItems = hide; }
 
     @Override public PhoneTricks.AvatarMotion vaporworks$trick() { return vaporworks$trick; }
     @Override public void vaporworks$setTrick(PhoneTricks.AvatarMotion trick) { vaporworks$trick = trick; }

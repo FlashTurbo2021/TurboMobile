@@ -19,6 +19,6 @@ abstract class PhoneHandKeysMixin {
         var client = Minecraft.getInstance();
         if (window != 0 && window != client.getWindow().handle()) return;
         if (PhoneHandInput.move(client, InputConstants.getKey(event), action)
-                || PhoneHandMode.key(action, event) || PhoneTricks.ignoresRepeat(action, event)) callback.cancel();
+                || PhoneHandMode.key(action, event) || PhoneTricks.key(action, event)) callback.cancel();
     }
 }

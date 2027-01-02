@@ -83,17 +83,25 @@ public final class PhoneHandMode {
             refreshLauncher();
         }
         while (hingeBind.consumeClick()) {
-            if (mc.gui.screen() != null || mc.player == null || !mc.player.isAlive() || mc.player.isSpectator()
-                    || PhoneWallMount.mounted()) continue;
-            if (raised || calling()) {
-                toggleHinge(PhoneCallView.handset(mc.player).model());
-            } else {
-                for (var hand : InteractionHand.values()) {
-                    var phone = PhoneCallView.itemHandset(mc.player.getItemInHand(hand));
-                    if (phone != null && toggleHinge(phone.model())) break;
-                }
-            }
+            if (PhoneHandInput.movementBound(mc.options, KeyMappingHelper.getBoundKeyOf(hingeBind))) continue;
+            var model = foldableHeldModel(mc);
+            if (model != null) toggleHinge(model);
         }
+    }
+
+    private static String foldableHeldModel(Minecraft client) {
+        var player = client.player;
+        if (client.gui.screen() != null || player == null || !player.isAlive() || player.isSpectator()
+                || PhoneWallMount.mounted()) return null;
+        if (raised || calling()) {
+            String model = PhoneCallView.handset(player).model();
+            return foldable(model) ? model : null;
+        }
+        for (var hand : InteractionHand.values()) {
+            var phone = PhoneCallView.itemHandset(player.getItemInHand(hand));
+            if (phone != null && foldable(phone.model())) return phone.model();
+        }
+        return null;
     }
 
     public static boolean useHeldPhone(Minecraft mc, InteractionHand hand) {
@@ -219,7 +227,8 @@ public final class PhoneHandMode {
         return ItemStack.EMPTY;
     }
 
-    static boolean smartphone(ItemStack stack) {
+    public static boolean smartphone(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return false;
         var device = ClientMod.device(stack);
         return device != null && device.model().kind().equals("phone");
     }
@@ -329,6 +338,15 @@ public final class PhoneHandMode {
 
     public static boolean key(int action, KeyEvent event) {
         var mc = Minecraft.getInstance();
+        // Other mods also use F8. Claim a physical press only when a hinge can move.
+        if (action != InputConstants.RELEASE && matchesHingeBind(event)
+                && !PhoneHandInput.movementBound(mc.options, InputConstants.getKey(event))) {
+            var model = foldableHeldModel(mc);
+            if (model != null) {
+                if (action == InputConstants.PRESS) toggleHinge(model);
+                return true;
+            }
+        }
         if ((!raised && !calling()) || mc.gui.screen() != null || !PhoneCallView.inHand()) return false;
         if (PhoneHandInput.movementBound(mc.options, InputConstants.getKey(event))) return false;
         int key = event.key();

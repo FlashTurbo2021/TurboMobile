@@ -14,6 +14,7 @@
     "FrameMixin",
     "HoseVisibilityMixin",
     "HandMixin",
+    "FirstPersonModelHandsMixin",
     "PhoneHandKeysMixin",
     "PhoneHandInputMixin",
     "PhoneHandInputGuiMixin",

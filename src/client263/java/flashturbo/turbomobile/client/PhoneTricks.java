@@ -272,7 +272,10 @@ public final class PhoneTricks {
             else current.elapsed++;
         }
         for (var trick : Trick.values()) {
-            while (KEYS.get(trick).consumeClick()) press(mc, trick);
+            var binding = KEYS.get(trick);
+            while (binding.consumeClick()) {
+                if (!PhoneHandInput.movementBound(mc.options, KeyMappingHelper.getBoundKeyOf(binding))) press(mc, trick);
+            }
         }
         var attempt = current;
         if (attempt != null && attempt.trick == Trick.SPIN && !attempt.pressed
@@ -305,10 +308,24 @@ public final class PhoneTricks {
         current.caught = distance <= 1 || current.player.getRandom().nextFloat() < chance(current.level, distance, current.window);
     }
 
-    public static boolean ignoresRepeat(int action, KeyEvent event) {
-        if (action != InputConstants.REPEAT) return false;
+    public static boolean key(int action, KeyEvent event) {
         var client = Minecraft.getInstance();
-        return available(client) && source(client) != null && KEYS.values().stream().anyMatch(key -> key.matches(event));
+        for (var entry : KEYS.entrySet()) {
+            var binding = entry.getValue();
+            if (!binding.matches(event)) continue;
+            if (action == InputConstants.RELEASE) {
+                binding.setDown(false);
+                continue;
+            }
+            if (PhoneHandInput.movementBound(client.options, InputConstants.getKey(event))
+                    || !available(client) || source(client) == null) return false;
+            if (action == InputConstants.PRESS) {
+                binding.setDown(true);
+                press(client, entry.getKey());
+            }
+            return true;
+        }
+        return false;
     }
 
     static float chance(int level, int distance, int window) {

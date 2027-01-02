@@ -4,6 +4,7 @@ import flashturbo.turbomobile.client.PhoneCallView;
 import flashturbo.turbomobile.client.PhoneTricks;
 import flashturbo.turbomobile.client.PhoneWallMount;
 import flashturbo.turbomobile.clientonly.PhoneAccessoryRender;
+import flashturbo.turbomobile.clientonly.PhoneHandRender;
 import flashturbo.turbomobile.clientonly.HandsetAvatarState;
 import flashturbo.turbomobile.clientonly.ClientSmoke;
 import flashturbo.turbomobile.clientonly.CallHandsetVisual;
@@ -40,6 +41,7 @@ abstract class HandsetAvatarMixin {
         phone.vaporworks$setDraw(drawing ? ClientSmoke.hand(uuid) : null,
                 drawing ? ClientSmoke.ticks(uuid) + delta : 0);
         var mc = Minecraft.getInstance();
+        phone.vaporworks$setHideFirstPersonBodyItems(avatar == mc.player && PhoneHandRender.hidesFirstPersonBodyItems());
         phone.vaporworks$setTrick(avatar == mc.player ? PhoneTricks.avatarMotion(mc, delta) : null);
     }
 }

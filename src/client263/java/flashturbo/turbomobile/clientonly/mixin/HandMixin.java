@@ -1,5 +1,6 @@
 package flashturbo.turbomobile.clientonly.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import flashturbo.turbomobile.platform.RenderCompat;
 
 import flashturbo.turbomobile.client.PhoneCallView;
@@ -12,6 +13,7 @@ import flashturbo.turbomobile.clientonly.ClientMod;
 import flashturbo.turbomobile.clientonly.ClientSmoke;
 import flashturbo.turbomobile.clientonly.HookahHoses;
 import flashturbo.turbomobile.clientonly.PhoneAccessoryRender;
+import flashturbo.turbomobile.clientonly.PhoneHandRender;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
@@ -19,11 +21,13 @@ import net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderState;
 import net.minecraft.client.renderer.state.level.PlayerRenderState;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -34,59 +38,84 @@ public abstract class HandMixin {
     private void renderPlayerHand(PoseStack pose, SubmitNodeCollector collector, int light,
                                   HumanoidArm arm, PlayerRenderState player) {}
 
-    @Inject(method = "submitArmWithItem", at = @At("HEAD"), cancellable = true)
-    private void vaporworks$raise(PlayerRenderState player, FirstPersonHandsAndItemsRenderState hands,
-                                 float dt, float pitch, InteractionHand hand, float swing, ItemStack stack,
-                                 float equip, PoseStack pose, SubmitNodeCollector collector, int light, CallbackInfo ci) {
-        var mc = Minecraft.getInstance();
-        if (mc.gui.screen() instanceof PhoneGripPreview) {
-            ci.cancel();
-            return;
-        }
-        HumanoidArm arm = hand == InteractionHand.MAIN_HAND
-                ? player.avatarRenderState.mainArm : player.avatarRenderState.mainArm.getOpposite();
-        if (PhoneCallView.hideHeldItem(hand, stack)) {
-            ci.cancel();
-            return;
-        }
-        var handset = PhoneCallView.itemHandset(stack);
-        boolean emitter = handset == null && mc.player != null && !mc.player.isUsingItem()
-                && !(ClientSmoke.drawing() && ClientSmoke.hand() == hand) && PhoneTricks.isEmitter(stack);
-        if (handset != null || emitter) {
-            float direction = arm == HumanoidArm.LEFT ? -1 : 1;
-            float stride = (float) Math.sin(Math.sqrt(swing) * Math.PI);
-            var motion = emitter ? PhoneTricks.emitterMotion(mc, hand, dt) : PhoneTricks.motion(mc, false, hand, dt);
-            boolean unfolded = handset != null && PhoneHandMode.unfolded(handset.model());
-            var accessories = emitter ? null : PhoneAccessoryRender.handset(mc.player, handset, unfolded);
-            var model = emitter ? CallHandsetVisual.emitterModel(stack) : null;
-            pose.pushPose();
-            pose.translate(direction * -.025f * stride, -.27f * equip + .042f * stride, -.035f * stride);
-            float scale = emitter ? CallHandsetVisual.positionEmitter(pose, arm)
-                    : CallHandsetVisual.positionHandset(pose, arm, handset, unfolded, true, accessories);
-            float grip = motion == null ? 0 : motion.grip();
-            float wrist = motion == null ? 0 : motion.wrist();
-            if (grip > 0) motion.positionGrip(pose, arm);
-            pose.pushPose();
-            if (motion != null) motion.moveArm(pose, scale);
-            if (emitter) CallHandsetVisual.positionEmitterArm(pose, arm, model, scale, grip, wrist);
-            else CallHandsetVisual.positionArm(pose, arm, handset, unfolded, scale, grip, wrist);
-            renderPlayerHand(pose, collector, light, arm, player);
-            pose.popPose();
-            var skin = player.avatarRenderState.skin.body().texturePath();
-            if (emitter) CallHandsetVisual.submitEmitter(pose, collector, light, arm, model, motion, skin, scale, false);
-            else {
-                CallHandsetVisual.submitGripFingers(pose, collector, light, skin, arm, handset, unfolded, grip);
-                if (motion != null) motion.moveItem(pose, arm, scale, false);
-                CallHandsetVisual.submitLowered(pose, collector, light, handset, unfolded, accessories,
-                        PhoneWallMount.torchHand(mc.player) == hand);
-            }
-            pose.popPose();
-            ci.cancel();
-            return;
-        }
+    // Hold My Items redirects submitArmWithItem. Claim the slot before that call can be replaced.
+    @ModifyExpressionValue(method = "submitHandsWithItems", at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState$HandRenderSelection;renderMainHand:Z"))
+    private boolean vaporworks$ordinaryMainHand(boolean selected, float dt, PoseStack pose, SubmitNodeCollector collector,
+                                                PlayerRenderState player, FirstPersonHandsAndItemsRenderState hands) {
+        return selected && !(vaporworks$localHands(player, hands) && PhoneHandRender.claims(InteractionHand.MAIN_HAND, hands.mainHandItem));
+    }
 
+    @ModifyExpressionValue(method = "submitHandsWithItems", at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState$HandRenderSelection;renderOffHand:Z"))
+    private boolean vaporworks$ordinaryOffHand(boolean selected, float dt, PoseStack pose, SubmitNodeCollector collector,
+                                               PlayerRenderState player, FirstPersonHandsAndItemsRenderState hands) {
+        return selected && !(vaporworks$localHands(player, hands) && PhoneHandRender.claims(InteractionHand.OFF_HAND, hands.offHandItem));
+    }
+
+    @Unique
+    private static boolean vaporworks$localHands(PlayerRenderState player, FirstPersonHandsAndItemsRenderState hands) {
+        var client = Minecraft.getInstance();
+        return client.player != null && client.getCameraEntity() == client.player
+                && player.avatarRenderState != null && player.avatarRenderState.id == client.player.getId()
+                && !hands.isScoping;
+    }
+
+    @Unique
+    private void vaporworks$submitLoweredHand(float dt, PoseStack pose, SubmitNodeCollector collector,
+                                             PlayerRenderState player, FirstPersonHandsAndItemsRenderState hands,
+                                             InteractionHand hand) {
+        boolean main = hand == InteractionHand.MAIN_HAND;
+        var stack = main ? hands.mainHandItem : hands.offHandItem;
+        if (stack == null || PhoneHandRender.hidesItem(hand, stack)) return;
+        var handset = PhoneCallView.itemHandset(stack);
+        boolean emitter = handset == null && PhoneHandRender.posesEmitter(hand, stack);
+        if (handset == null && !emitter) return;
+
+        var mc = Minecraft.getInstance();
+        var avatar = player.avatarRenderState;
+        var arm = hand.asArm(avatar.mainArm);
+        int light = avatar.lightCoords;
+        float swing = hand == hands.attackHand ? avatar.swingAnimation : 0;
+        float swapScale = main ? hands.mainHandSwapScale : hands.offHandSwapScale;
+        float oldHeight = main ? hands.oldMainHandHeight : hands.oldOffHandHeight;
+        float height = main ? hands.mainHandHeight : hands.offHandHeight;
+        float equip = swapScale * (1 - Mth.lerp(dt, oldHeight, height));
+        float direction = arm == HumanoidArm.LEFT ? -1 : 1;
+        float stride = (float) Math.sin(Math.sqrt(swing) * Math.PI);
+        var motion = emitter ? PhoneTricks.emitterMotion(mc, hand, dt) : PhoneTricks.motion(mc, false, hand, dt);
+        boolean unfolded = handset != null && PhoneHandMode.unfolded(handset.model());
+        var accessories = emitter ? null : PhoneAccessoryRender.handset(mc.player, handset, unfolded);
+        var model = emitter ? CallHandsetVisual.emitterModel(stack) : null;
         pose.pushPose();
+        pose.translate(direction * -.025f * stride, -.27f * equip + .042f * stride, -.035f * stride);
+        float scale = emitter ? CallHandsetVisual.positionEmitter(pose, arm)
+                : CallHandsetVisual.positionHandset(pose, arm, handset, unfolded, true, accessories);
+        float grip = motion == null ? 0 : motion.grip();
+        float wrist = motion == null ? 0 : motion.wrist();
+        if (grip > 0) motion.positionGrip(pose, arm);
+        pose.pushPose();
+        if (motion != null) motion.moveArm(pose, scale);
+        if (emitter) CallHandsetVisual.positionEmitterArm(pose, arm, model, scale, grip, wrist);
+        else CallHandsetVisual.positionArm(pose, arm, handset, unfolded, scale, grip, wrist);
+        renderPlayerHand(pose, collector, light, arm, player);
+        pose.popPose();
+        var skin = avatar.skin.body().texturePath();
+        if (emitter) CallHandsetVisual.submitEmitter(pose, collector, light, arm, model, motion, skin, scale, false);
+        else {
+            CallHandsetVisual.submitGripFingers(pose, collector, light, skin, arm, handset, unfolded, grip);
+            if (motion != null) motion.moveItem(pose, arm, scale, false);
+            CallHandsetVisual.submitLowered(pose, collector, light, handset, unfolded, accessories,
+                    PhoneWallMount.torchHand(mc.player) == hand);
+        }
+        pose.popPose();
+    }
+
+    @Inject(method = "submitArmWithItem", at = @At(value = "INVOKE",
+            target = "Lcom/mojang/blaze3d/vertex/PoseStack;pushPose()V", ordinal = 0, shift = At.Shift.AFTER))
+    private void vaporworks$liftItem(PlayerRenderState player, FirstPersonHandsAndItemsRenderState hands,
+                                    float dt, float pitch, InteractionHand hand, float swing, ItemStack stack,
+                                    float equip, PoseStack pose, SubmitNodeCollector collector, int light, CallbackInfo ci) {
         if (!ClientSmoke.drawing() || ClientSmoke.hand() != hand) return;
+        var arm = hand.asArm(player.avatarRenderState.mainArm);
         float elapsed = ClientSmoke.ticks() + dt;
         float rise = Math.min(1, elapsed / 8f);
         rise = rise * rise * (3 - 2 * rise);
@@ -97,6 +126,13 @@ public abstract class HandMixin {
                 (effectStick ? .35f : .32f) * rise + (float) Math.sin(elapsed * .18f) * .012f,
                 (effectStick ? -.14f : -.18f) * rise);
         pose.rotate(Axis.XP.rotation((effectStick ? -.18f : -.22f) * rise));
+    }
+
+    @ModifyExpressionValue(method = "submitArmWithItem", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/item/ItemStack;isEmpty()Z", ordinal = 1))
+    private boolean vaporworks$offhandAvailableForMap(boolean empty, PlayerRenderState player, FirstPersonHandsAndItemsRenderState hands) {
+        return empty && !(vaporworks$localHands(player, hands) && PhoneCallView.inHand()
+                && PhoneHandMode.displayHand() == InteractionHand.OFF_HAND);
     }
 
     @Inject(method="submitArmWithItem",at=@At(value="INVOKE",target="Lnet/minecraft/client/renderer/item/ItemStackRenderState;submit(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;III)V"))
@@ -125,8 +161,9 @@ public abstract class HandMixin {
     @Inject(method = "submitHandsWithItems", at = @At("RETURN"))
     private void vaporworks$callHandset(float delta, PoseStack pose, SubmitNodeCollector collector,
                                        PlayerRenderState player, FirstPersonHandsAndItemsRenderState hands, CallbackInfo ci) {
+        if (!vaporworks$localHands(player, hands)) return;
         var mc = Minecraft.getInstance();
-        if (mc.gui.screen() instanceof PhoneGripPreview preview && mc.player != null) {
+        if (mc.gui.screen() instanceof PhoneGripPreview preview) {
             int light = mc.getEntityRenderDispatcher().getPackedLightCoords(mc.player, delta);
             HumanoidArm arm = preview.hand().asArm(player.avatarRenderState.mainArm);
             var handset = preview.handset();
@@ -143,6 +180,13 @@ public abstract class HandMixin {
             CallHandsetVisual.submitLowered(pose, collector, light, handset, unfolded, accessories);
             pose.popPose();
             return;
+        }
+        var selection = hands.handRenderSelection;
+        if (selection != null && selection.renderMainHand) {
+            vaporworks$submitLoweredHand(delta, pose, collector, player, hands, InteractionHand.MAIN_HAND);
+        }
+        if (selection != null && selection.renderOffHand) {
+            vaporworks$submitLoweredHand(delta, pose, collector, player, hands, InteractionHand.OFF_HAND);
         }
         if (!PhoneCallView.inHand()) return;
         int light = mc.getEntityRenderDispatcher().getPackedLightCoords(mc.player, delta);
@@ -172,10 +216,4 @@ public abstract class HandMixin {
         pose.popPose();
     }
 
-    @Inject(method = "submitArmWithItem", at = @At("RETURN"))
-    private void vaporworks$restore(PlayerRenderState player, FirstPersonHandsAndItemsRenderState hands,
-                                    float dt, float pitch, InteractionHand hand, float swing, ItemStack stack,
-                                    float equip, PoseStack pose, SubmitNodeCollector collector, int light, CallbackInfo ci) {
-        pose.popPose();
-    }
 }

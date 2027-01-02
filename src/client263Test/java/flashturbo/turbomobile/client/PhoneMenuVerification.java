@@ -70,6 +70,10 @@ public final class PhoneMenuVerification implements ClientModInitializer {
         TurboMobileFeatureVerification.captureFrame();
     }
 
+    public static void captureHand(net.minecraft.world.entity.HumanoidArm arm) {
+        TurboMobileFeatureVerification.captureHand(arm);
+    }
+
     private void tick(Minecraft client) {
         if (done) return;
         try {
